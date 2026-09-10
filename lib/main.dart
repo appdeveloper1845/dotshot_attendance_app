@@ -1,8 +1,13 @@
-import 'package:dot_shot_digital_attendance/face_punch/face_punch_page.dart';
-import 'package:dot_shot_digital_attendance/splash_screen/splash_screen_page.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'core/controllers/theme_controller.dart';
+import 'core/theme/app_theme.dart';
+import 'splash_screen/splash_screen_page.dart';
 
-void main() {
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const MyApp());
 }
 
@@ -11,15 +16,23 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    return ThemeScope(
+      notifier: ThemeController.instance,
+      child: ListenableBuilder(
+        listenable: ThemeController.instance,
+        builder: (context, _) {
+          final themeController = ThemeController.of(context);
+
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: 'Dot Shot Digital Attendance',
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: themeController.themeMode,
+            home: SplashScreenPage(),
+          );
+        },
       ),
-      home: HomePage(),
     );
   }
 }
-
-

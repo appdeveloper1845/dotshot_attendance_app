@@ -1,13 +1,5 @@
 import 'package:flutter/material.dart';
-
-abstract class AppColors {
-  static const Color bg = Color(0xFF05070B);
-  static const Color card = Color(0xFF0D131F);
-  static const Color orange = Color(0xFFFF6500);
-  static const Color white = Color(0xFFF5F7FA);
-  static const Color grey = Color(0xFF8A95A8);
-  static const Color border = Color(0xFF202C3E);
-}
+import '../core/core.dart';
 
 class PrivacyPolicyPage extends StatelessWidget {
   const PrivacyPolicyPage({super.key});
@@ -15,81 +7,51 @@ class PrivacyPolicyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.white,
-            size: 18,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Privacy Policy',
-          style: TextStyle(
-            color: AppColors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1.5),
-          child: Divider(color: AppColors.border, height: 1.5, thickness: 1.5),
-        ),
-      ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: const CustomAppBar(title: 'Privacy Policy'),
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppConstants.horizontalPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header Card
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
-                ),
+              AppCard(
+                borderRadius: 20,
                 child: Row(
                   children: [
                     Container(
                       height: 48,
                       width: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.orange.withOpacity(0.12),
+                        color: AppColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Icon(
                         Icons.shield_outlined,
-                        color: AppColors.orange,
+                        color: AppColors.primary,
                         size: 24,
                       ),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Data Security & Privacy',
                             style: TextStyle(
-                              color: AppColors.white,
+                              color: context.appColors.textPrimary,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Text(
                             'Last updated: January 2026',
                             style: TextStyle(
-                              color: AppColors.grey,
+                              color: context.appColors.textSecondary,
                               fontSize: 11,
                             ),
                           ),
@@ -135,27 +97,25 @@ class PrivacyPolicyPage extends StatelessWidget {
               const SizedBox(height: 10),
 
               // Bottom Contact Banner
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.orange.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.orange.withOpacity(0.2)),
+              AppCard(
+                borderRadius: 16,
+                backgroundColor: AppColors.primary.withValues(alpha: 0.08),
+                border: BorderSide(
+                  color: AppColors.primary.withValues(alpha: 0.2),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.info_outline_rounded,
-                      color: AppColors.orange,
+                      color: AppColors.primary,
                       size: 20,
                     ),
-                    SizedBox(width: 12),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Have questions about your data? Contact privacy@dotshot.com',
                         style: TextStyle(
-                          color: AppColors.white,
+                          color: context.appColors.textPrimary,
                           fontSize: 11.5,
                           height: 1.3,
                         ),
@@ -164,6 +124,7 @@ class PrivacyPolicyPage extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 20),
             ],
           ),
         ),
@@ -184,26 +145,26 @@ class PolicySection extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        color: context.appColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.orange,
+            style: TextStyle(
+              color: context.appColors.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
-           SizedBox(height: 8),
+          const SizedBox(height: 8),
           Text(
             content,
-            style: const TextStyle(
-              color: AppColors.grey,
+            style: TextStyle(
+              color: context.appColors.textSecondary,
               fontSize: 12,
               height: 1.5,
             ),

@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import '../common_widget/common_btn/common_btn_view.dart';
-import '../common_widget/common_text_form_field/common_text_form_field.dart';
+
+import '../core/core.dart';
 import '../navigation_bar/navigation_bar_page.dart';
-import '../sing_up/sing_up_page.dart';
+import '../sign_up/sign_up_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -16,13 +18,6 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  bool isPasswordVisible = false;
-
-  static const Color primaryOrange = Color(0xFFFF6500);
-  static const Color darkBackground = Color(0xFF05080C);
-  static const Color inputFillColor = Color(0xFF11161C);
-  static const Color borderColor = Color(0xFF262B31);
-
   @override
   void dispose() {
     emailController.dispose();
@@ -30,180 +25,194 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  bool _isLoading  = false ;
+  
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isLoading  = true ;
+    });
+
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+
+    try {
+      final UserCredential userCredential =
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      final User? firebaseUser = userCredential.user;
+
+      if (!mounted) return;
+
+      if (firebaseUser != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => NavigationBarPage(),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Login Error: ${e.code}');
+
+      if (!mounted) return;
+
+      UIHelpers.showErrorSnackBar(
+        context,
+        e.message ?? 'Login failed',
+      );
+    } catch (e) {
+      debugPrint('Error: $e');
+
+      if (!mounted) return;
+
+      UIHelpers.showErrorSnackBar(
+        context,
+        'Something went wrong',
+      );
+    } finally {
+      if(mounted){
+        setState(() {
+          _isLoading  = false ;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: darkBackground,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            physics: BouncingScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: AppConstants.horizontalPadding,
+              vertical: AppConstants.defaultPadding,
+            ),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  
-                  // Title Section
-                  const Text(
-                    "Welcome Back ",
+                  Text(
+                    "Welcome Back",
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.5,
                     ),
                   ),
-                  const SizedBox(height: 8),
+
                   Text(
                     "Sign in to continue to your account",
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.55),
+                      color: context.appColors.textSecondary,
                       fontSize: 15,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
 
-                  const SizedBox(height: 36),
+                  SizedBox(height: 36),
+
                   // Email Field
-                  _buildLabel("Email Address"),
-                  const SizedBox(height: 8),
-                  CommonTextFormField.commonTextFormField(
+                  AppTextField(
                     controller: emailController,
+                    label: "Email Address",
                     hintText: "Enter your email",
-                    icon: Icons.email_outlined,
+                    prefixIcon: Icons.email_outlined,
                     keyboardType: TextInputType.emailAddress,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter your email";
-                      }
-                      if (!RegExp(
-                        r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                      ).hasMatch(value.trim())) {
-                        return "Enter a valid email address";
-                      }
-                      return null;
-                    },
+                    validator: AppValidators.validateEmail,
                   ),
 
-                  const SizedBox(height: 20),
+                  SizedBox(height: 10),
 
                   // Password Field
-                  _buildLabel("Password"),
-                  const SizedBox(height: 8),
-                  CommonTextFormField.commonTextFormField(
+                  AppTextField(
                     controller: passwordController,
-                    obscureText: !isPasswordVisible,
+                    label: "Password",
                     hintText: 'Enter a password',
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          isPasswordVisible = !isPasswordVisible;
-                        });
-                      },
-                      icon: Icon(
-                        isPasswordVisible
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        color: Colors.white.withOpacity(0.50),
-                        size: 20,
-                      ),
-                    ),
-                    icon: Icons.lock_outline,
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return "Please enter your password";
-                      }
-                      if (value.length < 6) {
-                        return "Password must be at least 6 characters";
-                      }
-                      return null;
-                    },
+                    prefixIcon: Icons.lock_outline,
+                    isPassword: true,
+                    validator: AppValidators.validatePassword,
                   ),
-                  const SizedBox(height: 14),
 
+                  SizedBox(height: 7),
+
+                  // Forgot Password
                   Align(
                     alignment: Alignment.centerRight,
                     child: GestureDetector(
-                      onTap: () {},
-                      child: const Text(
+                      onTap: () {
+                        UIHelpers.showSuccessSnackBar(
+                          context,
+                          'Password reset link sent to your email',
+                        );
+                        // Navigator.push(
+                        //   context,
+                        //   MaterialPageRoute(
+                        //     builder: (context) => ChangePasswordPage(),
+                        //   ),
+                        // );
+                      },
+                      child: Text(
                         "Forgot Password?",
                         style: TextStyle(
-                          color: primaryOrange,
+                          color: AppColors.primary,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    child: CommonBtnView.commonBtnView(
-                      height: 50,
-                      onPressed: () {
-                        if (_formKey.currentState!.validate()) {
-                          final String email = emailController.text.trim();
-                          final String password = passwordController.text.trim();
-                          debugPrint(
-                            "Email: $email | Password: $password",
-                          );
-
-                          Navigator.pushAndRemoveUntil(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const NavigationBarPage(),
-                            ),
-                                (route) => false,
-                          );
-                        }
-                      },
-                      name: 'Login',
-                    ),
+                  SizedBox(height: 27),
+                  // Login Button
+                  AppButton(
+                    onPressed: _isLoading ? null : _handleLogin,
+                    text: 'Login',
+                    height: 47,
+                    isLoading: _isLoading,
                   ),
-                  const SizedBox(height: 28),
+                  SizedBox(height: 15),
                   Center(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          "Don't have an account? ",
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.55),
-                            fontSize: 14,
-                          ),
+                    child: RichText(
+                      text: TextSpan(
+                        text: "Don't have an account? ",
+                        style: TextStyle(
+                          color: context.appColors.textSecondary,
+                          fontSize: 14,
                         ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              PageRouteBuilder(
-                                pageBuilder:
-                                    (context, animation, secondaryAnimation) =>
-                                        const SignUpPage(),
-                                transitionDuration: Duration.zero,
-                                reverseTransitionDuration: Duration.zero,
-                              ),
-                            );
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 6.0,
-                              vertical: 4.0,
+                        children: [
+                          TextSpan(
+                            text: "Sign up",
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
                             ),
-                            child: Text(
-                              "Sign up",
-                              style: TextStyle(
-                                color: primaryOrange,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            recognizer: TapGestureRecognizer()
+                              ..onTap = () {
+                                Navigator.push(
+                                  context,
+                                  PageRouteBuilder(
+                                    pageBuilder: (context, _, _) =>
+                                        SignUpPage(),
+                                    transitionDuration: Duration.zero,
+                                    reverseTransitionDuration: Duration.zero,
+                                  ),
+                                );
+                              },
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -211,17 +220,6 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildLabel(String label) {
-    return Text(
-      label,
-      style: TextStyle(
-        color: Colors.white.withOpacity(0.85),
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
       ),
     );
   }

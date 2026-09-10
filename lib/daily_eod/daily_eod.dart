@@ -1,664 +1,767 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../core/constants/app_colors.dart';
+import '../core/controllers/eod_controller.dart';
+import '../core/theme/app_theme.dart';
 
-class AppColors {
-  static const Color background = Color(0xFF05070B);
-  static const Color card = Color(0xFF0D1523);
-  static const Color sheet = Color(0xFF10192B);
-  static const Color input = Color(0xFF172437);
+/// Service for user-specific EOD report operations and document ID generation.
+class EodService {
+  /// Generate a unique document ID based on User UID and EOD Date.
+  /// Format: {uid}_{date} (e.g. USER123_2026-09-09)
+  static String getDocId(String uid, String date) => '${uid}_$date';
 
-  static const Color border = Color(0xFF293B52);
+  /// Fetch a specific user's EOD report for a given date.
+  static Future<Map<String, dynamic>?> fetchUserEodByDate({
+    required String uid,
+    required String date,
+  }) async {
+    if (Firebase.apps.isEmpty) return null;
+    final docId = getDocId(uid, date);
+    final doc = await FirebaseFirestore.instance
+        .collection('eod_reports')
+        .doc(docId)
+        .get();
+    if (doc.exists && doc.data() != null) {
+      final data = Map<String, dynamic>.from(doc.data()!);
+      data['docId'] = doc.id;
+      return data;
+    }
+    return null;
+  }
 
-  static const Color orange = Color(0xFFFF7414);
-  static const Color orange2 = Color(0xFFFFA800);
+  /// Real-time stream of a specific user's EOD report for a date.
+  static Stream<DocumentSnapshot<Map<String, dynamic>>>? streamUserEodByDate({
+    required String uid,
+    required String date,
+  }) {
+    if (Firebase.apps.isEmpty) return null;
+    final docId = getDocId(uid, date);
+    return FirebaseFirestore.instance
+        .collection('eod_reports')
+        .doc(docId)
+        .snapshots();
+  }
 
-  static const Color textPrimary = Color(0xFFF4F7FB);
-  static const Color textSecondary = Color(0xFF91A0B5);
-  static const Color label = Color(0xFFC8D1DE);
+  /// Real-time stream of all EOD reports for the logged-in user.
+  static Stream<QuerySnapshot<Map<String, dynamic>>>? streamUserEodReports(
+      String uid) {
+    if (Firebase.apps.isEmpty) return null;
+    return FirebaseFirestore.instance
+        .collection('eod_reports')
+        .where('userId', isEqualTo: uid)
+        .snapshots();
+  }
 }
 
-class UpdatePage extends StatefulWidget {
-  const UpdatePage({super.key});
+
+void showEodBottomSheet(
+    BuildContext context, {
+      String? docId,
+      Map<String, dynamic>? initialData,
+    }) {
+  showModalBottomSheet(
+    useSafeArea: true,
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.78),
+    builder: (sheetContext) => EodBottomSheet(
+      docId: docId,
+      initialData: initialData,
+    ),
+  );
+}
+
+
+class EodBottomSheet extends StatefulWidget {
+  final String? docId;
+  final Map<String, dynamic>? initialData;
+
+  const EodBottomSheet({
+    super.key,
+    this.docId,
+    this.initialData,
+  });
 
   @override
-  State<UpdatePage> createState() => _UpdatePageState();
+  State<EodBottomSheet> createState() => _EodBottomSheetState();
 }
 
-class _UpdatePageState extends State<UpdatePage> {
-  final List<Map<String, dynamic>> eodReports = [
-    {
-      'project': 'BIOMETRIC ATTENDANCE CORE',
-      'date': '2026-09-01',
-      'tasks': [
-        'Built live face scanning reticle modal',
-        'Implemented dark/light orange theme architecture',
-      ],
-      'blocker': 'None. Ready for sprint demo.',
-      'tomorrow': 'Enhance monthly CSV export formatting.',
-      'hours': '8.5 hrs',
-    },
-  ];
-  // OPEN CREATE / EDIT EOD SHEET
-  void _openEodBottomSheet({int? editIndex}) {
-    final bool isEdit = editIndex != null;
+class _EodBottomSheetState extends State<EodBottomSheet> {
+  late final TextEditingController _projectController;
+  late final TextEditingController _blockerController;
+  late final TextEditingController _tomorrowController;
+  final List<TextEditingController> _taskControllers = [];
+  bool _isLoading = false;
 
-    final Map<String, dynamic>? report =
-    isEdit ? eodReports[editIndex!] : null;
+  bool get _isEdit => widget.docId != null;
 
-    final TextEditingController projectController =
-    TextEditingController(
-      text: report?['project']?.toString() ?? '',
-    );
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.initialData;
 
-    final TextEditingController blockerController =
-    TextEditingController(
-      text: report?['blocker']?.toString() ?? '',
-    );
+    _projectController = TextEditingController(text: data?['project'] ?? '');
+    _blockerController = TextEditingController(text: data?['remark'] ?? '');
+    _tomorrowController = TextEditingController(text: data?['tomorrow'] ?? '');
 
-    final TextEditingController tomorrowController =
-    TextEditingController(
-      text: report?['tomorrow']?.toString() ?? '',
-    );
-
-    final List<TextEditingController> taskControllers = isEdit
-        ? (report?['tasks'] as List<dynamic>)
-        .map(
-          (task) => TextEditingController(
-        text: task.toString(),
-      ),
-    )
-        .toList()
-        : [
-      TextEditingController(),
-      TextEditingController(),
-    ];
-
-    if (taskControllers.isEmpty) {
-      taskControllers.add(TextEditingController());
+    if (data != null && data['tasks'] is List) {
+      final List tasks = data['tasks'];
+      for (var task in tasks) {
+        _taskControllers.add(TextEditingController(text: task.toString()));
+      }
     }
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.78),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return AnimatedPadding(
-              duration: const Duration(milliseconds: 200),
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
+    if (_taskControllers.isEmpty) {
+      _taskControllers.add(TextEditingController());
+    }
+  }
+
+  @override
+  void dispose() {
+    _projectController.dispose();
+    _blockerController.dispose();
+    _tomorrowController.dispose();
+    for (final controller in _taskControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _addTaskField() {
+    setState(() {
+      _taskControllers.add(TextEditingController());
+    });
+  }
+
+  void _removeTaskField(int index) {
+    if (_taskControllers.length > 1) {
+      setState(() {
+        final controller = _taskControllers.removeAt(index);
+        controller.dispose();
+      });
+    }
+  }
+
+
+  Future<void> _submitEodReport() async {
+    final String project = _projectController.text.trim();
+
+    if (project.isEmpty) {
+      _showSnackBar('Please enter a project name', const Color(0xFF11281E));
+      return;
+    }
+
+    final List<String> tasks = _taskControllers
+        .map((c) => c.text.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+
+    if (tasks.isEmpty) {
+      _showSnackBar('Please add at least one completed task', Colors.redAccent);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final DateTime now = DateTime.now();
+      final String dateStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final String targetDate = widget.initialData?['date'] ?? dateStr;
+
+      final User? currentUser =
+          Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+      final String? uid = currentUser?.uid;
+
+      if (Firebase.apps.isNotEmpty && uid == null) {
+        _showSnackBar(
+          'Please sign in to submit your EOD report',
+          Colors.redAccent,
+        );
+        return;
+      }
+
+      final Map<String, dynamic> reportData = {
+        'userId': uid ?? '',
+        'uid': uid ?? '',
+        'project': project.toUpperCase(),
+        'date': targetDate,
+        'tasks': tasks,
+        'remark': _blockerController.text.trim().isEmpty
+            ? 'None'
+            : _blockerController.text.trim(),
+        'tomorrow': _tomorrowController.text.trim().isEmpty
+            ? 'No plan added.'
+            : _tomorrowController.text.trim(),
+        'hours': widget.initialData?['hours'] ?? '8.5 hrs',
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (Firebase.apps.isNotEmpty) {
+        final collection =
+            FirebaseFirestore.instance.collection('eod_reports');
+        // Store user-specific EOD with key: {uid}_{date}
+        final String docId = widget.docId ??
+            (uid != null
+                ? EodService.getDocId(uid, targetDate)
+                : collection.doc().id);
+
+        if (!_isEdit && widget.docId == null) {
+          reportData['createdAt'] = FieldValue.serverTimestamp();
+        }
+
+        await collection.doc(docId).set(
+              reportData,
+              SetOptions(merge: true),
+            );
+        reportData['docId'] = docId;
+      }
+
+      // Update local EodController state for instantaneous UI sync and testing
+      if (_isEdit) {
+        final reports = EodController.instance.reports;
+        int targetIdx = -1;
+        for (int i = 0; i < reports.length; i++) {
+          if (reports[i]['docId'] == widget.docId ||
+              reports[i]['date'] == targetDate) {
+            targetIdx = i;
+            break;
+          }
+        }
+        if (targetIdx != -1) {
+          EodController.instance.updateReport(targetIdx, reportData);
+        } else {
+          EodController.instance.addReport(reportData);
+        }
+      } else {
+        EodController.instance.addReport(reportData);
+      }
+
+      if (mounted) {
+        Navigator.pop(context);
+        _showSnackBar(
+          _isEdit
+              ? 'EOD Report updated successfully!'
+              : 'EOD Report submitted successfully!',
+          const Color(0xFF162A22),
+        );
+      }
+    } catch (e) {
+      _showSnackBar('Failed to save report: $e', Colors.redAccent);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showSnackBar(String message, Color bgColor) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: bgColor,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Container(
+        height: MediaQuery.of(context).size.height * 0.84,
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(30),
+            topRight: Radius.circular(30),
+          ),
+          border: Border.all(color: colors.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: context.isDark ? 0.55 : 0.15,
               ),
-              child: Container(
-                height: MediaQuery.of(context).size.height * 0.72,
-                decoration: const BoxDecoration(
-                  color: AppColors.sheet,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(28),
-                    topRight: Radius.circular(28),
-                  ),
-                  border: Border(
-                    top: BorderSide(
-                      color: Color(0xFF33465F),
-                      width: 1,
+              blurRadius: 35,
+              offset: const Offset(0, -10),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            // DRAG HANDLE
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colors.border,
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+
+            // HEADER
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.orange, AppColors.orange2],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.orange.withValues(alpha: 0.25),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.description_rounded,
+                      color: Colors.white,
+                      size: 23,
                     ),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 30,
-                      offset: Offset(0, -10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    // ==================================================
-                    // HANDLE
-                    // ==================================================
-
-                    Container(
-                      margin: const EdgeInsets.only(
-                        top: 10,
-                        bottom: 2,
-                      ),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3A4B62),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
-
-                    // ==================================================
-                    // HEADER
-                    // ==================================================
-
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        18,
-                        10,
-                        14,
-                        11,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  AppColors.orange,
-                                  AppColors.orange2,
-                                ],
-                              ),
-                              borderRadius:
-                              BorderRadius.circular(11),
-                            ),
-                            child: const Icon(
-                              Icons.description_outlined,
-                              color: Colors.white,
-                              size: 20,
-                            ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isEdit ? 'Edit EOD Report' : 'Create EOD Report',
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _isEdit
+                              ? 'Update your daily progress'
+                              : 'Share your accomplishments for today',
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // CLOSE
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: colors.card2,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        color: colors.textSecondary,
+                        size: 19,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-                          const SizedBox(width: 10),
+            Container(height: 1, color: colors.border),
 
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.start,
+            // FORM CONTENT
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 25),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // PROJECT FIELD
+                    _buildSectionTitle(
+                      icon: Icons.work_outline_rounded,
+                      title: 'Project',
+                      subtitle: 'Which project did you work on?',
+                    ),
+                    const SizedBox(height: 9),
+                    _buildTextField(
+                      controller: _projectController,
+                      hintText: 'e.g. Biometric Attendance Architecture',
+                      prefixIcon: Icons.folder_open_rounded,
+                    ),
+                    const SizedBox(height: 22),
+
+                    // COMPLETED TASKS
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _buildSectionTitle(
+                            icon: Icons.checklist_rounded,
+                            title: 'Completed Tasks',
+                            subtitle: 'What did you complete today?',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        GestureDetector(
+                          onTap: _addTaskField,
+                          child: Container(
+                            height: 34,
+                            padding: const EdgeInsets.symmetric(horizontal: 11),
+                            decoration: BoxDecoration(
+                              color: AppColors.orange.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.orange.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
+                                Icon(Icons.add_rounded,
+                                    color: AppColors.orange, size: 16),
+                                SizedBox(width: 4),
                                 Text(
-                                  isEdit
-                                      ? 'Edit EOD Report'
-                                      : 'Create EOD Report',
-                                  style: const TextStyle(
-                                    color:
-                                    AppColors.textPrimary,
-                                    fontSize: 16,
+                                  'Add Task',
+                                  style: TextStyle(
+                                    color: AppColors.orange,
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isEdit
-                                      ? 'Update your daily report'
-                                      : 'Share your accomplishments for today',
-                                  style: const TextStyle(
-                                    color:
-                                    AppColors.textSecondary,
-                                    fontSize: 10,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
 
-                          // CLOSE
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.pop(sheetContext);
-                            },
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color:
-                                const Color(0xFF1B2A3F),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color:
-                                  const Color(0xFF2B3D55),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                color: Color(0xFF9AA8BA),
-                                size: 17,
-                              ),
-                            ),
-                          ),
-                        ],
+                    // TASK LIST
+                    ...List.generate(
+                      _taskControllers.length,
+                          (index) => _buildTaskField(
+                        controller: _taskControllers[index],
+                        index: index,
+                        onDelete: () => _removeTaskField(index),
                       ),
                     ),
 
-                    Container(
-                      height: 1,
-                      color: const Color(0xFF202E42),
+                    const SizedBox(height: 20),
+
+                    // BLOCKERS FIELD
+                    _buildSectionTitle(
+                      icon: Icons.warning_amber_rounded,
+                      title: 'Remark / Roadblocks',
+                      subtitle: 'Anything blocking your progress?',
                     ),
+                    const SizedBox(height: 9),
+                    _buildTextField(
+                      controller: _blockerController,
+                      hintText: 'None or specify any impediments',
+                      prefixIcon: Icons.warning_amber_outlined,
+                      maxLines: 3,
+                    ),
+                    const SizedBox(height: 22),
 
-                    // ==================================================
-                    // BODY
-                    // ==================================================
+                    // TOMORROW PLAN FIELD
+                    _buildSectionTitle(
+                      icon: Icons.event_note_rounded,
+                      title: 'Plan for Tomorrow',
+                      subtitle: 'What are you planning next?',
+                    ),
+                    const SizedBox(height: 9),
+                    _buildTextField(
+                      controller: _tomorrowController,
+                      hintText: 'e.g. Sprint demo & QA bug validation',
+                      prefixIcon: Icons.calendar_today_outlined,
+                      maxLines: 3,
+                    ),
+                    const SizedBox(height: 25),
 
-                    Expanded(
-                      child: SingleChildScrollView(
-                        physics:
-                        const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(
-                          18,
-                          15,
-                          18,
-                          20,
-                        ),
-                        child: Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
-                          children: [
-                            // PROJECT
-                            _buildSectionTitle(
-                              icon: Icons.work_outline,
-                              title: 'Project',
-                            ),
-
-                            const SizedBox(height: 7),
-
-                            _buildTextField(
-                              controller:
-                              projectController,
-                              hintText:
-                              'e.g. Biometric Attendance Architecture',
-                              prefixIcon:
-                              Icons.folder_open_outlined,
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // ==================================================
-                            // COMPLETED TASKS
-                            // ==================================================
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildSectionTitle(
-                                    icon:
-                                    Icons.checklist_rounded,
-                                    title:
-                                    'Completed Tasks',
-                                  ),
-                                ),
-
-                                GestureDetector(
-                                  onTap: () {
-                                    setSheetState(() {
-                                      taskControllers.add(
-                                        TextEditingController(),
-                                      );
-                                    });
-                                  },
-                                  child: Container(
-                                    height: 29,
-                                    padding:
-                                    const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                    ),
-                                    decoration:
-                                    BoxDecoration(
-                                      color:
-                                      const Color(0xFF1E293A),
-                                      borderRadius:
-                                      BorderRadius.circular(
-                                          9),
-                                      border: Border.all(
-                                        color:
-                                        const Color(0xFF3A4A60),
-                                      ),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize:
-                                      MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.add,
-                                          color:
-                                          AppColors.orange,
-                                          size: 15,
-                                        ),
-                                        SizedBox(width: 3),
-                                        Text(
-                                          'Add Task',
-                                          style: TextStyle(
-                                            color:
-                                            Color(0xFFFF8A2A),
-                                            fontSize: 10,
-                                            fontWeight:
-                                            FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 7),
-
-                            // TASKS
-                            ...List.generate(
-                              taskControllers.length,
-                                  (index) {
-                                return _buildTaskField(
-                                  controller:
-                                  taskControllers[index],
-                                  index: index,
-                                  onDelete: () {
-                                    if (taskControllers.length >
-                                        1) {
-                                      setSheetState(() {
-                                        taskControllers[index]
-                                            .dispose();
-
-                                        taskControllers
-                                            .removeAt(index);
-                                      });
-                                    }
-                                  },
-                                );
-                              },
-                            ),
-
-                            const SizedBox(height: 9),
-
-                            // BLOCKERS
-                            _buildSectionTitle(
-                              icon:
-                              Icons.warning_amber_rounded,
-                              title:
-                              'Blockers / Roadblocks',
-                            ),
-
-                            const SizedBox(height: 7),
-
-                            _buildTextField(
-                              controller:
-                              blockerController,
-                              hintText:
-                              'None or specify any impediments',
-                              prefixIcon:
-                              Icons.warning_amber_outlined,
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // TOMORROW
-                            _buildSectionTitle(
-                              icon:
-                              Icons.event_note_outlined,
-                              title: 'Plan for Tomorrow',
-                            ),
-
-                            const SizedBox(height: 7),
-
-                            _buildTextField(
-                              controller:
-                              tomorrowController,
-                              hintText:
-                              'e.g. Sprint demo & QA bug validation',
-                              prefixIcon:
-                              Icons.calendar_today_outlined,
-                            ),
-
-                            const SizedBox(height: 20),
-
-                            // ==================================================
-                            // SUBMIT BUTTON
-                            // ==================================================
-
-                            GestureDetector(
-                              onTap: () {
-                                _submitEodReport(
-                                  sheetContext:
-                                  sheetContext,
-                                  projectController:
-                                  projectController,
-                                  taskControllers:
-                                  taskControllers,
-                                  blockerController:
-                                  blockerController,
-                                  tomorrowController:
-                                  tomorrowController,
-                                  editIndex: editIndex,
-                                );
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  gradient:
-                                  const LinearGradient(
-                                    begin:
-                                    Alignment.centerLeft,
-                                    end:
-                                    Alignment.centerRight,
-                                    colors: [
-                                      AppColors.orange,
-                                      AppColors.orange2,
-                                    ],
-                                  ),
-                                  borderRadius:
-                                  BorderRadius.circular(14),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color:
-                                      Color(0x45FF7414),
-                                      blurRadius: 15,
-                                      offset:
-                                      Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                  MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons
-                                          .check_circle_outline,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      isEdit
-                                          ? 'Update EOD Report'
-                                          : 'Submit EOD Report',
-                                      style:
-                                      const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight:
-                                        FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 9),
-
-                            Center(
-                              child: Text(
-                                isEdit
-                                    ? 'Your changes will be updated in Daily Reports'
-                                    : 'Your report will be added to Daily Reports',
-                                style: const TextStyle(
-                                  color: Color(0xFF64748B),
-                                  fontSize: 9,
-                                ),
-                              ),
+                    // SUBMIT BUTTON
+                    GestureDetector(
+                      onTap: _isLoading ? null : _submitEodReport,
+                      child: Container(
+                        width: double.infinity,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [AppColors.orange, AppColors.orange2],
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.orange.withValues(alpha: 0.28),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
                             ),
                           ],
                         ),
+                        child: Center(
+                          child: _isLoading
+                              ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          )
+                              : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 9),
+                              Text(
+                                _isEdit
+                                    ? 'Update EOD Report'
+                                    : 'Submit EOD Report',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 11),
+
+                    // FOOTER
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 11,
+                          color: colors.textMuted,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _isEdit
+                              ? 'Your changes will be saved to Firebase'
+                              : 'Your report will be synced to Firebase',
+                          style: TextStyle(
+                            color: colors.textMuted,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
                   ],
                 ),
               ),
-            );
-          },
-        );
-      },
+            ),
+          ],
+        ),
+      ),
     );
   }
-  // SECTION TITLE
+
   Widget _buildSectionTitle({
     required IconData icon,
     required String title,
+    String? subtitle,
   }) {
+    final colors = context.appColors;
+
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 23,
-          height: 23,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            color: const Color(0xFF18263A),
-            borderRadius: BorderRadius.circular(6),
+            color: AppColors.orange.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: AppColors.orange.withValues(alpha: 0.18),
+            ),
           ),
-          child: Icon(
-            icon,
-            color: const Color(0xFFFF8A24),
-            size: 13,
-          ),
+          child: Icon(icon, color: AppColors.orange, size: 17),
         ),
-        const SizedBox(width: 7),
-        Text(
-          title,
-          style: const TextStyle(
-            color: AppColors.label,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: colors.textMuted,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],
     );
   }
-  // TEXT FIELD
+
   Widget _buildTextField({
     required TextEditingController controller,
     required String hintText,
     required IconData prefixIcon,
+    int maxLines = 1,
   }) {
+    final colors = context.appColors;
+
     return Container(
-      height: 43,
       decoration: BoxDecoration(
-        color: AppColors.input,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(
-          color: AppColors.border,
-        ),
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
       ),
-      child: TextField(
+      child: TextFormField(
         controller: controller,
-        textInputAction: TextInputAction.next,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w500,
+        maxLines: maxLines,
+        style: TextStyle(
+          color: colors.textPrimary,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
+        cursorColor: AppColors.orange,
         decoration: InputDecoration(
-          border: InputBorder.none,
-          prefixIcon: Icon(
-            prefixIcon,
-            color: const Color(0xFF74859B),
-            size: 17,
-          ),
           hintText: hintText,
-          hintStyle: const TextStyle(
-            color: Color(0xFF728197),
+          hintStyle: TextStyle(
+            color: colors.textMuted,
             fontSize: 11,
+            fontWeight: FontWeight.w500,
           ),
-          contentPadding:
-          const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 11,
+          prefixIcon: Icon(prefixIcon, color: AppColors.orange, size: 19),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 48,
+            minHeight: 45,
           ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 13,
+          ),
+          border: InputBorder.none,
         ),
       ),
     );
   }
-  // TASK FIELD
+
   Widget _buildTaskField({
     required TextEditingController controller,
     required int index,
     required VoidCallback onDelete,
   }) {
+    final colors = context.appColors;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 7),
-      height: 43,
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: AppColors.input,
+        color: colors.card2,
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(
-          color: AppColors.border,
-        ),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [
-          const SizedBox(width: 10),
-
           Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: const Color(0xFF202F44),
-              borderRadius: BorderRadius.circular(6),
-            ),
+            width: 30,
+            height: 30,
             alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.orange.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(9),
+            ),
             child: Text(
               '${index + 1}',
               style: const TextStyle(
-                color: Color(0xFF91A3B9),
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
+                color: AppColors.orange,
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
-
           const SizedBox(width: 8),
-
           Expanded(
-            child: TextField(
+            child: TextFormField(
               controller: controller,
-              textInputAction:
-              TextInputAction.next,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.textPrimary,
                 fontSize: 11.5,
+                fontWeight: FontWeight.w600,
               ),
+              cursorColor: AppColors.orange,
+              textInputAction: TextInputAction.next,
               decoration: InputDecoration(
+                hintText: 'Enter completed task...',
+                hintStyle: TextStyle(
+                  color: colors.textMuted,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 border: InputBorder.none,
-                hintText: index == 0
-                    ? 'e.g. Setup API endpoints'
-                    : 'Enter completed task',
-                hintStyle: const TextStyle(
-                  color: Color(0xFF728197),
-                  fontSize: 11,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 2,
+                  vertical: 7,
                 ),
               ),
             ),
           ),
-
+          const SizedBox(width: 5),
           GestureDetector(
             onTap: onDelete,
             child: Container(
               width: 31,
               height: 31,
-              margin:
-              const EdgeInsets.only(right: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF211D28),
-                borderRadius:
-                BorderRadius.circular(9),
+                color: Colors.red.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(9),
               ),
               child: const Icon(
                 Icons.delete_outline_rounded,
-                color: Color(0xFFE16B76),
+                color: Colors.redAccent,
                 size: 17,
               ),
             ),
@@ -667,304 +770,151 @@ class _UpdatePageState extends State<UpdatePage> {
       ),
     );
   }
-  // SUBMIT EOD
-  void _submitEodReport({
-    required BuildContext sheetContext,
-    required TextEditingController projectController,
-    required List<TextEditingController> taskControllers,
-    required TextEditingController blockerController,
-    required TextEditingController tomorrowController,
-    int? editIndex,
-  }) {
-    final String project =
-    projectController.text.trim();
+}
 
-    if (project.isEmpty) {
-      _showMessage('Please enter project name');
-      return;
-    }
+/// Firebase Real-time List View Page
+class UpdatePage extends StatefulWidget {
+  const UpdatePage({super.key});
 
-    final List<String> tasks = taskControllers
-        .map(
-          (controller) => controller.text.trim(),
-    )
-        .where(
-          (task) => task.isNotEmpty,
-    )
-        .toList();
+  @override
+  State<UpdatePage> createState() => _UpdatePageState();
+}
 
-    if (tasks.isEmpty) {
-      _showMessage(
-        'Please add at least one completed task',
-      );
-      return;
-    }
-
-    final DateTime now = DateTime.now();
-
-    final String date =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
-    final Map<String, dynamic> updatedReport = {
-      'project': project.toUpperCase(),
-      'date': editIndex != null
-          ? eodReports[editIndex]['date']
-          : date,
-      'tasks': tasks,
-      'blocker':
-      blockerController.text.trim().isEmpty
-          ? 'None'
-          : blockerController.text.trim(),
-      'tomorrow':
-      tomorrowController.text.trim().isEmpty
-          ? 'No plan added.'
-          : tomorrowController.text.trim(),
-      'hours': editIndex != null
-          ? eodReports[editIndex]['hours']
-          : '8.5 hrs',
-    };
-
-    setState(() {
-      if (editIndex != null) {
-        eodReports[editIndex] = updatedReport;
-      } else {
-        eodReports.insert(
-          0,
-          updatedReport,
-        );
-      }
-    });
-
-    Navigator.pop(sheetContext);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(
-              Icons.check_circle,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              editIndex != null
-                  ? 'EOD Report updated successfully'
-                  : 'EOD Report submitted successfully',
-            ),
-          ],
-        ),
-        backgroundColor:
-        const Color(0xFF162A22),
-        behavior:
-        SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape:
-        RoundedRectangleBorder(
-          borderRadius:
-          BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
-  // MESSAGE
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-        const Color(0xFF1B2638),
-        behavior:
-        SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape:
-        RoundedRectangleBorder(
-          borderRadius:
-          BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
-  // EOD CARD
+class _UpdatePageState extends State<UpdatePage> {
+  // EOD CARD WIDGET
   Widget _buildEodCard(
-      Map<String, dynamic> report,
-      int index,
-      ) {
-    final List<dynamic> tasks =
-    report['tasks'];
+      Map<String, dynamic> report, String docId, int index) {
+    final List<dynamic> tasks = report['tasks'] is List ? report['tasks'] : [];
 
     return Container(
       width: double.infinity,
-      margin:
-      const EdgeInsets.only(bottom: 14),
-      padding:
-      const EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        13,
-      ),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 13),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius:
-        BorderRadius.circular(15),
-        border: Border.all(
-          color: const Color(0xFF25364C),
-        ),
+        color: context.appColors.card,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
                 child: Text(
-                  report['project'],
+                  report['project']?.toString() ?? '',
                   style: const TextStyle(
                     color: AppColors.orange,
                     fontSize: 10,
-                    fontWeight:
-                    FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                     letterSpacing: .3,
                   ),
                 ),
               ),
-
+              // EDIT BUTTON
               GestureDetector(
                 onTap: () {
-                  _openEodBottomSheet(
-                    editIndex: index,
+                  showEodBottomSheet(
+                    context,
+                    docId: docId,
+                    initialData: report,
                   );
                 },
                 child: Container(
                   width: 32,
                   height: 32,
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    const Color(0xFF1B2A3F),
-                    borderRadius:
-                    BorderRadius.circular(9),
-                    border: Border.all(
-                      color:
-                      const Color(0xFF33465F),
-                    ),
+                  decoration: BoxDecoration(
+                    color: context.appColors.card2,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: context.appColors.border),
                   ),
                   child: const Icon(
                     Icons.edit_outlined,
-                    color:
-                    AppColors.orange,
+                    color: AppColors.orange,
                     size: 16,
                   ),
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 4),
-
           Text(
-            report['date'],
-            style: const TextStyle(
-              color: Colors.white,
+            report['date']?.toString() ?? '',
+            style: TextStyle(
+              color: context.appColors.textPrimary,
               fontSize: 12,
-              fontWeight:
-              FontWeight.w700,
+              fontWeight: FontWeight.w700,
             ),
           ),
-
           const SizedBox(height: 14),
-
-          const Text(
+          Text(
             'Accomplishments:',
             style: TextStyle(
-              color: Color(0xFF8EA0B8),
+              color: context.appColors.textSecondary,
               fontSize: 11,
-              fontWeight:
-              FontWeight.w600,
+              fontWeight: FontWeight.w600,
             ),
           ),
-
           const SizedBox(height: 5),
-
-          ...tasks.map(
-                (task) {
-              return Padding(
-                padding:
-                const EdgeInsets.only(
-                  bottom: 4,
-                ),
-                child: Row(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '• ',
+          ...tasks.map((task) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '• ',
+                    style: TextStyle(
+                      color: AppColors.orange,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      task.toString(),
                       style: TextStyle(
-                        color:
-                        AppColors.orange,
-                        fontSize: 14,
-                        fontWeight:
-                        FontWeight.bold,
+                        color: context.appColors.textPrimary,
+                        fontSize: 11,
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        task.toString(),
-                        style:
-                        const TextStyle(
-                          color:
-                          Color(0xFFD7E0EC),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-
+                  ),
+                ],
+              ),
+            );
+          }),
           const SizedBox(height: 7),
-
           Container(
             width: double.infinity,
-            padding:
-            const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 9,
-            ),
-            decoration:
-            BoxDecoration(
-              color:
-              const Color(0xFF261A2B),
-              borderRadius:
-              BorderRadius.circular(11),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: context.isDark
+                  ? const Color(0xFF261A2B)
+                  : const Color(0xFFFFF0F3),
+              borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color:
-                const Color(0xFF813348),
+                color: context.isDark
+                    ? const Color(0xFF813348)
+                    : const Color(0xFFFFCCD5),
               ),
             ),
             child: RichText(
               text: TextSpan(
                 children: [
                   const TextSpan(
-                    text: 'Blocker: ',
+                    text: 'remark: ',
                     style: TextStyle(
-                      color:
-                      Color(0xFFFF5475),
+                      color: Color(0xFFFF5475),
                       fontSize: 10,
-                      fontWeight:
-                      FontWeight.w800,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   TextSpan(
-                    text:
-                    report['blocker'],
-                    style:
-                    const TextStyle(
-                      color:
-                      Color(0xFFFF9AAF),
+                    text: report['remark']?.toString() ?? 'None',
+                    style: TextStyle(
+                      color: context.isDark
+                          ? const Color(0xFFFF9AAF)
+                          : const Color(0xFFC0264A),
                       fontSize: 10,
                     ),
                   ),
@@ -972,32 +922,25 @@ class _UpdatePageState extends State<UpdatePage> {
               ),
             ),
           ),
-
           const SizedBox(height: 10),
-
           Row(
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: RichText(
                   text: TextSpan(
                     children: [
-                      const TextSpan(
+                      TextSpan(
                         text: 'Tomorrow: ',
                         style: TextStyle(
-                          color:
-                          Color(0xFF7F9BB9),
+                          color: context.appColors.textSecondary,
                           fontSize: 10,
                         ),
                       ),
                       TextSpan(
-                        text:
-                        report['tomorrow'],
-                        style:
-                        const TextStyle(
-                          color:
-                          Color(0xFF8DB0D4),
+                        text: report['tomorrow']?.toString() ?? '',
+                        style: TextStyle(
+                          color: context.appColors.textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1005,18 +948,13 @@ class _UpdatePageState extends State<UpdatePage> {
                   ),
                 ),
               ),
-
               const SizedBox(width: 8),
-
               Text(
-                report['hours'],
-                style:
-                const TextStyle(
-                  color:
-                  AppColors.orange,
+                report['hours']?.toString() ?? '',
+                style: const TextStyle(
+                  color: AppColors.orange,
                   fontSize: 10,
-                  fontWeight:
-                  FontWeight.w900,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
@@ -1025,95 +963,73 @@ class _UpdatePageState extends State<UpdatePage> {
       ),
     );
   }
-  // BUILD
+
+  @override
+  void initState() {
+    super.initState();
+    if (Firebase.apps.isNotEmpty) {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      EodController.instance.syncWithUser(uid);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor:
-      AppColors.background,
+    final currentUser =
+        Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+    final currentUserId = currentUser?.uid;
 
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor:
-        AppColors.background,
+        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        automaticallyImplyLeading:
-        false,
+        automaticallyImplyLeading: false,
         titleSpacing: 18,
         title: Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Daily Reports',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 20,
-                  fontWeight:
-                  FontWeight.w800,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
-
-            // ==================================================
-            // FILE EOD BUTTON
-            // ==================================================
-
-
-
-
-
-
-
             GestureDetector(
               onTap: () {
-                _openEodBottomSheet();
+                showEodBottomSheet(context);
               },
               child: Container(
                 height: 34,
-                padding:
-                const EdgeInsets.symmetric(
-                  horizontal: 14,
-                ),
-                decoration:
-                BoxDecoration(
-                  gradient:
-                  const LinearGradient(
-                    colors: [
-                      AppColors.orange,
-                      AppColors.orange2,
-                    ],
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.orange, AppColors.orange2],
                   ),
-                  borderRadius:
-                  BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(13),
                   boxShadow: const [
                     BoxShadow(
-                      color:
-                      Color(0x44FF7414),
+                      color: Color(0x44FF7414),
                       blurRadius: 12,
-                      offset:
-                      Offset(0, 4),
+                      offset: Offset(0, 4),
                     ),
                   ],
                 ),
                 child: const Row(
-                  mainAxisSize:
-                  MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.add,
-                      color:
-                      Colors.white,
-                      size: 16,
-                    ),
+                    Icon(Icons.add, color: Colors.white, size: 16),
                     SizedBox(width: 5),
                     Text(
                       'File EOD',
                       style: TextStyle(
-                        color:
-                        Colors.white,
+                        color: Colors.white,
                         fontSize: 10,
-                        fontWeight:
-                        FontWeight.w800,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -1122,99 +1038,150 @@ class _UpdatePageState extends State<UpdatePage> {
             ),
           ],
         ),
-
-        bottom: const PreferredSize(
-          preferredSize:
-          Size.fromHeight(1.5),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1.5),
           child: Divider(
-            color:
-            Color(0xFF202C3E),
+            color: context.appColors.border,
             height: 1.5,
             thickness: 1.5,
           ),
         ),
       ),
-
       body: SafeArea(
-        child: eodReports.isEmpty
-            ? _buildEmptyState()
-            : ListView.builder(
-          physics:
-          const BouncingScrollPhysics(),
-          padding:
-          const EdgeInsets.fromLTRB(
-            18,
-            18,
-            18,
-            25,
-          ),
-          itemCount:
-          eodReports.length,
-          itemBuilder:
-              (context, index) {
-            return _buildEodCard(
-              eodReports[index],
-              index,
-            );
-          },
-        ),
+        // If not logged in, show login prompt empty state
+        child: (Firebase.apps.isNotEmpty && currentUserId == null)
+            ? _buildEmptyState(
+                title: 'Not Signed In',
+                message: 'Please sign in to view your daily EOD reports',
+              )
+            : (Firebase.apps.isEmpty)
+                ? ListenableBuilder(
+                    listenable: EodController.instance,
+                    builder: (context, _) {
+                      final reports = EodController.instance.reports;
+                      if (reports.isEmpty) {
+                        return _buildEmptyState();
+                      }
+                      return ListView.builder(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                        itemCount: reports.length,
+                        itemBuilder: (context, index) {
+                          final reportData = reports[index];
+                          final docId = reportData['docId']?.toString() ??
+                              'offline_$index';
+                          return _buildEodCard(reportData, docId, index);
+                        },
+                      );
+                    },
+                  )
+                : StreamBuilder<QuerySnapshot>(
+                    // Fetch EOD reports strictly filtered by current user's UID
+                    stream: FirebaseFirestore.instance
+                        .collection('eod_reports')
+                        .where('userId', isEqualTo: currentUserId)
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.orange),
+                        );
+                      }
+
+                      if (snapshot.hasError) {
+                        return Center(
+                          child: Text(
+                            'Error loading reports: ${snapshot.error}',
+                            style: TextStyle(
+                                color: context.appColors.textSecondary),
+                          ),
+                        );
+                      }
+
+                      final docs = List<QueryDocumentSnapshot>.from(
+                          snapshot.data?.docs ?? []);
+
+                      if (docs.isEmpty) {
+                        return _buildEmptyState();
+                      }
+
+                      // Sort user reports: newest date first, then newest timestamp
+                      docs.sort((a, b) {
+                        final dataA = a.data() as Map<String, dynamic>;
+                        final dataB = b.data() as Map<String, dynamic>;
+                        final dateA = dataA['date']?.toString() ?? '';
+                        final dateB = dataB['date']?.toString() ?? '';
+                        final cmp = dateB.compareTo(dateA);
+                        if (cmp != 0) return cmp;
+
+                        final timeA = (dataA['createdAt'] as Timestamp?)
+                                ?.millisecondsSinceEpoch ??
+                            (dataA['updatedAt'] as Timestamp?)
+                                ?.millisecondsSinceEpoch ??
+                            0;
+                        final timeB = (dataB['createdAt'] as Timestamp?)
+                                ?.millisecondsSinceEpoch ??
+                            (dataB['updatedAt'] as Timestamp?)
+                                ?.millisecondsSinceEpoch ??
+                            0;
+                        return timeB.compareTo(timeA);
+                      });
+
+                      return ListView.builder(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                        itemCount: docs.length,
+                        itemBuilder: (context, index) {
+                          final doc = docs[index];
+                          final reportData =
+                              doc.data() as Map<String, dynamic>;
+                          return _buildEodCard(reportData, doc.id, index);
+                        },
+                      );
+                    },
+                  ),
       ),
     );
   }
+
   // EMPTY STATE
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState({String? title, String? message}) {
     return Center(
       child: Padding(
-        padding:
-        const EdgeInsets.all(30),
+        padding: const EdgeInsets.all(30),
         child: Column(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
               width: 70,
               height: 70,
-              decoration:
-              BoxDecoration(
-                color:
-                const Color(0xFF111D2E),
-                borderRadius:
-                BorderRadius.circular(20),
-                border: Border.all(
-                  color:
-                  AppColors.border,
-                ),
+              decoration: BoxDecoration(
+                color: context.appColors.card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: context.appColors.border),
               ),
               child: const Icon(
-                Icons
-                    .description_outlined,
-                color:
-                AppColors.orange,
+                Icons.description_outlined,
+                color: AppColors.orange,
                 size: 32,
               ),
             ),
-
             const SizedBox(height: 18),
-
-            const Text(
-              'No EOD Reports',
+            Text(
+              title ?? 'No EOD Reports',
               style: TextStyle(
-                color: Colors.white,
+                color: context.appColors.textPrimary,
                 fontSize: 17,
-                fontWeight:
-                FontWeight.w800,
+                fontWeight: FontWeight.w800,
               ),
             ),
-
             const SizedBox(height: 7),
-
-            const Text(
-              'Create your first end-of-day report',
-              textAlign:
-              TextAlign.center,
+            Text(
+              message ?? 'Create your first end-of-day report',
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color:
-                AppColors.textSecondary,
+                color: context.appColors.textSecondary,
                 fontSize: 11,
               ),
             ),

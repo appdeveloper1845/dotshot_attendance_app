@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/constants/app_colors.dart';
+import '../core/theme/app_theme.dart';
 
 class NotificationModel {
   final String id;
@@ -28,23 +30,8 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  // COLORS
-  static const Color backgroundColor = Color(0xFF030712);
-  static const Color appBarColor = Color(0xFF030712);
-
-  static const Color cardColor = Color(0xFF0D1523);
-  static const Color cardColor2 = Color(0xFF111827);
-
-  static const Color borderColor = Color(0xFF1F293D);
-
-  static const Color orange = Color(0xFFFF7414);
-  static const Color orange2 = Color(0xFFFFA800);
-
-  static const Color textPrimary = Color(0xFFF4F7FB);
-  static const Color textSecondary = Color(0xFF91A0B5);
-
-  static const Color blue = Color(0xFF3B82F6);
-  static const Color red = Color(0xFFEF4444);
+  static const Color blue = AppColors.info;
+  static const Color red = AppColors.error;
 
   // SAMPLE DATA
   List<NotificationModel> notifications = [
@@ -116,9 +103,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final int unreadCount = notifications.where((item) => !item.isRead).length;
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: appBarColor,
+        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
@@ -137,13 +124,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF111827),
+                    color: context.appColors.card2,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor, width: 1),
+                    border: Border.all(color: context.appColors.border, width: 1),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onSurface,
                     size: 17,
                   ),
                 ),
@@ -157,13 +144,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 children: [
                   Row(
                     children: [
-                      const Flexible(
+                      Flexible(
                         child: Text(
                           'Notifications',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.3,
@@ -177,12 +164,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
                   const SizedBox(height: 2),
 
-                  const Text(
+                  Text(
                     'Stay updated with your latest activity',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: textSecondary,
+                      color: context.appColors.textSecondary,
                       fontSize: 9.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -192,10 +179,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
           ],
         ),
-
+        actions: [
+          if (unreadCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton(
+                onPressed: _markAllAsRead,
+                child: const Text(
+                  'Mark all read',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: Color(0xFF202C3E)),
+          child: Container(height: 1, color: context.appColors.border),
         ),
       ),
 
@@ -221,9 +224,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.only(right: 20),
                     decoration: BoxDecoration(
-                      color: red.withOpacity(0.12),
+                      color: red.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: red.withOpacity(0.5)),
+                      border: Border.all(color: red.withValues(alpha: 0.5)),
                     ),
                     child: const Icon(
                       Icons.delete_outline_rounded,
@@ -244,12 +247,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: item.isRead ? const Color(0xFF0B0F19) : cardColor2,
+        color: item.isRead ? context.appColors.card : context.appColors.card2,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: item.isRead
-              ? const Color(0xFF1C2635)
-              : const Color(0xFF29384C),
+          color: context.appColors.border,
           width: 1,
         ),
       ),
@@ -260,9 +261,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
             width: 45,
             height: 45,
             decoration: BoxDecoration(
-              color: item.iconColor.withOpacity(0.11),
+              color: item.iconColor.withValues(alpha: 0.11),
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: item.iconColor.withOpacity(0.18)),
+              border: Border.all(color: item.iconColor.withValues(alpha: 0.18)),
             ),
             child: Icon(item.icon, color: item.iconColor, size: 22),
           ),
@@ -281,7 +282,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: context.appColors.textPrimary,
                           fontSize: 14,
                           fontWeight: item.isRead
                               ? FontWeight.w600
@@ -294,8 +295,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
                     Text(
                       item.time,
-                      style: const TextStyle(
-                        color: Color(0xFF7C899A),
+                      style: TextStyle(
+                        color: context.appColors.textMuted,
                         fontSize: 10,
                         fontWeight: FontWeight.w500,
                       ),
@@ -307,8 +308,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
                 Text(
                   item.message,
-                  style: const TextStyle(
-                    color: Color(0xFF9CA3AF),
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 11.5,
                     height: 1.4,
                   ),
@@ -347,23 +348,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: const Color(0xFF111827),
+                color: context.appColors.card,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: borderColor),
+                border: Border.all(color: context.appColors.border),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.notifications_off_outlined,
-                color: textSecondary,
+                color: context.appColors.textSecondary,
                 size: 34,
               ),
             ),
 
             const SizedBox(height: 18),
 
-            const Text(
+            Text(
               'No notifications yet',
               style: TextStyle(
-                color: Colors.white,
+                color: context.appColors.textPrimary,
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),
@@ -371,10 +372,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
             const SizedBox(height: 7),
 
-            const Text(
+            Text(
               'We will notify you when something arrives.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: textSecondary, fontSize: 11),
+              style: TextStyle(color: context.appColors.textSecondary, fontSize: 11),
             ),
           ],
         ),

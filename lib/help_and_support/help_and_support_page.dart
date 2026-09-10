@@ -1,14 +1,5 @@
 import 'package:flutter/material.dart';
-
-abstract class AppColors {
-  static const Color bg = Color(0xFF05070B);
-  static const Color card = Color(0xFF0D131F);
-  static const Color card2 = Color(0xFF111927);
-  static const Color orange = Color(0xFFFF6500);
-  static const Color white = Color(0xFFF5F7FA);
-  static const Color grey = Color(0xFF8A95A8);
-  static const Color border = Color(0xFF202C3E);
-}
+import '../core/core.dart';
 
 class HelpAndSupportPage extends StatefulWidget {
   const HelpAndSupportPage({super.key});
@@ -26,39 +17,24 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
     super.dispose();
   }
 
+  void _handleSubmitTicket() {
+    if (_messageController.text.trim().isNotEmpty) {
+      _messageController.clear();
+      UIHelpers.showSuccessSnackBar(context, 'Support ticket submitted successfully!');
+    } else {
+      UIHelpers.showErrorSnackBar(context, 'Please enter your query first.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.white,
-            size: 18,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Help & Support',
-          style: TextStyle(
-            color: AppColors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1.5),
-          child: Divider(color: AppColors.border, height: 1.5, thickness: 1.5),
-        ),
-      ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: const CustomAppBar(title: 'Help & Support'),
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppConstants.horizontalPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -72,7 +48,9 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                       icon: Icons.headset_mic_rounded,
                       title: 'Support Call',
                       subtitle: '+91 1800-123-456',
-                      onTap: () {},
+                      onTap: () {
+                        UIHelpers.showSuccessSnackBar(context, 'Calling support helpline...');
+                      },
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -81,7 +59,9 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                       icon: Icons.email_outlined,
                       title: 'Email Us',
                       subtitle: 'support@dotshot.com',
-                      onTap: () {},
+                      onTap: () {
+                        UIHelpers.showSuccessSnackBar(context, 'Opening email to support@dotshot.com');
+                      },
                     ),
                   ),
                 ],
@@ -109,91 +89,36 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
               // Send Message Form
               const SectionHeader(title: 'Send us a Query'),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _messageController,
-                      maxLines: 4,
-                      style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 14,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Type your issue or query here...',
-                        hintStyle: TextStyle(
-                          color: AppColors.grey.withOpacity(0.6),
-                          fontSize: 13,
-                        ),
-                        border: InputBorder.none,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
-              SizedBox(height: 30),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.orange,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
+              AppCard(
+                borderRadius: 20,
+                child: TextField(
+                  controller: _messageController,
+                  maxLines: 4,
+                  cursorColor: AppColors.primary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
+                    fontSize: 14,
                   ),
-                  onPressed: () {
-                    if (_messageController.text.isNotEmpty) {
-                      _messageController.clear();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Support ticket submitted successfully!',
-                          ),
-                          backgroundColor: AppColors.orange,
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text(
-                    'Submit Ticket',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                  decoration: InputDecoration(
+                    hintText: 'Type your issue or query here...',
+                    hintStyle: TextStyle(
+                      color: context.appColors.textMuted,
+                      fontSize: 13,
                     ),
+                    border: InputBorder.none,
                   ),
                 ),
               ),
-              SizedBox(height: 30),
+              const SizedBox(height: 24),
+              AppButton(
+                onPressed: _handleSubmitTicket,
+                text: 'Submit Ticket',
+                height: 48,
+              ),
+              const SizedBox(height: 30),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class SectionHeader extends StatelessWidget {
-  final String title;
-  const SectionHeader({super.key, required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: AppColors.white,
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -215,43 +140,36 @@ class ContactOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return AppCard(
+      borderRadius: 18,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 40,
-              width: 40,
-              decoration: BoxDecoration(
-                color: AppColors.orange.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: AppColors.orange, size: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 40,
+            width: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
             ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Icon(icon, color: AppColors.primary, size: 20),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: TextStyle(
+              color: context.appColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(color: AppColors.grey, fontSize: 10.5),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(color: context.appColors.textSecondary, fontSize: 10.5),
+          ),
+        ],
       ),
     );
   }
@@ -278,9 +196,9 @@ class _FaqTileState extends State<FaqTile> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.card,
+          color: context.appColors.card,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.appColors.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,8 +208,8 @@ class _FaqTileState extends State<FaqTile> {
                 Expanded(
                   child: Text(
                     widget.question,
-                    style: const TextStyle(
-                      color: AppColors.white,
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -301,7 +219,7 @@ class _FaqTileState extends State<FaqTile> {
                   _expanded
                       ? Icons.keyboard_arrow_up_rounded
                       : Icons.keyboard_arrow_down_rounded,
-                  color: AppColors.grey,
+                  color: context.appColors.textSecondary,
                   size: 20,
                 ),
               ],
@@ -310,8 +228,8 @@ class _FaqTileState extends State<FaqTile> {
               const SizedBox(height: 8),
               Text(
                 widget.answer,
-                style: const TextStyle(
-                  color: AppColors.grey,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
                   fontSize: 11.5,
                   height: 1.4,
                 ),

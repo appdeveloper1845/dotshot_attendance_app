@@ -1,0 +1,94 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+
+class AppAvatar extends StatelessWidget {
+  final File? file;
+  final String? imageUrl;
+  final double size;
+  final Color? iconColor;
+  final double? iconSize;
+
+  const AppAvatar({
+    super.key,
+    this.file,
+    this.imageUrl,
+    this.size = 40,
+    this.iconColor,
+    this.iconSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveIconSize = iconSize ?? (size * 0.55);
+    final effectiveIconColor =
+        iconColor ?? Theme.of(context).colorScheme.primary;
+
+    Widget fallbackIcon() {
+      return Icon(
+        Icons.person_rounded,
+        color: effectiveIconColor,
+        size: effectiveIconSize,
+      );
+    }
+
+    if (file != null) {
+      return Image.file(
+        file!,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => fallbackIcon(),
+      );
+    }
+
+    final trimmed = imageUrl?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      // Check if it's Base64 image
+      if (trimmed.startsWith('data:image') ||
+          (!trimmed.startsWith('http') && trimmed.length > 200)) {
+        try {
+          final base64String =
+              trimmed.contains(',') ? trimmed.split(',').last.trim() : trimmed;
+          final bytes = base64Decode(base64String);
+          return Image.memory(
+            bytes,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallbackIcon(),
+          );
+        } catch (_) {
+          return fallbackIcon();
+        }
+      }
+
+      // Check if it's Network URL
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        return CachedNetworkImage(
+          imageUrl: trimmed,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          placeholder: (context, url) => Center(
+            child: SizedBox(
+              width: size * 0.4,
+              height: size * 0.4,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: effectiveIconColor,
+              ),
+            ),
+          ),
+          errorWidget: (context, url, error) => fallbackIcon(),
+        );
+      }
+    }
+
+    return fallbackIcon();
+  }
+}
+

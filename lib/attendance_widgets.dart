@@ -1,35 +1,18 @@
 import 'package:flutter/material.dart';
+import 'core/constants/app_colors.dart';
+import 'core/theme/app_theme.dart';
 import 'daily_eod/daily_eod.dart';
-
-class AppColors {
-  static const Color background = Color(0xFF05070B);
-  static const Color card = Color(0xFF101827);
-  static const Color darkCard = Color(0xFF050B18);
-  static const Color border = Color(0xFF26344A);
-
-  static const Color orange = Color(0xFFFF7414);
-  static const Color orange2 = Color(0xFFFFA800);
-
-  static const Color white = Color(0xFFF5F7FB);
-  static const Color grey = Color(0xFF8B99AD);
-
-  static const Color green = Color(0xFF32D69F);
-  static const Color red = Color(0xFFEF3155);
-}
-
+export 'core/constants/app_colors.dart';
+export 'core/theme/app_theme.dart';
 
 class BiometricGuard extends StatelessWidget {
   const BiometricGuard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-
-    );
+    return Container();
   }
 }
-
-
 
 class OrangeButton extends StatelessWidget {
   final String text;
@@ -90,8 +73,6 @@ class OrangeButton extends StatelessWidget {
   }
 }
 
-
-
 class RedButton extends StatelessWidget {
   final String text;
   final IconData icon;
@@ -150,8 +131,6 @@ class RedButton extends StatelessWidget {
   }
 }
 
-
-
 class BreakButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool isOnBreak;
@@ -164,16 +143,18 @@ class BreakButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = context.appColors;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 43,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFF1B293D),
+          color: appColors.card2,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: const Color(0xFF34445C),
+            color: appColors.border,
           ),
         ),
         child: Row(
@@ -183,14 +164,14 @@ class BreakButton extends StatelessWidget {
               isOnBreak
                   ? Icons.play_arrow_rounded
                   : Icons.coffee_outlined,
-              color: Colors.white,
+              color: appColors.textPrimary,
               size: 17,
             ),
             const SizedBox(width: 8),
             Text(
               isOnBreak ? 'Resume Work' : 'Take Break',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: appColors.textPrimary,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
               ),
@@ -201,8 +182,6 @@ class BreakButton extends StatelessWidget {
     );
   }
 }
-
-
 
 class AttendanceStatCard extends StatelessWidget {
   final String title;
@@ -220,58 +199,111 @@ class AttendanceStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = context.appColors;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: appColors.card,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: AppColors.border,
+          color: appColors.border,
+          width: 1,
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Title + Icon
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.orange,
                     fontSize: 9,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ),
-              Icon(
-                icon,
-                color: AppColors.orange,
-                size: 16,
+
+              const SizedBox(width: 6),
+
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.orange.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  icon,
+                  color: AppColors.orange,
+                  size: 15,
+                ),
               ),
             ],
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
 
+          // Value
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 25,
-              fontWeight: FontWeight.w900,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: appColors.textPrimary,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              height: 1,
             ),
           ),
 
-          const SizedBox(height: 2),
+          const SizedBox(height: 7),
 
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: AppColors.grey,
-              fontSize: 9,
-            ),
+          // Subtitle
+          Row(
+            children: [
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: AppColors.orange,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.orange.withValues(alpha: 0.25),
+                      blurRadius: 4,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: 6),
+
+              Expanded(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: appColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -280,6 +312,7 @@ class AttendanceStatCard extends StatelessWidget {
 }
 
 
+// 00000
 
 class EodCard extends StatelessWidget {
   final VoidCallback onTap;
@@ -291,110 +324,107 @@ class EodCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: AppColors.border,
+    final appColors = context.appColors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
         ),
-      ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Daily EOD Summary',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-
-                SizedBox(height: 4),
-
-                Text(
-                  "Log today's accomplishments & blockers",
-                  style: TextStyle(
-                    color: AppColors.grey,
-                    fontSize: 9,
-                  ),
-                ),
-              ],
-            ),
+        decoration: BoxDecoration(
+          color: appColors.card,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(
+            color: appColors.border,
           ),
-
-          GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                  const UpdatePage(),
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
-                ),
-              );
-            },
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-              ),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    AppColors.orange,
-                    AppColors.orange2,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(13),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x44FF7414),
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.add,
-                    color: Colors.white,
-                    size: 16,
-                  ),
-                  SizedBox(width: 5),
                   Text(
-                    'File EOD',
+                    'Daily EOD Summary',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
+                      color: appColors.textPrimary,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Log today's accomplishments & blockers",
+                    style: TextStyle(
+                      color: appColors.textSecondary,
+                      fontSize: 9,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-
-
-        ],
+            GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  PageRouteBuilder(
+                    pageBuilder: (context, animation, secondaryAnimation) =>
+                        const UpdatePage(),
+                    transitionDuration: Duration.zero,
+                    reverseTransitionDuration: Duration.zero,
+                  ),
+                );
+              },
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                ),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AppColors.orange,
+                      AppColors.orange2,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(13),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x44FF7414),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.add,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    SizedBox(width: 5),
+                    Text(
+                      'File EOD',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-
-
 
 class BiometricLogItem extends StatelessWidget {
   final String day;
@@ -414,16 +444,18 @@ class BiometricLogItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = context.appColors;
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: 11,
         vertical: 11,
       ),
       decoration: BoxDecoration(
-        color: AppColors.darkCard,
+        color: appColors.card,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppColors.border,
+          color: appColors.border,
         ),
       ),
       child: Row(
@@ -434,15 +466,13 @@ class BiometricLogItem extends StatelessWidget {
               children: [
                 Text(
                   day,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: appColors.textPrimary,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-
                 const SizedBox(height: 3),
-
                 Text(
                   match,
                   style: const TextStyle(
@@ -454,7 +484,6 @@ class BiometricLogItem extends StatelessWidget {
               ],
             ),
           ),
-
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -465,29 +494,25 @@ class BiometricLogItem extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: present
-                      ? const Color(0xFF06382F)
-                      : const Color(0xFF30270C),
+                      ? appColors.green.withValues(alpha: 0.12)
+                      : appColors.yellow.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: present
-                        ? const Color(0xFF087C62)
-                        : const Color(0xFF806000),
+                        ? appColors.green.withValues(alpha: 0.3)
+                        : appColors.yellow.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Text(
                   status,
                   style: TextStyle(
-                    color: present
-                        ? AppColors.green
-                        : const Color(0xFFFFC329),
+                    color: present ? appColors.green : appColors.yellow,
                     fontSize: 8,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-
               const SizedBox(height: 4),
-
               Text(
                 hours,
                 style: const TextStyle(

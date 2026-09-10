@@ -1,24 +1,18 @@
 import 'package:flutter/material.dart';
+import '../core/constants/app_colors.dart';
+import '../core/theme/app_theme.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
-
-  static const Color bg = Color(0xFF05070B);
-  static const Color card = Color(0xFF0D131F);
-  static const Color card2 = Color(0xFF111927);
-  static const Color orange = Color(0xFFFF6500);
-  static const Color white = Color(0xFFF5F7FA);
-  static const Color grey = Color(0xFF8A95A8);
-  static const Color border = Color(0xFF202C3E);
-  static const Color green = Color(0xFF00E676);
-  static const Color red = Color(0xFFFF5252);
-  static const Color yellow = Color(0xFFFFB300);
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryPageState extends State<HistoryPage> {
+class _HistoryPageState extends State<HistoryPage>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _animationController;
+
   final List<Map<String, dynamic>> logs = const [
     {
       'date': '24 Jan 2026',
@@ -63,298 +57,398 @@ class _HistoryPageState extends State<HistoryPage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+
+    _animationController.forward();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: HistoryPage.bg,
-      appBar: AppBar(
-        backgroundColor: HistoryPage.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 18,
-        title: const Text(
-          'Attendance History',
-          style: TextStyle(
-            color: HistoryPage.white,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            13,
+            0,
+            18,
+            25,
           ),
-        ),
-        bottom:  PreferredSize(
-          preferredSize: Size.fromHeight(1.5),
-          child: Divider(
-            color: Color(0xFF202C3E),
-            height: 1.5,
-            thickness: 1.5,
-            indent: 0,
-            endIndent: 0,
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 25),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 12,),
-            const Row(
-              children: [
-                Expanded(
-                  child: _MonthlySummaryCard(
-                    title: 'Present',
-                    count: '20',
-                    color: HistoryPage.green,
-                    icon: Icons.check_circle_outline_rounded,
-                  ),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: _MonthlySummaryCard(
-                    title: 'Late',
-                    count: '02',
-                    color: HistoryPage.yellow,
-                    icon: Icons.watch_later_outlined,
-                  ),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: _MonthlySummaryCard(
-                    title: 'Absent',
-                    count: '01',
-                    color: HistoryPage.red,
-                    icon: Icons.cancel_outlined,
-                  ),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: _MonthlySummaryCard(
-                    title: 'Leave',
-                    count: '01',
-                    color: HistoryPage.grey,
-                    icon: Icons.event_busy_outlined,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 25),
-            const Text(
-              'Daily Logs',
-              style: TextStyle(
-                color: HistoryPage.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: logs.length,
+                separatorBuilder: (context, index) {
+                  return const SizedBox(height: 12);
+                },
+                itemBuilder: (context, index) {
+                  final log = logs[index];
+
+                  return _AnimatedAttendanceTile(
+                    log: log,
+                    index: index,
+                    animationController: _animationController,
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: logs.length,
-              separatorBuilder: (context, index) =>
-              const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final log = logs[index];
-                return _AttendanceTile(log: log);
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _TopButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
+class _AnimatedAttendanceTile extends StatelessWidget {
+  final Map<String, dynamic> log;
+  final int index;
+  final AnimationController animationController;
 
-  const _TopButton({
-    required this.icon,
-    required this.onTap,
+  const _AnimatedAttendanceTile({
+    required this.log,
+    required this.index,
+    required this.animationController,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Container(
-        height: 43,
-        width: 43,
-        decoration: BoxDecoration(
-          color: HistoryPage.card,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: HistoryPage.border),
-        ),
-        child: Icon(
-          icon,
-          color: HistoryPage.grey,
-          size: 21,
-        ),
+    final start = (index * 0.12).clamp(0.0, 0.55);
+    final end = (start + 0.45).clamp(0.0, 1.0);
+
+    final animation = CurvedAnimation(
+      parent: animationController,
+      curve: Interval(
+        start,
+        end,
+        curve: Curves.easeOutCubic,
       ),
+    );
+
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        return Opacity(
+          opacity: animation.value,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              25 * (1 - animation.value),
+            ),
+            child: Transform.scale(
+              scale: 0.96 + (0.04 * animation.value),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: _AttendanceTile(log: log),
     );
   }
 }
 
-class _MonthlySummaryCard extends StatelessWidget {
-  final String title;
-  final String count;
-  final Color color;
-  final IconData icon;
-
-  const _MonthlySummaryCard({
-    required this.title,
-    required this.count,
-    required this.color,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        color: HistoryPage.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: HistoryPage.border),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(height: 6),
-          Text(
-            count,
-            style: const TextStyle(
-              color: HistoryPage.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(
-              color: HistoryPage.grey,
-              fontSize: 9.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AttendanceTile extends StatelessWidget {
+class _AttendanceTile extends StatefulWidget {
   final Map<String, dynamic> log;
 
-  const _AttendanceTile({required this.log});
+  const _AttendanceTile({
+    required this.log,
+  });
 
-  Color _getStatusColor(String status) {
+  @override
+  State<_AttendanceTile> createState() => _AttendanceTileState();
+}
+
+class _AttendanceTileState extends State<_AttendanceTile> {
+  bool _pressed = false;
+
+  Color _getStatusColor(
+      String status,
+      AppThemeColors appColors,
+      ) {
     switch (status) {
       case 'Present':
-        return HistoryPage.green;
+        return appColors.green;
+
       case 'Late':
-        return HistoryPage.yellow;
+        return appColors.yellow;
+
       case 'Absent':
-        return HistoryPage.red;
+        return appColors.red;
+
+      case 'Leave':
+        return appColors.textMuted;
+
       default:
-        return HistoryPage.grey;
+        return appColors.textSecondary;
+    }
+  }
+
+  IconData _getStatusIcon(String status) {
+    switch (status) {
+      case 'Present':
+        return Icons.check_circle_rounded;
+
+      case 'Late':
+        return Icons.watch_later_rounded;
+
+      case 'Absent':
+        return Icons.cancel_rounded;
+
+      case 'Leave':
+        return Icons.event_busy_rounded;
+
+      default:
+        return Icons.help_outline_rounded;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _getStatusColor(log['status']);
+    final appColors = context.appColors;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: HistoryPage.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: HistoryPage.border),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final status = widget.log['status'] as String;
+
+    final statusColor = _getStatusColor(
+      status,
+      appColors,
+    );
+
+    return GestureDetector(
+      onTapDown: (_) {
+        setState(() {
+          _pressed = true;
+        });
+      },
+      onTapUp: (_) {
+        setState(() {
+          _pressed = false;
+        });
+      },
+      onTapCancel: () {
+        setState(() {
+          _pressed = false;
+        });
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.985 : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: appColors.card,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: _pressed
+                  ? statusColor.withValues(alpha: 0.35)
+                  : appColors.border,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.10),
+                blurRadius: _pressed ? 8 : 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Column(
             children: [
+              // =================================================
+              // DATE + STATUS
+              // =================================================
+
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    log['date'],
-                    style: const TextStyle(
-                      color: HistoryPage.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                  // Date Icon
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(
+                        alpha: 0.10,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      _getStatusIcon(status),
+                      color: statusColor,
+                      size: 20,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '•  ${log['day']}',
-                    style: const TextStyle(
-                      color: HistoryPage.grey,
-                      fontSize: 12,
+
+                  const SizedBox(width: 11),
+
+                  // Date
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.log['date'],
+                          style: TextStyle(
+                            color: appColors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        Text(
+                          widget.log['day'],
+                          style: TextStyle(
+                            color: appColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Status
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(
+                        alpha: 0.10,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: statusColor.withValues(
+                          alpha: 0.25,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: statusColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+
+                        const SizedBox(width: 5),
+
+                        Text(
+                          status,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
+
+              const SizedBox(height: 15),
+
+              // =================================================
+              // DIVIDER
+              // =================================================
+
               Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: statusColor.withOpacity(0.3)),
+                height: 1,
+                color: appColors.border.withValues(
+                  alpha: 0.55,
                 ),
-                child: Text(
-                  log['status'],
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+              ),
+              const SizedBox(height: 15),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: _TimeColumn(
+                      label: 'CHECK IN',
+                      time: widget.log['inTime'],
+                      icon: Icons.login_rounded,
+                    ),
                   ),
-                ),
+
+                  Container(
+                    width: 1,
+                    height: 35,
+                    color: appColors.border.withValues(
+                      alpha: 0.55,
+                    ),
+                  ),
+
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 15,
+                      ),
+                      child: _TimeColumn(
+                        label: 'CHECK OUT',
+                        time: widget.log['outTime'],
+                        icon: Icons.logout_rounded,
+                      ),
+                    ),
+                  ),
+
+                  Container(
+                    width: 1,
+                    height: 35,
+                    color: appColors.border.withValues(
+                      alpha: 0.55,
+                    ),
+                  ),
+
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 15,
+                      ),
+                      child: _TimeColumn(
+                        label: 'TOTAL HRS',
+                        time: widget.log['totalHours'],
+                        icon: Icons.timer_outlined,
+                        isHighlight: true,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // Divider
-          Container(
-            height: 1,
-            color: HistoryPage.border.withOpacity(0.5),
-          ),
-          const SizedBox(height: 14),
-
-          // Time Logs & Total Hours Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _TimeColumn(
-                label: 'CHECK IN',
-                time: log['inTime'],
-                icon: Icons.login_rounded,
-              ),
-              _TimeColumn(
-                label: 'CHECK OUT',
-                time: log['outTime'],
-                icon: Icons.logout_rounded,
-              ),
-              _TimeColumn(
-                label: 'TOTAL HRS',
-                time: log['totalHours'],
-                icon: Icons.timer_outlined,
-                isHighlight: true,
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
+
+
 
 class _TimeColumn extends StatelessWidget {
   final String label;
@@ -371,6 +465,8 @@ class _TimeColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = context.appColors;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -379,26 +475,40 @@ class _TimeColumn extends StatelessWidget {
             Icon(
               icon,
               size: 12,
-              color: isHighlight ? HistoryPage.orange : HistoryPage.grey,
+              color: isHighlight
+                  ? AppColors.primary
+                  : appColors.textSecondary,
             ),
+
             const SizedBox(width: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                color: HistoryPage.grey,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.3,
+
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: appColors.textSecondary,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.25,
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 5),
+
+        const SizedBox(height: 6),
+
         Text(
           time,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: isHighlight ? HistoryPage.orange : HistoryPage.white,
-            fontSize: 13,
+            color: isHighlight
+                ? AppColors.primary
+                : appColors.textPrimary,
+            fontSize: 12.5,
             fontWeight: FontWeight.w700,
           ),
         ),

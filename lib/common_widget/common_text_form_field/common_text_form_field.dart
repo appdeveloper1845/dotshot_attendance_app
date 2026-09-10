@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_text_field.dart';
 
+/// Legacy bridge for CommonTextFormField delegating to AppTextField.
 class CommonTextFormField {
-  static const Color primaryOrange = Color(0xFFFF6500);
-  static const Color inputFillColor = Color(0xFF11161C);
-  static const Color borderColor = Color(0xFF262B31);
+  static const Color primaryOrange = AppColors.primary;
+  static const Color inputFillColor = AppColors.inputFill;
+  static const Color borderColor = AppColors.border;
 
   static Widget commonTextFormField({
     required TextEditingController controller,
@@ -14,75 +17,14 @@ class CommonTextFormField {
     Widget? suffixIcon,
     String? Function(String?)? validator,
   }) {
-    return TextFormField(
+    return AppTextField(
       controller: controller,
-      obscureText: obscureText,
+      hintText: hintText,
+      prefixIcon: icon,
       keyboardType: keyboardType,
+      obscureText: obscureText,
+      suffixIcon: suffixIcon,
       validator: validator,
-      cursorColor: primaryOrange,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 15,
-      ),
-      decoration: InputDecoration(
-        hintText: hintText,
-        hintStyle: const TextStyle(
-          color: Colors.white54,
-          fontSize: 14,
-        ),
-
-        prefixIcon: Icon(
-          icon,
-          color: Colors.white54,
-          size: 20,
-        ),
-        suffixIcon: suffixIcon,
-
-        filled: true,
-        fillColor: inputFillColor,
-
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: borderColor,
-            width: 1,
-          ),
-        ),
-
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: primaryOrange,
-            width: 1.5,
-          ),
-        ),
-
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Colors.redAccent,
-            width: 1,
-          ),
-        ),
-
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: Colors.redAccent,
-            width: 1.5,
-          ),
-        ),
-
-        errorStyle: const TextStyle(
-          color: Colors.redAccent,
-          fontSize: 12,
-        ),
-      ),
     );
   }
 }

@@ -1,4 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../core/constants/app_colors.dart';
+import '../core/theme/app_theme.dart';
 
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key});
@@ -8,127 +12,108 @@ class TasksPage extends StatefulWidget {
 }
 
 class _TasksPageState extends State<TasksPage> {
-  static const Color bg = Color(0xFF05070B);
-  static const Color card = Color(0xFF0D1522);
-  static const Color cardLight = Color(0xFF121C2B);
-  static const Color border = Color(0xFF24344A);
-
-  static const Color orange = Color(0xFFFF7A00);
-  static const Color white = Color(0xFFF1F4F8);
-  static const Color grey = Color(0xFF8999AF);
-
   String selectedFilter = "All";
-
-  final List<Map<String, dynamic>> tasks = [
-    {
-      "title": "Complete Attendance Dashboard",
-      "description":
-      "Complete the dashboard UI and integrate attendance summary.",
-      "project": "Biometric Attendance",
-      "assignedBy": "Admin",
-      "dueDate": "06 Sep 2026",
-      "priority": "High",
-    },
-    {
-      "title": "Implement CSV Export",
-      "description":
-      "Add monthly attendance CSV export functionality.",
-      "project": "Attendance Core",
-      "assignedBy": "Admin",
-      "dueDate": "08 Sep 2026",
-      "priority": "Medium",
-    },
-    {
-      "title": "Improve Profile Screen",
-      "description":
-      "Improve profile UI, spacing and user information layout.",
-      "project": "Attendance Application",
-      "assignedBy": "Admin",
-      "dueDate": "10 Sep 2026",
-      "priority": "Low",
-    },
-    {
-      "title": "Face Punch UI Integration",
-      "description":
-      "Integrate face scanner screen with attendance punch flow.",
-      "project": "Biometric Attendance",
-      "assignedBy": "Admin",
-      "dueDate": "12 Sep 2026",
-      "priority": "High",
-    },
-  ];
 
   @override
   Widget build(BuildContext context) {
-    final filteredTasks = selectedFilter == "All"
-        ? tasks
-        : tasks.where(
-          (task) => task["status"] == selectedFilter,
-    ).toList();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final appColors = context.appColors;
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
 
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.black,
+        backgroundColor:
+        theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         titleSpacing: 20,
-        title:  Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "Tasks",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            SizedBox(height: 3),
-          ],
+        title: Text(
+          "Tasks",
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(
-            height: 1,
-            color: Color(0xFF202C3E),
+          preferredSize: const Size.fromHeight(1.5),
+          child: Divider(
+            color: colorScheme.outline,
+            height: 1.5,
+            thickness: 1.5,
           ),
         ),
       ),
-
       body: Column(
         children: [
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           SizedBox(
             height: 38,
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 13),
               scrollDirection: Axis.horizontal,
               children: [
-                _filterChip("All"),
-                _filterChip("Pending"),
-                _filterChip("In Progress"),
-                _filterChip("Completed"),
+                _filterChip("All", appColors),
+                _filterChip("Pending", appColors),
+                _filterChip("In Progress", appColors),
+                _filterChip("Completed", appColors),
               ],
             ),
           ),
-
           const SizedBox(height: 18),
-          // TASK LIST
           Expanded(
-            child: filteredTasks.isEmpty
-                ? _emptyState()
-                : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                30,
-              ),
-              itemCount: filteredTasks.length,
-              itemBuilder: (context, index) {
-                return _taskCard(
-                  filteredTasks[index],
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('tasks')
+                  .where('assignedTo', isEqualTo: currentUserId) // User specific tasks
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      "Error fetching tasks",
+                      style: TextStyle(color: appColors.textPrimary),
+                    ),
+                  );
+                }
+
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                  return _emptyState(appColors);
+                }
+
+                // Map Firestore Documents to List
+                final allTasks = snapshot.data!.docs.map((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  data['id'] = doc.id; // Optional: Document ID capture
+                  return data;
+                }).toList();
+
+                // Apply Filter
+                final filteredTasks = selectedFilter == "All"
+                    ? allTasks
+                    : allTasks
+                    .where((task) => task["status"] == selectedFilter)
+                    .toList();
+
+                if (filteredTasks.isEmpty) {
+                  return _emptyState(appColors);
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+                  itemCount: filteredTasks.length,
+                  itemBuilder: (context, index) {
+                    return _taskCard(filteredTasks[index], appColors);
+                  },
                 );
               },
             ),
@@ -138,64 +123,7 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // SUMMARY CARD
-
-  Widget _summaryCard({
-    required String value,
-    required String label,
-    required IconData icon,
-  }) {
-    return Expanded(
-      child: Container(
-        height: 82,
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: card,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-            color: border,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 15,
-                  color: orange,
-                ),
-                const Spacer(),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-
-            const Spacer(),
-
-            Text(
-              label,
-              style: const TextStyle(
-                color: grey,
-                fontSize: 10,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // FILTER CHIP
-
-  Widget _filterChip(String title) {
+  Widget _filterChip(String title, AppThemeColors appColors) {
     final bool selected = selectedFilter == title;
 
     return GestureDetector(
@@ -207,28 +135,20 @@ class _TasksPageState extends State<TasksPage> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 15),
         decoration: BoxDecoration(
-          color: selected
-              ? orange
-              : const Color(0xFF101925),
+          color: selected ? AppColors.primary : appColors.card2,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected
-                ? orange
-                : border,
+            color: selected ? AppColors.primary : appColors.border,
           ),
         ),
         alignment: Alignment.center,
         child: Text(
           title,
           style: TextStyle(
-            color: selected
-                ? Colors.black
-                : grey,
-            fontSize: 10,
+            color: selected ? Colors.white : appColors.textSecondary,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -236,9 +156,7 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // TASK CARD
-
-  Widget _taskCard(Map<String, dynamic> task) {
+  Widget _taskCard(Map<String, dynamic> task, AppThemeColors appColors) {
     return GestureDetector(
       onTap: () {
         _showTaskDetails(task);
@@ -247,148 +165,120 @@ class _TasksPageState extends State<TasksPage> {
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(17),
         decoration: BoxDecoration(
-          color: card,
+          color: appColors.card,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: border,
-          ),
+          border: Border.all(color: appColors.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
-            // TOP
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
                 Container(
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF18273A),
+                    color: AppColors.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.assignment_outlined,
-                    color: orange,
+                    color: AppColors.primary,
                     size: 20,
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
                 Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        task["title"],
+                        task["title"] ?? "Untitled Task",
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: white,
+                        style: TextStyle(
+                          color: appColors.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           height: 1.25,
                         ),
                       ),
-
                       const SizedBox(height: 5),
-
                       Text(
-                        task["project"],
-                        style: const TextStyle(
-                          color: grey,
+                        task["project"] ?? "General",
+                        style: TextStyle(
+                          color: appColors.textSecondary,
                           fontSize: 10,
                         ),
                       ),
                     ],
                   ),
                 ),
-
                 const SizedBox(width: 8),
-
               ],
             ),
-
             const SizedBox(height: 14),
-
-            // DESCRIPTION
             Text(
-              task["description"],
+              task["description"] ?? "",
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF9DAABD),
+              style: TextStyle(
+                color: appColors.textSecondary,
                 fontSize: 11,
                 height: 1.45,
               ),
             ),
-
             const SizedBox(height: 16),
-
             Container(
               height: 1,
-              color: const Color(0xFF1D2A3B),
+              color: appColors.border,
             ),
-
             const SizedBox(height: 14),
-
-            // DETAILS
             Row(
               children: [
-
                 Expanded(
                   child: _detail(
                     Icons.person_outline_rounded,
                     "Assigned by",
-                    task["assignedBy"],
+                    task["assignedBy"] ?? "Admin",
+                    appColors,
                   ),
                 ),
-
                 Expanded(
                   child: _detail(
                     Icons.calendar_today_outlined,
                     "Due date",
-                    task["dueDate"],
+                    task["dueDate"] ?? "N/A",
+                    appColors,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 15),
-
             Row(
               children: [
-                const Text(
-                  "Status",
+                Text(
+                  "Status: ${task["status"] ?? "Pending"}",
                   style: TextStyle(
-                    color: grey,
+                    color: appColors.textSecondary,
                     fontSize: 10,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-
-                const SizedBox(width: 8),
-
-              
-
                 const Spacer(),
-
                 const Text(
                   "View Details",
                   style: TextStyle(
-                    color: orange,
+                    color: AppColors.primary,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-
                 const SizedBox(width: 5),
-
                 const Icon(
                   Icons.arrow_forward_ios_rounded,
-                  color: orange,
+                  color: AppColors.primary,
                   size: 10,
                 ),
               ],
@@ -399,46 +289,38 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // DETAIL
-
   Widget _detail(
       IconData icon,
       String title,
       String value,
+      AppThemeColors appColors,
       ) {
     return Row(
       children: [
-
         Icon(
           icon,
-          color: grey,
+          color: appColors.textSecondary,
           size: 14,
         ),
-
         const SizedBox(width: 7),
-
         Flexible(
           child: Column(
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
               Text(
                 title,
-                style: const TextStyle(
-                  color: grey,
+                style: TextStyle(
+                  color: appColors.textSecondary,
                   fontSize: 8,
                 ),
               ),
-
               const SizedBox(height: 3),
-
               Text(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: white,
+                style: TextStyle(
+                  color: appColors.textPrimary,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                 ),
@@ -450,85 +332,39 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // PRIORITY
-
-
-
-  // STATUS
-
-  Widget _statusChip(String status) {
-    Color textColor;
-
-    if (status == "Completed") {
-      textColor = const Color(0xFF5ED39A);
-    } else if (status == "In Progress") {
-      textColor = const Color(0xFF65A9FF);
-    } else {
-      textColor = const Color(0xFFFFB454);
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: textColor.withOpacity(0.10),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        status,
-        style: TextStyle(
-          color: textColor,
-          fontSize: 9,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  // EMPTY
-
-  Widget _emptyState() {
+  Widget _emptyState(AppThemeColors appColors) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-
           Container(
             width: 70,
             height: 70,
             decoration: BoxDecoration(
-              color: card,
+              color: appColors.card,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: border,
-              ),
+              border: Border.all(color: appColors.border),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.task_alt_rounded,
-              color: grey,
+              color: appColors.textSecondary,
               size: 30,
             ),
           ),
-
           const SizedBox(height: 15),
-
-          const Text(
+          Text(
             "No tasks found",
             style: TextStyle(
-              color: white,
+              color: appColors.textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
           ),
-
           const SizedBox(height: 5),
-
-          const Text(
-            "No tasks available for this filter.",
+          Text(
+            "No tasks assigned for this filter.",
             style: TextStyle(
-              color: grey,
+              color: appColors.textSecondary,
               fontSize: 11,
             ),
           ),
@@ -537,56 +373,42 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
-  // TASK DETAILS
+  void _showTaskDetails(Map<String, dynamic> task) {
+    final appColors = context.appColors;
 
-  void _showTaskDetails(
-      Map<String, dynamic> task,
-      ) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: card,
+      backgroundColor: appColors.card,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              20,
-              20,
-              20,
-              25,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
                 Center(
                   child: Container(
                     width: 38,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: border,
-                      borderRadius:
-                      BorderRadius.circular(10),
+                      color: appColors.border,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 22),
-
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        task["title"],
-                        style: const TextStyle(
-                          color: white,
+                        task["title"] ?? "Untitled Task",
+                        style: TextStyle(
+                          color: appColors.textPrimary,
                           fontSize: 19,
                           fontWeight: FontWeight.w700,
                         ),
@@ -594,57 +416,50 @@ class _TasksPageState extends State<TasksPage> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 10),
-
                 Text(
-                  task["project"],
+                  task["project"] ?? "General",
                   style: const TextStyle(
-                    color: orange,
+                    color: AppColors.primary,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-
                 const SizedBox(height: 18),
-
                 Text(
-                  task["description"],
-                  style: const TextStyle(
-                    color: Color(0xFFADB9C9),
+                  task["description"] ?? "",
+                  style: TextStyle(
+                    color: appColors.textSecondary,
                     fontSize: 12,
                     height: 1.5,
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 _bottomDetail(
                   Icons.person_outline_rounded,
                   "Assigned By",
-                  task["assignedBy"],
+                  task["assignedBy"] ?? "Admin",
+                  appColors,
                 ),
-
                 _bottomDetail(
                   Icons.calendar_today_outlined,
                   "Due Date",
-                  task["dueDate"],
+                  task["dueDate"] ?? "N/A",
+                  appColors,
                 ),
-
                 _bottomDetail(
                   Icons.flag_outlined,
                   "Priority",
-                  task["priority"],
+                  task["priority"] ?? "Low",
+                  appColors,
                 ),
-
                 _bottomDetail(
                   Icons.timelapse_rounded,
                   "Status",
-                  task["status"],
+                  task["status"] ?? "Pending",
+                  appColors,
                 ),
-
                 const SizedBox(height: 15),
-
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -653,18 +468,17 @@ class _TasksPageState extends State<TasksPage> {
                       Navigator.pop(context);
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: orange,
-                      foregroundColor: Colors.black,
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                        BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                     child: const Text(
-                      "Update Status",
+                      "Close",
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -682,34 +496,26 @@ class _TasksPageState extends State<TasksPage> {
       IconData icon,
       String title,
       String value,
+      AppThemeColors appColors,
       ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         children: [
-
-          Icon(
-            icon,
-            color: grey,
-            size: 17,
-          ),
-
+          Icon(icon, color: appColors.textSecondary, size: 17),
           const SizedBox(width: 10),
-
           Text(
             title,
-            style: const TextStyle(
-              color: grey,
+            style: TextStyle(
+              color: appColors.textSecondary,
               fontSize: 11,
             ),
           ),
-
           const Spacer(),
-
           Text(
             value,
-            style:  TextStyle(
-              color: white,
+            style: TextStyle(
+              color: appColors.textPrimary,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -718,47 +524,4 @@ class _TasksPageState extends State<TasksPage> {
       ),
     );
   }
-
-  // FILTER BOTTOM SHEET
-
-  void _showFilterSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
-        ),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            25,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
-            children: [
-
-              const Text(
-                "Filter Tasks",
-                style: TextStyle(
-                  color: white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-
-              const SizedBox(height: 18),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -266,8 +265,8 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
 
             Positioned.fill(
               child: Container(
-                color: Colors.black.withOpacity(
-                  _verified ? 0.58 : 0.45,
+                color: Colors.black.withValues(
+                  alpha: _verified ? 0.58 : 0.45,
                 ),
               ),
             ),
@@ -547,7 +546,7 @@ class FaceScannerFrame extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: AppColors.orange.withOpacity(0.4),
+                  color: AppColors.orange.withValues(alpha: 0.4),
                   width: 3,
                 ),
               ),

@@ -1,30 +1,55 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:dot_shot_digital_attendance/main.dart';
+import 'package:dot_shot_digital_attendance/splash_screen/splash_screen_page.dart';
+import 'package:dot_shot_digital_attendance/core/utils/validators.dart';
+import 'package:dot_shot_digital_attendance/core/utils/date_time_utils.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('App Smoke Tests', () {
+    testWidgets('App loads with SplashScreenPage', (WidgetTester tester) async {
+      await tester.pumpWidget(const MyApp());
+      expect(find.byType(SplashScreenPage), findsOneWidget);
+    });
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  group('AppValidators Unit Tests', () {
+    test('validateEmail checks email formatting correctly', () {
+      expect(AppValidators.validateEmail(null), 'Please enter your email');
+      expect(AppValidators.validateEmail(''), 'Please enter your email');
+      expect(AppValidators.validateEmail('invalid-email'), 'Enter a valid email address');
+      expect(AppValidators.validateEmail('user@test.com'), isNull);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('validatePhone checks 10-digit phone numbers', () {
+      expect(AppValidators.validatePhone(null), 'Please enter mobile number');
+      expect(AppValidators.validatePhone('123'), 'Enter a valid 10-digit mobile number');
+      expect(AppValidators.validatePhone('abcdefghij'), 'Enter a valid 10-digit mobile number');
+      expect(AppValidators.validatePhone('9876543210'), isNull);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('validatePassword checks minimum length', () {
+      expect(AppValidators.validatePassword(null), 'Please enter your password');
+      expect(AppValidators.validatePassword('123'), 'Password must be at least 6 characters');
+      expect(AppValidators.validatePassword('secret123'), isNull);
+    });
+
+    test('validateConfirmPassword checks match', () {
+      expect(AppValidators.validateConfirmPassword(null, 'pass'), 'Please confirm your password');
+      expect(AppValidators.validateConfirmPassword('pass1', 'pass2'), 'Passwords do not match');
+      expect(AppValidators.validateConfirmPassword('mypass', 'mypass'), isNull);
+    });
+  });
+
+  group('DateTimeUtils Unit Tests', () {
+    test('formatDuration formats seconds to HH:MM:SS', () {
+      expect(DateTimeUtils.formatDuration(0), '00:00:00');
+      expect(DateTimeUtils.formatDuration(65), '00:01:05');
+      expect(DateTimeUtils.formatDuration(3665), '01:01:05');
+    });
+
+    test('formatDate formats DateTime into DD Mon YYYY', () {
+      final date = DateTime(2026, 1, 24);
+      expect(DateTimeUtils.formatDate(date), '24 Jan 2026');
+    });
   });
 }
