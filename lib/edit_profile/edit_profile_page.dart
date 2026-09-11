@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
 import '../common_widget/app_avatar.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -31,10 +34,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   File? _selectedImage;
   String? _currentPhotoUrl;
-
   final ImagePicker _picker = ImagePicker();
-
-  // Default joining date
   DateTime _joiningDate = DateTime(2026, 9, 7);
 
   bool _isLoading = true;
@@ -94,17 +94,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       // Firestore document fetch karein
       final DocumentSnapshot<Map<String, dynamic>> snapshot =
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(currentUser.uid)
-          .get();
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(currentUser.uid)
+              .get();
 
       if (snapshot.exists) {
         final Map<String, dynamic> data = snapshot.data() ?? {};
 
         // Username
-        final String firestoreName =
-            data['Username']?.toString().trim() ?? '';
+        final String firestoreName = data['Username']?.toString().trim() ?? '';
         if (firestoreName.isNotEmpty) {
           _nameController.text = firestoreName;
         }
@@ -124,8 +123,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Department
-        final String firestoreDepartment =
-            data['Department']?.toString() ?? '';
+        final String firestoreDepartment = data['Department']?.toString() ?? '';
         if (_departments.contains(firestoreDepartment)) {
           _selectedDepartment = firestoreDepartment;
         }
@@ -163,21 +161,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     } catch (e) {
       debugPrint('Load Profile Error: $e');
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'Failed to load profile: $e',
-              style: const TextStyle(
-                color: Colors.white,
-              ),
-            ),
-          ),
-        );
-      }
     } finally {
       if (mounted) {
         setState(() {
@@ -196,12 +179,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final currentUser = FirebaseAuth.instance.currentUser;
 
     if (currentUser == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No user logged in!'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      debugPrint('[EditProfile] No user logged in!');
       return;
     }
 
@@ -239,9 +217,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
           photoUrlToSave = await uploadTask.ref.getDownloadURL();
           uploadedToStorage = true;
-          debugPrint('Uploaded to Firebase Storage (custom bucket): $photoUrlToSave');
+          debugPrint(
+            'Uploaded to Firebase Storage (custom bucket): $photoUrlToSave',
+          );
         } catch (e1) {
-          debugPrint('Firebase Storage custom bucket upload failed: $e1. Trying default instance...');
+          debugPrint(
+            'Firebase Storage custom bucket upload failed: $e1. Trying default instance...',
+          );
           // 2. Koshish: Default instance
           try {
             final defaultRef = FirebaseStorage.instance
@@ -255,7 +237,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
             );
             photoUrlToSave = await uploadTask.ref.getDownloadURL();
             uploadedToStorage = true;
-            debugPrint('Uploaded to Firebase Storage (default): $photoUrlToSave');
+            debugPrint(
+              'Uploaded to Firebase Storage (default): $photoUrlToSave',
+            );
           } catch (e2) {
             debugPrint('Firebase Storage default upload failed: $e2');
           }
@@ -292,10 +276,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(currentUser.uid)
-          .set(
-        updateData,
-        SetOptions(merge: true),
-      );
+          .set(updateData, SetOptions(merge: true));
 
       // Auth display name aur photo URL update karein
       await currentUser.updateDisplayName(name);
@@ -305,30 +286,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.card2,
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Profile updated successfully!',
-            style: TextStyle(
-              color: AppColors.white,
-            ),
-          ),
-        ),
-      );
-
+      debugPrint('[EditProfile] Profile updated successfully!');
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          content: Text('Failed to update profile: $e'),
-        ),
-      );
+      debugPrint('[EditProfile Error] Failed to update profile: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -354,19 +317,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     } catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Failed to pick image: $e',
-            style: const TextStyle(
-              color: Colors.white,
-            ),
-          ),
-        ),
-      );
+      debugPrint('[EditProfile Error] Failed to pick image: $e');
     }
   }
 
@@ -375,19 +326,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
       context: context,
       backgroundColor: context.appColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
       ),
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              10,
-              16,
-              20,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -474,9 +418,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           decoration: BoxDecoration(
             color: context.appColors.inputFill,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: context.appColors.border,
-            ),
+            border: Border.all(color: context.appColors.border),
           ),
           child: DropdownButtonFormField<String>(
             initialValue: value,
@@ -491,11 +433,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               color: context.appColors.textSecondary,
             ),
             decoration: InputDecoration(
-              prefixIcon: Icon(
-                icon,
-                color: AppColors.orange,
-                size: 20,
-              ),
+              prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
               filled: true,
               fillColor: Colors.transparent,
               contentPadding: const EdgeInsets.symmetric(
@@ -576,292 +514,282 @@ class _EditProfilePageState extends State<EditProfilePage> {
         ),
       ),
       body: SafeArea(
-        child: _isLoading
-            ? const Center(
-          child: CircularProgressIndicator(
-            color: AppColors.orange,
-          ),
-        )
-            : SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      Container(
-                        height: 110,
-                        width: 110,
-                        padding: const EdgeInsets.all(1),
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppColors.orange,
-                              AppColors.orangeLight,
-                            ],
-                          ),
-                        ),
-                        child: Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
+        child: Skeletonizer(
+          enabled: _isLoading,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.all(20),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Container(
+                          height: 110,
+                          width: 110,
+                          padding: const EdgeInsets.all(1),
+                          decoration: const BoxDecoration(
                             shape: BoxShape.circle,
-                            color: context.appColors.card,
-                          ),
-                          child: _buildProfileAvatar(),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: _showImageSourceBottomSheet,
-                        child: Container(
-                          height: 34,
-                          width: 34,
-                          decoration: BoxDecoration(
-                            color: AppColors.orange,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Theme.of(context)
-                                  .scaffoldBackgroundColor,
-                              width: 1,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [AppColors.orange, AppColors.orangeLight],
                             ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x55000000),
-                                blurRadius: 8,
-                                offset: Offset(0, 3),
+                          ),
+                          child: Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.appColors.card,
+                            ),
+                            child: _buildProfileAvatar(),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: _showImageSourceBottomSheet,
+                          child: Container(
+                            height: 34,
+                            width: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.orange,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Theme.of(
+                                  context,
+                                ).scaffoldBackgroundColor,
+                                width: 1,
                               ),
-                            ],
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x55000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  Text(
+                    'Update Information',
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Keep your contact details and work role up to date.',
+                    style: TextStyle(
+                      color: context.appColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  CustomInputField(
+                    label: 'Full Name',
+                    hint: 'Enter your name',
+                    icon: Icons.person_outline_rounded,
+                    controller: _nameController,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Please enter your name';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  CustomInputField(
+                    label: 'Email Address',
+                    hint: 'Enter your email',
+                    icon: Icons.email_outlined,
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Please enter your email';
+                      }
+                      if (!RegExp(
+                        r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                      ).hasMatch(value.trim())) {
+                        return 'Enter a valid email address';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  CustomInputField(
+                    label: 'Mobile Number',
+                    hint: 'Enter your phone number',
+                    icon: Icons.phone_outlined,
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Please enter mobile number';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _buildDropdown(
+                    label: 'Department',
+                    value: _selectedDepartment,
+                    icon: Icons.work_outline_rounded,
+                    items: _departments,
+                    onChanged: (newValue) {
+                      if (newValue != null) {
+                        setState(() {
+                          _selectedDepartment = newValue;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _buildDropdown(
+                    label: 'Designation',
+                    value: _selectedDesignation,
+                    icon: Icons.badge_outlined,
+                    items: _designations,
+                    onChanged: (newValue) {
+                      if (newValue != null) {
+                        setState(() {
+                          _selectedDesignation = newValue;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Joining Date',
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    height: 64,
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                    decoration: BoxDecoration(
+                      color: context.appColors.inputFill,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: context.appColors.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: context.isDark ? 0.2 : 0.04,
+                          ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          height: 40,
+                          width: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.orange.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
-                            Icons.camera_alt_rounded,
-                            color: Colors.white,
-                            size: 16,
+                            Icons.calendar_month_rounded,
+                            color: AppColors.orange,
+                            size: 21,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 25),
-                Text(
-                  'Update Information',
-                  style: TextStyle(
-                    color: context.appColors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Keep your contact details and work role up to date.',
-                  style: TextStyle(
-                    color: context.appColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                CustomInputField(
-                  label: 'Full Name',
-                  hint: 'Enter your name',
-                  icon: Icons.person_outline_rounded,
-                  controller: _nameController,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your name';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 8),
-                CustomInputField(
-                  label: 'Email Address',
-                  hint: 'Enter your email',
-                  icon: Icons.email_outlined,
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your email';
-                    }
-                    if (!RegExp(
-                      r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                    ).hasMatch(value.trim())) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 8),
-                CustomInputField(
-                  label: 'Mobile Number',
-                  hint: 'Enter your phone number',
-                  icon: Icons.phone_outlined,
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter mobile number';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildDropdown(
-                  label: 'Department',
-                  value: _selectedDepartment,
-                  icon: Icons.work_outline_rounded,
-                  items: _departments,
-                  onChanged: (newValue) {
-                    if (newValue != null) {
-                      setState(() {
-                        _selectedDepartment = newValue;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildDropdown(
-                  label: 'Designation',
-                  value: _selectedDesignation,
-                  icon: Icons.badge_outlined,
-                  items: _designations,
-                  onChanged: (newValue) {
-                    if (newValue != null) {
-                      setState(() {
-                        _selectedDesignation = newValue;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Joining Date',
-                  style: TextStyle(
-                    color: context.appColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  height: 64,
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.appColors.inputFill,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: context.appColors.border,
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Joining Date',
+                                style: TextStyle(
+                                  color: context.appColors.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _formatDate(_joiningDate),
+                                style: TextStyle(
+                                  color: context.appColors.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          height: 32,
+                          width: 32,
+                          decoration: BoxDecoration(
+                            color: context.appColors.card2,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            color: context.appColors.textSecondary,
+                            size: 15,
+                          ),
+                        ),
+                      ],
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: context.isDark ? 0.2 : 0.04,
-                        ),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        height: 40,
-                        width: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.orange.withValues(
-                            alpha: 0.10,
+                  const SizedBox(height: 36),
+                  _isSaving
+                      ? Skeletonizer(
+                          enabled: true,
+                          child: Center(
+                            child: Container(
+                              height: 50,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: AppColors.orange,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                _selectedImage != null
+                                    ? 'Uploading image & saving profile...'
+                                    : 'Saving profile...',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(12),
+                        )
+                      : AppButton(
+                          onPressed: _saveProfile,
+                          text: 'Save Changes',
                         ),
-                        child: const Icon(
-                          Icons.calendar_month_rounded,
-                          color: AppColors.orange,
-                          size: 21,
-                        ),
-                      ),
-                      const SizedBox(width: 13),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment:
-                          MainAxisAlignment.center,
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Joining Date',
-                              style: TextStyle(
-                                color:
-                                context.appColors.textSecondary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              _formatDate(_joiningDate),
-                              style: TextStyle(
-                                color: context.appColors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        height: 32,
-                        width: 32,
-                        decoration: BoxDecoration(
-                          color: context.appColors.card2,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.lock_outline_rounded,
-                          color: context.appColors.textSecondary,
-                          size: 15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 36),
-                _isSaving
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const CircularProgressIndicator(
-                              color: AppColors.orange,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              _selectedImage != null
-                                  ? 'Uploading image & saving profile...'
-                                  : 'Saving profile...',
-                              style: TextStyle(
-                                color: context.appColors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : AppButton(
-                  onPressed: _saveProfile,
-                  text: 'Save Changes',
-                ),
-                const SizedBox(height: 20),
-              ],
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
           ),
         ),
@@ -896,23 +824,15 @@ class _ImageSourceButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          vertical: 16,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
           color: context.appColors.card2,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: context.appColors.border,
-          ),
+          border: Border.all(color: context.appColors.border),
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              color: AppColors.orange,
-              size: 27,
-            ),
+            Icon(icon, color: AppColors.orange, size: 27),
             const SizedBox(height: 8),
             Text(
               title,
@@ -965,21 +885,14 @@ class CustomInputField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           validator: validator,
-          style: TextStyle(
-            color: context.appColors.textPrimary,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: context.appColors.textPrimary, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(
               color: context.appColors.textMuted,
               fontSize: 13,
             ),
-            prefixIcon: Icon(
-              icon,
-              color: AppColors.orange,
-              size: 20,
-            ),
+            prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
             filled: true,
             fillColor: context.appColors.inputFill,
             contentPadding: const EdgeInsets.symmetric(
@@ -988,28 +901,19 @@ class CustomInputField extends StatelessWidget {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: context.appColors.border,
-              ),
+              borderSide: BorderSide(color: context.appColors.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: AppColors.orange,
-                width: 1.5,
-              ),
+              borderSide: const BorderSide(color: AppColors.orange, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Colors.redAccent,
-              ),
+              borderSide: const BorderSide(color: Colors.redAccent),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Colors.redAccent,
-              ),
+              borderSide: const BorderSide(color: Colors.redAccent),
             ),
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/controllers/eod_controller.dart';
 import '../core/theme/app_theme.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 /// Service for user-specific EOD report operations and document ID generation.
 class EodService {
@@ -46,7 +47,8 @@ class EodService {
 
   /// Real-time stream of all EOD reports for the logged-in user.
   static Stream<QuerySnapshot<Map<String, dynamic>>>? streamUserEodReports(
-      String uid) {
+    String uid,
+  ) {
     if (Firebase.apps.isEmpty) return null;
     return FirebaseFirestore.instance
         .collection('eod_reports')
@@ -55,35 +57,27 @@ class EodService {
   }
 }
 
-
 void showEodBottomSheet(
-    BuildContext context, {
-      String? docId,
-      Map<String, dynamic>? initialData,
-    }) {
+  BuildContext context, {
+  String? docId,
+  Map<String, dynamic>? initialData,
+}) {
   showModalBottomSheet(
     useSafeArea: true,
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.78),
-    builder: (sheetContext) => EodBottomSheet(
-      docId: docId,
-      initialData: initialData,
-    ),
+    builder: (sheetContext) =>
+        EodBottomSheet(docId: docId, initialData: initialData),
   );
 }
-
 
 class EodBottomSheet extends StatefulWidget {
   final String? docId;
   final Map<String, dynamic>? initialData;
 
-  const EodBottomSheet({
-    super.key,
-    this.docId,
-    this.initialData,
-  });
+  const EodBottomSheet({super.key, this.docId, this.initialData});
 
   @override
   State<EodBottomSheet> createState() => _EodBottomSheetState();
@@ -145,7 +139,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
     }
   }
 
-
   Future<void> _submitEodReport() async {
     final String project = _projectController.text.trim();
 
@@ -172,8 +165,9 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final String targetDate = widget.initialData?['date'] ?? dateStr;
 
-      final User? currentUser =
-          Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+      final User? currentUser = Firebase.apps.isNotEmpty
+          ? FirebaseAuth.instance.currentUser
+          : null;
       final String? uid = currentUser?.uid;
 
       if (Firebase.apps.isNotEmpty && uid == null) {
@@ -201,22 +195,23 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
       };
 
       if (Firebase.apps.isNotEmpty) {
-        final collection =
-            FirebaseFirestore.instance.collection('eod_reports');
+        final collection = FirebaseFirestore.instance.collection('eod_reports');
         // Store user-specific EOD with key: {uid}_{date}
-        final String docId = widget.docId ??
-            (uid != null
+        // Verify docId ownership so a user cannot overwrite another user's document
+        final bool isCurrentUserDoc = uid != null &&
+            widget.docId != null &&
+            widget.docId!.startsWith('${uid}_');
+        final String docId = isCurrentUserDoc
+            ? widget.docId!
+            : (uid != null
                 ? EodService.getDocId(uid, targetDate)
-                : collection.doc().id);
+                : (widget.docId ?? collection.doc().id));
 
         if (!_isEdit && widget.docId == null) {
           reportData['createdAt'] = FieldValue.serverTimestamp();
         }
 
-        await collection.doc(docId).set(
-              reportData,
-              SetOptions(merge: true),
-            );
+        await collection.doc(docId).set(reportData, SetOptions(merge: true));
         reportData['docId'] = docId;
       }
 
@@ -257,15 +252,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
   }
 
   void _showSnackBar(String message, Color bgColor) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: bgColor,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    debugPrint('[EOD] $message');
   }
 
   @override
@@ -439,8 +426,11 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.add_rounded,
-                                    color: AppColors.orange, size: 16),
+                                Icon(
+                                  Icons.add_rounded,
+                                  color: AppColors.orange,
+                                  size: 16,
+                                ),
                                 SizedBox(width: 4),
                                 Text(
                                   'Add Task',
@@ -461,7 +451,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                     // TASK LIST
                     ...List.generate(
                       _taskControllers.length,
-                          (index) => _buildTaskField(
+                      (index) => _buildTaskField(
                         controller: _taskControllers[index],
                         index: index,
                         onDelete: () => _removeTaskField(index),
@@ -523,35 +513,40 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                         ),
                         child: Center(
                           child: _isLoading
-                              ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5,
-                            ),
-                          )
+                              ? Skeletonizer(
+                                  enabled: true,
+                                  child: Text(
+                                    _isEdit
+                                        ? 'Updating Report...'
+                                        : 'Submitting Report...',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                )
                               : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.check_circle_outline_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 9),
-                              Text(
-                                _isEdit
-                                    ? 'Update EOD Report'
-                                    : 'Submit EOD Report',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Text(
+                                      _isEdit
+                                          ? 'Update EOD Report'
+                                          : 'Submit EOD Report',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ),
@@ -606,9 +601,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
           decoration: BoxDecoration(
             color: AppColors.orange.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: AppColors.orange.withValues(alpha: 0.18),
-            ),
+            border: Border.all(color: AppColors.orange.withValues(alpha: 0.18)),
           ),
           child: Icon(icon, color: AppColors.orange, size: 17),
         ),
@@ -781,9 +774,45 @@ class UpdatePage extends StatefulWidget {
 }
 
 class _UpdatePageState extends State<UpdatePage> {
+  static final List<Map<String, dynamic>> _dummyReports = [
+    {
+      'date': 'Today',
+      'projectName': 'DotShot Digital Attendance',
+      'workingHours': '8h 30m',
+      'completedTasks': [
+        'Implemented biometric verification pipeline',
+        'Updated UI components and navigation flow',
+      ],
+      'pendingTasks': ['Review unit tests'],
+      'challenges': 'None',
+    },
+    {
+      'date': 'Yesterday',
+      'projectName': 'Employee Management Portal',
+      'workingHours': '9h 00m',
+      'completedTasks': [
+        'Integrated Firestore sync and real-time streams',
+      ],
+      'pendingTasks': <String>[],
+      'challenges': 'Network latency optimization',
+    },
+  ];
+
+  Widget _buildSkeletonReports() {
+    return Skeletonizer(
+      enabled: true,
+      child: ListView.builder(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+        itemCount: _dummyReports.length,
+        itemBuilder: (context, index) {
+          return _buildEodCard(_dummyReports[index], 'dummy_$index', index);
+        },
+      ),
+    );
+  }
   // EOD CARD WIDGET
-  Widget _buildEodCard(
-      Map<String, dynamic> report, String docId, int index) {
+  Widget _buildEodCard(Map<String, dynamic> report, String docId, int index) {
     final List<dynamic> tasks = report['tasks'] is List ? report['tasks'] : [];
 
     return Container(
@@ -975,8 +1004,9 @@ class _UpdatePageState extends State<UpdatePage> {
 
   @override
   Widget build(BuildContext context) {
-    final currentUser =
-        Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+    final currentUser = Firebase.apps.isNotEmpty
+        ? FirebaseAuth.instance.currentUser
+        : null;
     final currentUserId = currentUser?.uid;
 
     return Scaffold(
@@ -986,7 +1016,17 @@ class _UpdatePageState extends State<UpdatePage> {
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
-        titleSpacing: 18,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  size: 19,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        titleSpacing: Navigator.canPop(context) ? 0 : 18,
         title: Row(
           children: [
             Expanded(
@@ -1055,92 +1095,92 @@ class _UpdatePageState extends State<UpdatePage> {
                 message: 'Please sign in to view your daily EOD reports',
               )
             : (Firebase.apps.isEmpty)
-                ? ListenableBuilder(
-                    listenable: EodController.instance,
-                    builder: (context, _) {
-                      final reports = EodController.instance.reports;
-                      if (reports.isEmpty) {
-                        return _buildEmptyState();
-                      }
-                      return ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
-                        itemCount: reports.length,
-                        itemBuilder: (context, index) {
-                          final reportData = reports[index];
-                          final docId = reportData['docId']?.toString() ??
-                              'offline_$index';
-                          return _buildEodCard(reportData, docId, index);
-                        },
-                      );
+            ? ListenableBuilder(
+                listenable: EodController.instance,
+                builder: (context, _) {
+                  final reports = EodController.instance.reports;
+                  if (reports.isEmpty) {
+                    return _buildEmptyState();
+                  }
+                  return ListView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                    itemCount: reports.length,
+                    itemBuilder: (context, index) {
+                      final reportData = reports[index];
+                      final docId =
+                          reportData['docId']?.toString() ?? 'offline_$index';
+                      return _buildEodCard(reportData, docId, index);
                     },
-                  )
-                : StreamBuilder<QuerySnapshot>(
-                    // Fetch EOD reports strictly filtered by current user's UID
-                    stream: FirebaseFirestore.instance
-                        .collection('eod_reports')
-                        .where('userId', isEqualTo: currentUserId)
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(
-                          child: CircularProgressIndicator(
-                              color: AppColors.orange),
-                        );
-                      }
+                  );
+                },
+              )
+            : StreamBuilder<QuerySnapshot>(
+                // Fetch EOD reports strictly filtered by current user's UID
+                stream: FirebaseFirestore.instance
+                    .collection('eod_reports')
+                    .where('userId', isEqualTo: currentUserId)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return _buildSkeletonReports();
+                  }
 
-                      if (snapshot.hasError) {
-                        return Center(
-                          child: Text(
-                            'Error loading reports: ${snapshot.error}',
-                            style: TextStyle(
-                                color: context.appColors.textSecondary),
-                          ),
-                        );
-                      }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Error loading reports: ${snapshot.error}',
+                        style: TextStyle(
+                          color: context.appColors.textSecondary,
+                        ),
+                      ),
+                    );
+                  }
 
-                      final docs = List<QueryDocumentSnapshot>.from(
-                          snapshot.data?.docs ?? []);
+                  final docs = List<QueryDocumentSnapshot>.from(
+                    snapshot.data?.docs ?? [],
+                  );
 
-                      if (docs.isEmpty) {
-                        return _buildEmptyState();
-                      }
+                  if (docs.isEmpty) {
+                    return _buildEmptyState();
+                  }
 
-                      // Sort user reports: newest date first, then newest timestamp
-                      docs.sort((a, b) {
-                        final dataA = a.data() as Map<String, dynamic>;
-                        final dataB = b.data() as Map<String, dynamic>;
-                        final dateA = dataA['date']?.toString() ?? '';
-                        final dateB = dataB['date']?.toString() ?? '';
-                        final cmp = dateB.compareTo(dateA);
-                        if (cmp != 0) return cmp;
+                  // Sort user reports: newest date first, then newest timestamp
+                  docs.sort((a, b) {
+                    final dataA = a.data() as Map<String, dynamic>;
+                    final dataB = b.data() as Map<String, dynamic>;
+                    final dateA = dataA['date']?.toString() ?? '';
+                    final dateB = dataB['date']?.toString() ?? '';
+                    final cmp = dateB.compareTo(dateA);
+                    if (cmp != 0) return cmp;
 
-                        final timeA = (dataA['createdAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            (dataA['updatedAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            0;
-                        final timeB = (dataB['createdAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            (dataB['updatedAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            0;
-                        return timeB.compareTo(timeA);
-                      });
+                    final timeA =
+                        (dataA['createdAt'] as Timestamp?)
+                            ?.millisecondsSinceEpoch ??
+                        (dataA['updatedAt'] as Timestamp?)
+                            ?.millisecondsSinceEpoch ??
+                        0;
+                    final timeB =
+                        (dataB['createdAt'] as Timestamp?)
+                            ?.millisecondsSinceEpoch ??
+                        (dataB['updatedAt'] as Timestamp?)
+                            ?.millisecondsSinceEpoch ??
+                        0;
+                    return timeB.compareTo(timeA);
+                  });
 
-                      return ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
-                        itemCount: docs.length,
-                        itemBuilder: (context, index) {
-                          final doc = docs[index];
-                          final reportData =
-                              doc.data() as Map<String, dynamic>;
-                          return _buildEodCard(reportData, doc.id, index);
-                        },
-                      );
+                  return ListView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                    itemCount: docs.length,
+                    itemBuilder: (context, index) {
+                      final doc = docs[index];
+                      final reportData = doc.data() as Map<String, dynamic>;
+                      return _buildEodCard(reportData, doc.id, index);
                     },
-                  ),
+                  );
+                },
+              ),
       ),
     );
   }

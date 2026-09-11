@@ -4,20 +4,49 @@ import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../daily_eod/daily_eod.dart';
 import '../face_punch/face_punch_page.dart';
-import '../history/history_page.dart';
 import '../profile/profile_page.dart';
 import '../tab_bar/tab_bar.dart';
 import '../tasks/tasks_page.dart';
 
 class NavigationBarPage extends StatefulWidget {
-  const NavigationBarPage({super.key});
+  final int initialIndex;
+
+  const NavigationBarPage({super.key, this.initialIndex = 0});
+
+  /// Switch the active tab on the nearest [NavigationBarPage] in the widget tree.
+  static void changeTab(BuildContext context, int index) {
+    final state = context.findAncestorStateOfType<_NavigationBarPageState>();
+    if (state != null) {
+      state.setIndex(index);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NavigationBarPage(initialIndex: index),
+        ),
+      );
+    }
+  }
 
   @override
   State<NavigationBarPage> createState() => _NavigationBarPageState();
 }
 
 class _NavigationBarPageState extends State<NavigationBarPage> {
-  int currentIndex = 0;
+  late int currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    currentIndex = widget.initialIndex;
+  }
+
+  void setIndex(int index) {
+    if (currentIndex == index) return;
+    setState(() {
+      currentIndex = index;
+    });
+  }
 
   final List<Widget> pages = const [
     HomePage(),

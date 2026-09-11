@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 
@@ -13,6 +14,43 @@ class TasksPage extends StatefulWidget {
 
 class _TasksPageState extends State<TasksPage> {
   String selectedFilter = "All";
+
+  static final List<Map<String, dynamic>> _dummyTasks = [
+    {
+      'title': 'Implement API Authentication',
+      'priority': 'High',
+      'status': 'In Progress',
+      'progress': 0.65,
+      'dueDate': 'Tomorrow',
+    },
+    {
+      'title': 'Design User Profile Dashboard',
+      'priority': 'Medium',
+      'status': 'Todo',
+      'progress': 0.30,
+      'dueDate': 'Friday',
+    },
+    {
+      'title': 'Write System Unit Tests',
+      'priority': 'Low',
+      'status': 'Completed',
+      'progress': 1.0,
+      'dueDate': 'Next Week',
+    },
+  ];
+
+  Widget _buildSkeletonTasks(AppThemeColors appColors) {
+    return Skeletonizer(
+      enabled: true,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+        itemCount: _dummyTasks.length,
+        itemBuilder: (context, index) {
+          return _taskCard(_dummyTasks[index], appColors);
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +67,7 @@ class _TasksPageState extends State<TasksPage> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
         titleSpacing: 20,
         title: Text(
           "Tasks",
@@ -72,9 +111,7 @@ class _TasksPageState extends State<TasksPage> {
                   .snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  );
+                  return _buildSkeletonTasks(appColors);
                 }
 
                 if (snapshot.hasError) {

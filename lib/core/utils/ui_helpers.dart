@@ -6,44 +6,14 @@ import '../theme/app_theme.dart';
 class UIHelpers {
   UIHelpers._();
 
-  /// Shows a styled floating snackbar for success notifications.
+  /// Logs a success notification to the console instead of displaying a SnackBar.
   static void showSuccessSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: AppColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    debugPrint('[SUCCESS] $message');
   }
 
-  /// Shows a styled floating snackbar for error notifications.
+  /// Logs an error notification to the console instead of displaying a SnackBar.
   static void showErrorSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    debugPrint('[ERROR] $message');
   }
 
   /// Shows a confirmation dialog with dynamic theme styling.

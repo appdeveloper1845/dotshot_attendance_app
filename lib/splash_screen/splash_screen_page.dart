@@ -29,7 +29,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   void initState() {
     super.initState();
 
-    // Main Entrance Animation
+    // ==========================================================
+    // MAIN ENTRANCE ANIMATION
+    // ==========================================================
+
     _mainController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -58,7 +61,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       ),
     );
 
-    // Continuous subtle pulse
+    // ==========================================================
+    // CONTINUOUS SUBTLE PULSE
+    // ==========================================================
+
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
@@ -74,19 +80,29 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       ),
     );
 
-    // Start animation
+    // ==========================================================
+    // START ANIMATION
+    // ==========================================================
+
     _mainController.forward();
 
-    // Check Auto-Login Session After Animation Delay
+    // ==========================================================
+    // CHECK AUTO LOGIN AFTER 3 SECONDS
+    // ==========================================================
+
     _timer = Timer(
       const Duration(seconds: 3),
       _checkUserSession,
     );
   }
 
+
+
   void _checkUserSession() {
     if (!mounted) return;
+
     final User? currentUser = FirebaseAuth.instance.currentUser;
+
     if (currentUser != null) {
       Navigator.pushAndRemoveUntil(
         context,
@@ -94,7 +110,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
           transitionDuration: const Duration(milliseconds: 800),
           pageBuilder: (_, _, _) => const NavigationBarPage(),
           transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(opacity: animation, child: child);
+            return FadeTransition(
+              opacity: animation,
+              child: child,
+            );
           },
         ),
             (route) => false,
@@ -106,7 +125,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
           transitionDuration: const Duration(milliseconds: 800),
           pageBuilder: (_, _, _) => const LoginPage(),
           transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(opacity: animation, child: child);
+            return FadeTransition(
+              opacity: animation,
+              child: child,
+            );
           },
         ),
             (route) => false,
@@ -117,20 +139,98 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   @override
   void dispose() {
     _timer?.cancel();
+
     _mainController.dispose();
     _pulseController.dispose();
+
     super.dispose();
   }
 
+  // ============================================================
+  // BUILD
+  // ============================================================
+
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
+    final Size size = MediaQuery.of(context).size;
+
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+
+    final bool isDark = theme.brightness == Brightness.dark;
+
+    // ==========================================================
+    // THEME COLORS
+    // ==========================================================
+
+    final Color backgroundColor =
+        theme.scaffoldBackgroundColor;
+
+    // Main text
+    final Color primaryText =
+        colorScheme.onSurface;
+
+    // Secondary text
+    final Color secondaryText =
+        colorScheme.onSurfaceVariant;
+
+    // ==========================================================
+    // LOGO COLORS
+    // ==========================================================
+
+    final Color logoBorder = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFE2E8F0);
+
+    // ==========================================================
+    // TAGLINE COLORS
+    // ==========================================================
+
+    final Color taglineBackground = isDark
+        ? const Color(0xFF0F172A).withValues(alpha: 0.80)
+        : Colors.white.withValues(alpha: 0.90);
+
+    final Color taglineBorder = isDark
+        ? AppColors.borderSubtle.withValues(alpha: 0.80)
+        : const Color(0xFFE2E8F0);
+
+    // ==========================================================
+    // FOOTER COLORS
+    // ==========================================================
+
+    final Color loaderBackground = isDark
+        ? const Color(0xFF0F172A)
+        : const Color(0xFFE2E8F0);
+
+    final Color footerText = isDark
+        ? const Color(0xFF475569)
+        : const Color(0xFF94A3B8);
+
+    // ==========================================================
+    // BLUE GLOW
+    // ==========================================================
+
+    final Color blueGlow = isDark
+        ? const Color(0xFF3B82F6).withValues(alpha: 0.08)
+        : const Color(0xFF3B82F6).withValues(alpha: 0.05);
+
+    // ==========================================================
+    // ORANGE
+    // ==========================================================
+
+    final Color orange = AppColors.primary;
 
     return Scaffold(
-      backgroundColor: AppColors.darkBackground,
+      backgroundColor: backgroundColor,
+
       body: Stack(
         alignment: Alignment.center,
         children: [
+
+          // ====================================================
+          // TOP RIGHT ORANGE GLOW
+          // ====================================================
+
           Positioned(
             top: -size.width * 0.2,
             right: -size.width * 0.2,
@@ -144,8 +244,12 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        AppColors.primary.withValues(alpha: 0.18),
-                        AppColors.orangeGlow.withValues(alpha: 0.05),
+                        orange.withValues(
+                          alpha: isDark ? 0.18 : 0.10,
+                        ),
+                        AppColors.orangeGlow.withValues(
+                          alpha: isDark ? 0.05 : 0.025,
+                        ),
                         Colors.transparent,
                       ],
                     ),
@@ -154,6 +258,11 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               },
             ),
           ),
+
+          // ====================================================
+          // BOTTOM LEFT BLUE GLOW
+          // ====================================================
+
           Positioned(
             bottom: -size.width * 0.3,
             left: -size.width * 0.3,
@@ -164,17 +273,32 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    const Color(0xFF3B82F6).withValues(alpha: 0.08),
+                    blueGlow,
                     Colors.transparent,
                   ],
                 ),
               ),
             ),
           ),
+
+          // ====================================================
+          // BLUR
+          // ====================================================
+
           BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-            child: Container(color: Colors.transparent),
+            filter: ImageFilter.blur(
+              sigmaX: 40,
+              sigmaY: 40,
+            ),
+            child: Container(
+              color: Colors.transparent,
+            ),
           ),
+
+          // ====================================================
+          // CENTER CONTENT
+          // ====================================================
+
           Center(
             child: FadeTransition(
               opacity: _fadeAnimation,
@@ -183,6 +307,11 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+
+                    // ==========================================
+                    // LOGO
+                    // ==========================================
+
                     AnimatedBuilder(
                       animation: _pulseAnimation,
                       builder: (context, child) {
@@ -190,53 +319,54 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                           width: 140,
                           height: 140,
                           padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(36),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFF334155),
-                                Color(0xFF0F172A),
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.25),
-                                blurRadius: _pulseAnimation.value,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
+
+                          
+
                           child: Container(
                             decoration: BoxDecoration(
-                              color: AppColors.card,
-                              borderRadius: BorderRadius.circular(34),
+                              color: Colors.black,
+                              borderRadius:
+                              BorderRadius.circular(34),
+                              border: Border.all(
+                                color: logoBorder,
+                                width: 1,
+                              ),
                             ),
-                            padding: const EdgeInsets.all(22),
+
+                            padding:
+                            const EdgeInsets.all(22),
+
                             child: Image.asset(
                               AppConstants.logoImage,
                               fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) =>
-                              const Icon(
-                                Icons.camera_rounded,
-                                color: AppColors.primary,
-                                size: 48,
-                              ),
+
+                              errorBuilder:
+                                  (context, error, stackTrace) {
+                                return Icon(
+                                  Icons.camera_rounded,
+                                  color: orange,
+                                  size: 48,
+                                );
+                              },
                             ),
                           ),
                         );
                       },
                     ),
+
                     const SizedBox(height: 36),
+
+                    // ==========================================
                     // BRAND NAME
+                    // ==========================================
+
                     RichText(
-                      text: const TextSpan(
+                      text: TextSpan(
                         children: [
                           TextSpan(
                             text: 'DOT ',
                             style: TextStyle(
-                              color: AppColors.white,
+                              color: primaryText,
                               fontSize: 28,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 4,
@@ -245,7 +375,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                           TextSpan(
                             text: 'SHOT',
                             style: TextStyle(
-                              color: AppColors.primary,
+                              color: orange,
                               fontSize: 28,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 4,
@@ -254,37 +384,50 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                         ],
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
+                    // ==========================================
                     // BADGE TAGLINE
+                    // ==========================================
+
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 6,
                       ),
+
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(30),
+                        color: taglineBackground,
+                        borderRadius:
+                        BorderRadius.circular(30),
+
                         border: Border.all(
-                          color: AppColors.borderSubtle.withValues(alpha: 0.8),
+                          color: taglineBorder,
                           width: 1,
                         ),
                       ),
+
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+
+                          // Orange dot
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: const BoxDecoration(
-                              color: AppColors.primary,
+                            decoration: BoxDecoration(
+                              color: orange,
                               shape: BoxShape.circle,
                             ),
                           ),
+
                           const SizedBox(width: 8),
-                          const Text(
+
+                          Text(
                             'Smart Attendance Management',
                             style: TextStyle(
-                              color: AppColors.grey,
+                              color: secondaryText,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                               letterSpacing: 0.3,
@@ -298,29 +441,54 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               ),
             ),
           ),
+
+          // ====================================================
           // BOTTOM FOOTER / LOADER
+          // ====================================================
+
           Positioned(
             bottom: 48,
             child: FadeTransition(
               opacity: _fadeAnimation,
+
               child: Column(
                 children: [
+
+                  // ============================================
+                  // LOADING BAR
+                  // ============================================
+
                   SizedBox(
                     width: 120,
+
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: const LinearProgressIndicator(
+                      borderRadius:
+                      BorderRadius.circular(10),
+
+                      child: LinearProgressIndicator(
                         minHeight: 2.5,
-                        backgroundColor: Color(0xFF0F172A),
-                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+
+                        backgroundColor:
+                        loaderBackground,
+
+                        valueColor:
+                        AlwaysStoppedAnimation<Color>(
+                          orange,
+                        ),
                       ),
                     ),
                   ),
+
                   const SizedBox(height: 14),
-                  const Text(
+
+                  // ============================================
+                  // FOOTER TEXT
+                  // ============================================
+
+                  Text(
                     'SECURE ENTERPRISE EDITION',
                     style: TextStyle(
-                      color: Color(0xFF475569),
+                      color: footerText,
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 1.5,

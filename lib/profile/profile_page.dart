@@ -1,15 +1,124 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:dot_shot_digital_attendance/login_page/login_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+
 import '../common_widget/app_avatar.dart';
 import '../core/constants/app_colors.dart';
+import '../core/controllers/eod_controller.dart';
 import '../core/controllers/theme_controller.dart';
 import '../core/widgets/app_button.dart';
 import '../edit_profile/edit_profile_page.dart';
 import '../help_and_support/help_and_support_page.dart';
+import '../login_page/login_page.dart';
 import '../privacy_policy/privacy_policy_page.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
+/// Immutable model holding parsed profile data for efficient rendering and zero redundant parsing.
+@immutable
+class UserProfileData {
+  final String name;
+  final String designation;
+  final String email;
+  final String empId;
+  final String? photoUrl;
+  final String phone;
+  final String department;
+  final String joiningDate;
+
+  const UserProfileData({
+    this.name = 'User',
+    this.designation = '',
+    this.email = 'N/A',
+    this.empId = 'N/A',
+    this.photoUrl,
+    this.phone = 'N/A',
+    this.department = '',
+    this.joiningDate = 'N/A',
+  });
+
+  factory UserProfileData.fromFirestore(
+    Map<String, dynamic>? data,
+    User? fallbackUser,
+  ) {
+    if (data == null) {
+      return UserProfileData(
+        name: fallbackUser?.displayName?.trim().isNotEmpty == true
+            ? fallbackUser!.displayName!.trim()
+            : 'User',
+        email: fallbackUser?.email ?? 'N/A',
+        photoUrl: fallbackUser?.photoURL,
+      );
+    }
+
+    final rawName = data['Username']?.toString().trim();
+    final rawDesignation = data['Designation']?.toString().trim();
+    final rawDepartment = data['Department']?.toString().trim();
+    final rawEmail = data['EmailAddress']?.toString().trim();
+    final rawPhone = data['MobileNumber']?.toString().trim();
+    final rawEmpId = (data['empId'] ?? data['employeeId'])?.toString().trim();
+
+    final dynamic rawJoiningDate = data['joiningDate'] ?? data['JoiningDate'];
+
+    return UserProfileData(
+      name: (rawName != null && rawName.isNotEmpty)
+          ? rawName
+          : (fallbackUser?.displayName?.trim().isNotEmpty == true
+                ? fallbackUser!.displayName!.trim()
+                : 'User'),
+      designation:
+          (rawDesignation != null &&
+              rawDesignation.isNotEmpty &&
+              rawDesignation != 'N/A')
+          ? rawDesignation
+          : '',
+      email: (rawEmail != null && rawEmail.isNotEmpty)
+          ? rawEmail
+          : (fallbackUser?.email ?? 'N/A'),
+      empId: (rawEmpId != null && rawEmpId.isNotEmpty) ? rawEmpId : 'N/A',
+      phone: (rawPhone != null && rawPhone.isNotEmpty) ? rawPhone : 'N/A',
+      department:
+          (rawDepartment != null &&
+              rawDepartment.isNotEmpty &&
+              rawDepartment != 'N/A')
+          ? rawDepartment
+          : '',
+      photoUrl:
+          data['photoUrl']?.toString() ??
+          data['profileImage']?.toString() ??
+          fallbackUser?.photoURL,
+      joiningDate: _formatDate(rawJoiningDate),
+    );
+  }
+
+  static String _formatDate(dynamic dateData) {
+    if (dateData == null) return 'N/A';
+    if (dateData is Timestamp) {
+      final date = dateData.toDate();
+      final day = date.day.toString().padLeft(2, '0');
+      final month = date.month.toString().padLeft(2, '0');
+      final year = date.year.toString();
+      return '$day/$month/$year';
+    }
+    if (dateData is String && dateData.trim().isNotEmpty) {
+      return dateData.trim();
+    }
+    return 'N/A';
+  }
+
+  factory UserProfileData.placeholder() {
+    return const UserProfileData(
+      name: 'User Full Name',
+      designation: 'Designation Title',
+      email: 'user.address@dotshot.com',
+      empId: 'EMP-00000',
+      phone: '+91 90000 00000',
+      department: 'Technology Department',
+      photoUrl: null,
+      joiningDate: '01/01/2026',
+    );
+  }
+}
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -19,27 +128,57 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  bool _notifications = true;
-  User? get currentUser =>
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _profileStream;
+  String? _subscribedUid;
+
+  User? get _currentUser =>
       Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
 
-  String _formatJoiningDate(dynamic joiningDateData) {
-    if (joiningDateData == null) return 'N/A';
-    if (joiningDateData is Timestamp) {
-      DateTime date = joiningDateData.toDate();
-      String day = date.day.toString().padLeft(2, '0');
-      String month = date.month.toString().padLeft(2, '0');
-      String year = date.year.toString();
-      return "$day/$month/$year";
-    } else if (joiningDateData is String && joiningDateData.isNotEmpty) {
-      return joiningDateData;
+  @override
+  void initState() {
+    super.initState();
+    _initProfileStream();
+  }
+
+  void _initProfileStream() {
+    final user = _currentUser;
+    if (user == null || Firebase.apps.isEmpty) {
+      _subscribedUid = null;
+      _profileStream = null;
+      return;
     }
 
-    return 'N/A';
+    if (_subscribedUid == user.uid && _profileStream != null) return;
+    _subscribedUid = user.uid;
+
+    _profileStream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .snapshots();
+  }
+
+  void _checkUserChanges() {
+    final currentUid = _currentUser?.uid;
+    if (currentUid != _subscribedUid) {
+      _initProfileStream();
+    }
+  }
+
+  static void _navigateInstant(BuildContext context, Widget page) {
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (context, _, _) => page,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    _checkUserChanges();
+
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final themeController = ThemeController.of(context);
@@ -47,24 +186,19 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor:
-        theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+            theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'My Profile',
-                style: TextStyle(
-                  color: colorScheme.onSurface,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ),
-          ],
+        title: Text(
+          'My Profile',
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.5),
@@ -78,222 +212,227 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
       body: SafeArea(
-        child: currentUser == null
-            ? _buildProfileContent(
-          context,
-          name: 'User',
-          designation: 'N/A',
-          email: 'user@example.com',
-          empId: 'N/A',
-          photoUrl: null,
-          phone: 'N/A',
-          department: 'N/A',
-          formattedJoiningDate: 'N/A',
-          colorScheme: colorScheme,
-          themeController: themeController,
-        )
-            : StreamBuilder<DocumentSnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('users')
-              .doc(currentUser!.uid)
-              .snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return Center(
-                child: CircularProgressIndicator(
-                  color: colorScheme.primary,
-                ),
-              );
-            }
+        child: _profileStream == null
+            ? _buildScrollableBody(
+                context,
+                profile: UserProfileData.fromFirestore(null, _currentUser),
+                themeController: themeController,
+              )
+            : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: _profileStream,
+                builder: (context, snapshot) {
+                  final isLoading =
+                      snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData;
 
-            if (snapshot.hasError) {
-              return const Center(child: Text('Error loading profile'));
-            }
+                  if (snapshot.hasError) {
+                    return const Center(child: Text('Error loading profile'));
+                  }
 
-            if (!snapshot.hasData || !snapshot.data!.exists) {
-              return const Center(child: Text('User data not found'));
-            }
+                  final userData = snapshot.data?.data();
+                  final profile = isLoading
+                      ? UserProfileData.placeholder()
+                      : UserProfileData.fromFirestore(
+                          userData,
+                          _currentUser,
+                        );
 
-            // Extracting user data from Firestore
-            final userData =
-            snapshot.data!.data() as Map<String, dynamic>;
-
-            final String name = userData['Username'] ?? 'User';
-            final String email =
-                userData['EmailAddress'] ?? currentUser!.email ?? 'N/A';
-
-            final String phone =
-            (userData['MobileNumber'] != null && userData['MobileNumber'].toString().trim().isNotEmpty)
-                ? userData['MobileNumber']
-                : 'N/A';
-
-            final String empId =
-            (userData['empId'] != null && userData['empId'].toString().trim().isNotEmpty)
-                ? userData['empId']
-                : 'N/A';
-
-            final String department =
-            (userData['Department'] != null && userData['Department'].toString().trim().isNotEmpty)
-                ? userData['Department']
-                : 'N/A';
-
-            final String designation =
-            (userData['Designation'] != null && userData['Designation'].toString().trim().isNotEmpty)
-                ? userData['Designation']
-                : 'N/A';
-
-            final String? photoUrl = userData['photoUrl'] ??
-                userData['profileImage'] ??
-                currentUser!.photoURL;
-
-            final dynamic rawJoiningDate =
-                userData['joiningDate'] ?? userData['JoiningDate'];
-            final String formattedJoiningDate =
-            _formatJoiningDate(rawJoiningDate);
-
-            return _buildProfileContent(
-              context,
-              name: name,
-              designation: designation,
-              email: email,
-              empId: empId,
-              photoUrl: photoUrl,
-              phone: phone,
-              department: department,
-              formattedJoiningDate: formattedJoiningDate,
-              colorScheme: colorScheme,
-              themeController: themeController,
-            );
-          },
-        ),
+                  return Skeletonizer(
+                    enabled: isLoading,
+                    child: _buildScrollableBody(
+                      context,
+                      profile: profile,
+                      themeController: themeController,
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }
 
-  Widget _buildProfileContent(
-      BuildContext context, {
-        required String name,
-        required String designation,
-        required String email,
-        required String empId,
-        required String? photoUrl,
-        required String phone,
-        required String department,
-        required String formattedJoiningDate,
-        required ColorScheme colorScheme,
-        required ThemeController themeController,
-      }) {
+  Widget _buildScrollableBody(
+    BuildContext context, {
+    required UserProfileData profile,
+    required ThemeController themeController,
+  }) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(13, 18, 18, 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // PROFILE HEADER CARD
           ProfileHeaderCard(
-            name: name,
-            designation: designation,
-            email: email,
-            empId: empId,
-            photoUrl: photoUrl,
-            onEditProfile: () {
-              Navigator.push(
-                context,
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                  const EditProfilePage(),
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
+            name: profile.name,
+            designation: profile.designation,
+            email: profile.email,
+            empId: profile.empId,
+            photoUrl: profile.photoUrl,
+            onEditProfile: () =>
+                _navigateInstant(context, const EditProfilePage()),
+          ),
+          const SizedBox(height: 28),
+
+          // PERSONAL DETAILS SECTION
+          const SectionHeader(title: 'Personal Details'),
+          const SizedBox(height: 11),
+          PersonalDetailsCard(
+            phone: profile.phone,
+            department: profile.department,
+            joiningDate: profile.joiningDate,
+          ),
+          const SizedBox(height: 28),
+
+          // // BIOMETRICS SECTION
+          // const SectionHeader(title: 'Biometrics & Attendance'),
+          // const SizedBox(height: 11),
+          // SettingTile(
+          //   icon: Icons.face_retouching_natural_rounded,
+          //   title: 'Face ID Registration',
+          //   subtitle: 'Register or update your biometric face data',
+          //   trailing: Container(
+          //     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          //     decoration: BoxDecoration(
+          //       color: AppColors.orange.withValues(alpha: 0.12),
+          //       borderRadius: BorderRadius.circular(8),
+          //       border: Border.all(
+          //         color: AppColors.orange.withValues(alpha: 0.35),
+          //       ),
+          //     ),
+          //     child: const Text(
+          //       'Enroll / Update',
+          //       style: TextStyle(
+          //         color: AppColors.orange,
+          //         fontSize: 10.5,
+          //         fontWeight: FontWeight.w800,
+          //       ),
+          //     ),
+          //   ),
+          //   onTap: () async {
+          //     await Navigator.push(
+          //       context,
+          //       MaterialPageRoute(
+          //         builder: (context) => FaceRegistrationPage(
+          //           initialEmployeeId: profile.empId,
+          //           initialName: profile.name,
+          //         ),
+          //       ),
+          //     );
+          //     if (mounted) setState(() {});
+          //   },
+          // ),
+          // const SizedBox(height: 28),
+
+          // SETTINGS SECTION
+          const SectionHeader(title: 'Settings'),
+          const SizedBox(height: 11),
+          const _NotificationSettingTile(),
+          ListenableBuilder(
+            listenable: themeController,
+            builder: (context, child) {
+              final colorScheme = Theme.of(context).colorScheme;
+              return SettingTile(
+                icon: Icons.brightness_auto_outlined,
+                title: 'Match Device Theme',
+                subtitle: 'Auto switch when Dark Mode is enabled on device',
+                trailing: Switch(
+                  value: themeController.isSystemMode,
+                  activeThumbColor: colorScheme.primary,
+                  activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
+                  onChanged: (value) {
+                    if (value) {
+                      themeController.setSystemTheme();
+                    } else {
+                      themeController.setThemeMode(
+                        themeController.isDarkMode
+                            ? ThemeMode.dark
+                            : ThemeMode.light,
+                      );
+                    }
+                  },
                 ),
               );
             },
           ),
-          const SizedBox(height: 28),
-          const SectionHeader(title: 'Personal Details'),
-          const SizedBox(height: 11),
-          PersonalDetailsCard(
-            phone: phone,
-            department: department,
-            joiningDate: formattedJoiningDate,
-          ),
-          const SizedBox(height: 28),
-          const SectionHeader(title: 'Settings'),
-          const SizedBox(height: 11),
-          SettingTile(
-            icon: Icons.notifications_none_rounded,
-            title: 'Notifications',
-            subtitle: 'Receive attendance reminders',
-            trailing: Switch(
-              value: _notifications,
-              activeThumbColor: colorScheme.primary,
-              activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
-              onChanged: (value) {
-                setState(() {
-                  _notifications = value;
-                });
-              },
-            ),
-          ),
-          SettingTile(
-            icon: Icons.dark_mode_outlined,
-            title: 'Dark Theme',
-            subtitle: 'Enable dark mode interface',
-            trailing: ListenableBuilder(
-              listenable: themeController,
-              builder: (context, child) {
-                return Switch(
+          ListenableBuilder(
+            listenable: themeController,
+            builder: (context, child) {
+              final colorScheme = Theme.of(context).colorScheme;
+              return SettingTile(
+                icon: Icons.dark_mode_outlined,
+                title: 'Dark Theme',
+                subtitle: themeController.isSystemMode
+                    ? 'Auto-synced with device'
+                    : 'Enable dark mode interface',
+                trailing: Switch(
                   value: themeController.isDarkMode,
                   activeThumbColor: colorScheme.primary,
-                  activeTrackColor: colorScheme.primary.withValues(
-                    alpha: 0.25,
-                  ),
+                  activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
                   onChanged: (value) {
-                    themeController.toggleTheme();
+                    themeController.setThemeMode(
+                      value ? ThemeMode.dark : ThemeMode.light,
+                    );
                   },
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
           SettingTile(
             icon: Icons.help_outline_rounded,
             title: 'Help & Support',
             subtitle: 'Get assistance from our team',
-            onTap: () {
-              Navigator.push(
-                context,
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                  const HelpAndSupportPage(),
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
-                ),
-              );
-            },
+            onTap: () => _navigateInstant(context, const HelpAndSupportPage()),
           ),
           SettingTile(
             icon: Icons.privacy_tip_outlined,
             title: 'Privacy Policy',
             subtitle: 'Read our privacy policy',
-            onTap: () {
-              Navigator.push(
-                context,
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                  const PrivacyPolicyPage(),
-                  transitionDuration: Duration.zero,
-                  reverseTransitionDuration: Duration.zero,
-                ),
-              );
-            },
+            onTap: () => _navigateInstant(context, const PrivacyPolicyPage()),
           ),
           const SizedBox(height: 14),
-          LogoutButton(onTap: _showLogoutDialog),
+          LogoutButton(onTap: () => _showLogoutDialog(context)),
         ],
       ),
     );
   }
 
-  void _showLogoutDialog() {
+  void _showLogoutDialog(BuildContext context) {
     showDialog(context: context, builder: (context) => const LogoutDialog());
+  }
+}
+
+/// Isolated notification setting tile to prevent full-page rebuilds on toggle.
+class _NotificationSettingTile extends StatefulWidget {
+  const _NotificationSettingTile();
+
+  @override
+  State<_NotificationSettingTile> createState() =>
+      _NotificationSettingTileState();
+}
+
+class _NotificationSettingTileState extends State<_NotificationSettingTile> {
+  bool _notifications = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return SettingTile(
+      icon: Icons.notifications_none_rounded,
+      title: 'Notifications',
+      subtitle: 'Receive attendance reminders',
+      trailing: Switch(
+        value: _notifications,
+        activeThumbColor: colorScheme.primary,
+        activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
+        onChanged: (value) {
+          setState(() {
+            _notifications = value;
+          });
+        },
+      ),
+    );
   }
 }
 
@@ -398,11 +537,9 @@ class ProfileHeaderCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          // Hide Designation Badge: Empty ya 'N/A' hone par poora hide hoga
           if (designation.isNotEmpty && designation != 'N/A') ...[
             Container(
-              padding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.orange.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
@@ -423,17 +560,10 @@ class ProfileHeaderCard extends StatelessWidget {
           ],
           Text(
             email,
-            style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
           ),
           const SizedBox(height: 18),
-          AppButton(
-            onPressed: onEditProfile,
-            text: 'Edit Profile',
-            height: 48,
-          ),
+          AppButton(onPressed: onEditProfile, text: 'Edit Profile', height: 48),
         ],
       ),
     );
@@ -473,7 +603,6 @@ class PersonalDetailsCard extends StatelessWidget {
             title: 'Phone Number',
             value: phone,
           ),
-          // Department tabhi dikhega jab user value set karega, nahi to Icon + Text + Divider sabb hide rahega
           if (hasDepartment) ...[
             const CustomDivider(),
             DetailRow(
@@ -671,12 +800,10 @@ class CustomDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 14),
       height: 1,
-      color: colorScheme.outline,
+      color: Theme.of(context).colorScheme.outline,
     );
   }
 }
@@ -769,9 +896,7 @@ class LogoutDialog extends StatelessWidget {
                   child: SizedBox(
                     height: 48,
                     child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                      },
+                      onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: colorScheme.onSurface,
                         side: BorderSide(
@@ -798,13 +923,12 @@ class LogoutDialog extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: () async {
                         await FirebaseAuth.instance.signOut();
+                        EodController.instance.resetReports(defaultReports: []);
                         if (!context.mounted) return;
                         Navigator.pushAndRemoveUntil(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const LoginPage(),
-                          ),
-                              (_) => false,
+                          MaterialPageRoute(builder: (_) => const LoginPage()),
+                          (_) => false,
                         );
                       },
                       style: ElevatedButton.styleFrom(

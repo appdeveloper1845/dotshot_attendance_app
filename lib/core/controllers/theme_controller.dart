@@ -2,51 +2,95 @@ import 'package:flutter/material.dart';
 
 /// Flutter native theme controller using [ChangeNotifier].
 /// Manages theme state (Light/Dark) across the entire application without GetX.
-class ThemeController extends ChangeNotifier {
+class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
   static final ThemeController instance = ThemeController._internal();
 
   factory ThemeController() => instance;
 
-  ThemeController._internal();
+  ThemeController._internal() {
+    ensureObserverRegistered();
+  }
 
-  bool _isDarkMode = true;
+  /// Ensure WidgetsBinding observer is registered to listen for OS brightness changes.
+  void ensureObserverRegistered() {
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+      WidgetsBinding.instance.addObserver(this);
+    } catch (_) {}
+  }
 
-  /// Whether dark mode is currently active.
-  bool get isDarkMode => _isDarkMode;
+  @override
+  void dispose() {
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+    } catch (_) {}
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // When following system theme, notify listeners so the app updates
+    // immediately when the user toggles Dark Mode on their mobile device.
+    if (_themeMode == ThemeMode.system) {
+      notifyListeners();
+    }
+  }
+
+  Brightness get _platformBrightness {
+    try {
+      return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    } catch (_) {
+      return Brightness.light;
+    }
+  }
+
+  ThemeMode _themeMode = ThemeMode.system;
+
+  /// Active [ThemeMode] setting (System, Dark, or Light).
+  ThemeMode get themeMode => _themeMode;
+
+  /// Whether dark mode is currently active (evaluates mobile device setting if in system mode).
+  bool get isDarkMode {
+    if (_themeMode == ThemeMode.system) {
+      return _platformBrightness == Brightness.dark;
+    }
+    return _themeMode == ThemeMode.dark;
+  }
 
   /// Alias for [isDarkMode].
-  bool get isDark => _isDarkMode;
+  bool get isDark => isDarkMode;
 
-  /// Active [ThemeMode] based on current state.
-  ThemeMode get themeMode => _isDarkMode ? ThemeMode.dark : ThemeMode.light;
+  /// Whether the app is currently configured to automatically match the device theme.
+  bool get isSystemMode => _themeMode == ThemeMode.system;
 
-  /// Toggle between dark and light themes.
+  /// Toggle between dark and light themes (switches to explicit mode).
   void toggleTheme() {
-    _isDarkMode = !_isDarkMode;
-    notifyListeners();
+    if (isDarkMode) {
+      setLightTheme();
+    } else {
+      setDarkTheme();
+    }
   }
 
   /// Set theme explicitly to dark.
   void setDarkTheme() {
-    if (!_isDarkMode) {
-      _isDarkMode = true;
-      notifyListeners();
-    }
+    setThemeMode(ThemeMode.dark);
   }
 
   /// Set theme explicitly to light.
   void setLightTheme() {
-    if (_isDarkMode) {
-      _isDarkMode = false;
-      notifyListeners();
-    }
+    setThemeMode(ThemeMode.light);
   }
 
-  /// Set theme mode explicitly.
+  /// Set theme to automatically match the mobile device's Dark Mode setting.
+  void setSystemTheme() {
+    setThemeMode(ThemeMode.system);
+  }
+
+  /// Set theme mode explicitly ([ThemeMode.system], [ThemeMode.dark], or [ThemeMode.light]).
   void setThemeMode(ThemeMode mode) {
-    final bool newIsDark = mode == ThemeMode.dark;
-    if (_isDarkMode != newIsDark) {
-      _isDarkMode = newIsDark;
+    if (_themeMode != mode) {
+      _themeMode = mode;
       notifyListeners();
     }
   }

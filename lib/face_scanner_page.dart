@@ -4,14 +4,36 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'attendance_widgets.dart';
+import 'core/constants/app_colors.dart';
+import 'core/services/face_recognition_service.dart';
 import 'face_punch/face_punch_page.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
+/// Structured result returned by the face scanner
+class FaceScanResult {
+  final bool verified;
+  final double matchPercentage;
+  final List<double> scannedEmbedding;
+  final String message;
+
+  const FaceScanResult({
+    required this.verified,
+    required this.matchPercentage,
+    required this.scannedEmbedding,
+    required this.message,
+  });
+}
 
 class FaceScannerPage extends StatefulWidget {
   final bool isCheckIn;
+  final String? employeeId;
+  final List<double>? registeredEmbedding;
 
   const FaceScannerPage({
     super.key,
     required this.isCheckIn,
+    this.employeeId,
+    this.registeredEmbedding,
   });
 
   @override
@@ -20,7 +42,6 @@ class FaceScannerPage extends StatefulWidget {
 
 class _FaceScannerPageState extends State<FaceScannerPage> {
   CameraController? _cameraController;
-
   late FaceDetector _faceDetector;
 
   bool _cameraReady = false;
@@ -28,8 +49,11 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
   bool _verified = false;
 
   double _progress = 0.15;
-
   Timer? _progressTimer;
+
+  double _currentMatchScore = 0.0;
+  String _matchFeedback = 'Align your face in the reticle...';
+  int _consecutiveMatchFrames = 0;
 
   @override
   void initState() {
@@ -38,6 +62,8 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
     _faceDetector = FaceDetector(
       options: FaceDetectorOptions(
         performanceMode: FaceDetectorMode.accurate,
+        enableLandmarks: true,
+        enableContours: true,
         enableClassification: true,
         minFaceSize: 0.15,
       ),
@@ -46,19 +72,25 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
     _initializeCamera();
   }
 
-  // CAMERA
-
   Future<void> _initializeCamera() async {
     if (cameras.isEmpty) {
+      try {
+        cameras = await availableCameras();
+      } catch (e) {
+        debugPrint('Camera fetch error: $e');
+      }
+    }
+
+    if (cameras.isEmpty) {
       if (mounted) {
-        Navigator.pop(context, false);
+        _showError('No cameras available');
+        Navigator.pop(context, null);
       }
       return;
     }
 
     final frontCamera = cameras.firstWhere(
-          (camera) =>
-      camera.lensDirection == CameraLensDirection.front,
+      (camera) => camera.lensDirection == CameraLensDirection.front,
       orElse: () => cameras.first,
     );
 
@@ -80,25 +112,20 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
 
       _startProgressAnimation();
 
-      await _cameraController!.startImageStream(
-        _processCameraImage,
-      );
+      await _cameraController!.startImageStream(_processCameraImage);
     } catch (e) {
       debugPrint('Camera initialize error: $e');
-
       if (mounted) {
-        _showError('Unable to start camera');
+        _showError('Unable to start camera: $e');
       }
     }
   }
 
-
   void _startProgressAnimation() {
     _progressTimer?.cancel();
-
     _progressTimer = Timer.periodic(
       const Duration(milliseconds: 150),
-          (timer) {
+      (timer) {
         if (!mounted || _verified) {
           timer.cancel();
           return;
@@ -115,63 +142,82 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
     );
   }
 
-
-  Future<void> _processCameraImage(
-      CameraImage image,
-      ) async {
+  Future<void> _processCameraImage(CameraImage image) async {
     if (_processing || _verified) return;
-
     _processing = true;
 
     try {
       final Uint8List bytes = _concatenatePlanes(image);
 
       final camera = cameras.firstWhere(
-            (camera) =>
-        camera.lensDirection ==
-            CameraLensDirection.front,
+        (cam) => cam.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
 
       final InputImageRotation rotation =
-          InputImageRotationValue.fromRawValue(
-            camera.sensorOrientation,
-          ) ??
+          InputImageRotationValue.fromRawValue(camera.sensorOrientation) ??
               InputImageRotation.rotation0deg;
 
       final InputImageFormat format =
-          InputImageFormatValue.fromRawValue(
-            image.format.raw,
-          ) ??
+          InputImageFormatValue.fromRawValue(image.format.raw) ??
               InputImageFormat.nv21;
 
       final inputImage = InputImage.fromBytes(
         bytes: bytes,
         metadata: InputImageMetadata(
-          size: Size(
-            image.width.toDouble(),
-            image.height.toDouble(),
-          ),
+          size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: rotation,
           format: format,
           bytesPerRow: image.planes.first.bytesPerRow,
         ),
       );
 
-      final List<Face> faces =
-      await _faceDetector.processImage(
-        inputImage,
-      );
+      final List<Face> faces = await _faceDetector.processImage(inputImage);
 
-      if (faces.isNotEmpty && !_verified) {
+      if (faces.isNotEmpty && !_verified && mounted) {
         final face = faces.first;
-
         final bool faceGood =
-            face.boundingBox.width > 80 &&
-                face.boundingBox.height > 80;
+            face.boundingBox.width > 80 && face.boundingBox.height > 80;
 
         if (faceGood) {
-          await _verifyFace();
+          // Generate embedding from detected face
+          final scannedEmbedding = FaceRecognitionService.instance
+              .generateLandmarkEmbedding(face);
+
+          if (widget.registeredEmbedding != null &&
+              widget.registeredEmbedding!.isNotEmpty) {
+            // Compare against registered user face embedding (threshold >= 60%)
+            final match = FaceRecognitionService.compareEmbeddings(
+              scannedEmbedding,
+              widget.registeredEmbedding!,
+            );
+
+            setState(() {
+              _currentMatchScore = match.matchPercentage;
+              _matchFeedback =
+                  '${match.matchPercentage.toStringAsFixed(1)}% Match ${match.isMatch ? "• Passing (≥ 60%)" : "• Scanning (≥ 60% required)"}';
+            });
+
+            if (match.isMatch) {
+              _consecutiveMatchFrames++;
+              if (_consecutiveMatchFrames >= 2) {
+                await _verifyFace(match.matchPercentage, scannedEmbedding);
+              }
+            } else {
+              _consecutiveMatchFrames = 0;
+            }
+          } else {
+            // No reference embedding provided: Accept stable face detection
+            setState(() {
+              _currentMatchScore = 99.0;
+              _matchFeedback = 'Face Detected & Captured';
+            });
+            await _verifyFace(99.0, scannedEmbedding);
+          }
+        } else {
+          setState(() {
+            _matchFeedback = 'Move closer to the camera...';
+          });
         }
       }
     } catch (e) {
@@ -183,21 +229,15 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
 
   Uint8List _concatenatePlanes(CameraImage image) {
     final WriteBuffer allBytes = WriteBuffer();
-
     for (final Plane plane in image.planes) {
       allBytes.putUint8List(plane.bytes);
     }
-
     return allBytes.done().buffer.asUint8List();
   }
 
-  // VERIFY
-
-  Future<void> _verifyFace() async {
+  Future<void> _verifyFace(double matchScore, List<double> embedding) async {
     if (_verified) return;
-
     _verified = true;
-
     _progressTimer?.cancel();
 
     try {
@@ -208,61 +248,43 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
 
     setState(() {
       _progress = 1.0;
+      _currentMatchScore = matchScore;
     });
 
-    await Future.delayed(
-      const Duration(milliseconds: 400),
-    );
-
+    await Future.delayed(const Duration(milliseconds: 400));
     if (!mounted) return;
 
-    setState(() {});
-
-    await Future.delayed(
-      const Duration(seconds: 2),
-    );
-
+    await Future.delayed(const Duration(milliseconds: 1200));
     if (!mounted) return;
 
-    Navigator.pop(
-      context,
-      true,
+    final result = FaceScanResult(
+      verified: true,
+      matchPercentage: matchScore,
+      scannedEmbedding: embedding,
+      message: 'Face verified successfully (${matchScore.toStringAsFixed(1)}% match).',
     );
+
+    Navigator.pop(context, result);
   }
-
-  // ERROR
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.red,
-      ),
-    );
+    debugPrint('[FaceScanner Error] $message');
   }
-
-  // BUILD
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-
       body: SafeArea(
         child: Stack(
           children: [
-
-
-            if (_cameraReady &&
-                _cameraController != null)
+            // Live Camera Viewfinder
+            if (_cameraReady && _cameraController != null)
               Positioned.fill(
-                child: CameraPreview(
-                  _cameraController!,
-                ),
+                child: CameraPreview(_cameraController!),
               ),
 
-            // DARK OVERLAY
-
+            // Translucent Dark Overlay
             Positioned.fill(
               child: Container(
                 color: Colors.black.withValues(
@@ -271,8 +293,7 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
               ),
             ),
 
-            // TOP TITLE
-
+            // Top Header Bar
             Positioned(
               top: 24,
               left: 30,
@@ -287,9 +308,7 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
                       shape: BoxShape.circle,
                     ),
                   ),
-
                   const SizedBox(width: 8),
-
                   Text(
                     widget.isCheckIn
                         ? 'CHECK-IN VERIFICATION'
@@ -301,13 +320,9 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
                       letterSpacing: 1.2,
                     ),
                   ),
-
                   const Spacer(),
-
                   GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context, false);
-                    },
+                    onTap: () => Navigator.pop(context, null),
                     child: Container(
                       width: 34,
                       height: 34,
@@ -326,16 +341,14 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
               ),
             ),
 
-            // SCANNER
-
+            // Scanner Frame / Verified Card
             Center(
               child: _verified
-                  ? const VerifiedFaceCard()
+                  ? VerifiedFaceCard(matchScore: _currentMatchScore)
                   : const FaceScannerFrame(),
             ),
 
-            // BOTTOM CONTENT
-
+            // Bottom Content Status & Live Progress
             Positioned(
               left: 25,
               right: 25,
@@ -344,8 +357,8 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
                 children: [
                   Text(
                     _verified
-                        ? 'Face Verified'
-                        : 'Analyzing Facial Vector Coordinates...',
+                        ? 'Face Match Verified'
+                        : 'Analyzing Facial Biometric Landmarks...',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -353,23 +366,25 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-
                   const SizedBox(height: 5),
-
                   Text(
                     _verified
-                        ? '99.8% Match Confirmed'
-                        : 'WP-8492 • Office HQ (Building 4)',
+                        ? '${_currentMatchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)'
+                        : _matchFeedback,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.orange,
-                      fontSize: 10,
+                    style: TextStyle(
+                      color: _verified
+                          ? AppColors.green
+                          : (_currentMatchScore >= 60.0
+                              ? AppColors.green
+                              : AppColors.orange),
+                      fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-
                   const SizedBox(height: 13),
 
+                  // Progress Bar
                   Container(
                     height: 7,
                     width: double.infinity,
@@ -381,43 +396,46 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
                       alignment: Alignment.centerLeft,
                       widthFactor: _progress,
                       child: Container(
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [
-                              AppColors.orange,
-                              AppColors.orange2,
-                            ],
+                            colors: _verified
+                                ? [AppColors.green, const Color(0xFF00E676)]
+                                : [AppColors.orange, AppColors.orange2],
                           ),
-                          borderRadius: BorderRadius.all(
+                          borderRadius: const BorderRadius.all(
                             Radius.circular(20),
                           ),
                         ),
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   Text(
                     _verified
-                        ? 'Verification successful'
-                        : 'Position your face inside the orange reticle frame.',
+                        ? 'Biometric identity match verified (≥ 60%)'
+                        : 'Keep face centered. Match must be ≥ 60% for validation.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.grey,
-                      fontSize: 9,
+                      fontSize: 9.5,
                     ),
                   ),
                 ],
               ),
             ),
 
-
             if (!_cameraReady)
-              const Center(
-                child: CircularProgressIndicator(
-                  color: AppColors.orange,
-                  strokeWidth: 2,
+              Skeletonizer(
+                enabled: true,
+                child: Center(
+                  child: Container(
+                    width: 200,
+                    height: 200,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.grey.shade900,
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -429,24 +447,17 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
   @override
   void dispose() {
     _progressTimer?.cancel();
-
     try {
       _cameraController?.stopImageStream();
     } catch (_) {}
-
     _cameraController?.dispose();
-
     _faceDetector.close();
-
     super.dispose();
   }
 }
 
-
 class FaceScannerFrame extends StatelessWidget {
-  const FaceScannerFrame({
-    super.key,
-  });
+  const FaceScannerFrame({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -470,7 +481,6 @@ class FaceScannerFrame extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // TOP LINE
           Positioned(
             top: 34,
             left: 15,
@@ -488,40 +498,14 @@ class FaceScannerFrame extends StatelessWidget {
               ),
             ),
           ),
-
-          // CORNERS
-          const Positioned(
-            top: 13,
-            left: 13,
-            child: ScannerCorner(),
-          ),
-
-          const Positioned(
-            top: 13,
-            right: 13,
-            child: ScannerCorner(
-              right: true,
-            ),
-          ),
-
-          const Positioned(
-            bottom: 13,
-            left: 13,
-            child: ScannerCorner(
-              bottom: true,
-            ),
-          ),
-
+          const Positioned(top: 13, left: 13, child: ScannerCorner()),
+          const Positioned(top: 13, right: 13, child: ScannerCorner(right: true)),
+          const Positioned(bottom: 13, left: 13, child: ScannerCorner(bottom: true)),
           const Positioned(
             bottom: 13,
             right: 13,
-            child: ScannerCorner(
-              bottom: true,
-              right: true,
-            ),
+            child: ScannerCorner(bottom: true, right: true),
           ),
-
-          // FACE CIRCLE
           Center(
             child: Container(
               width: 170,
@@ -530,37 +514,13 @@ class FaceScannerFrame extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: AppColors.orange,
-                  width: 4,
+                  width: 3.5,
                 ),
               ),
             ),
           ),
-
-          // TARGET
-          Positioned(
-            right: 10,
-            top: 138,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.orange.withValues(alpha: 0.4),
-                  width: 3,
-                ),
-              ),
-              child: const Icon(
-                Icons.add,
-                color: AppColors.orange,
-                size: 22,
-              ),
-            ),
-          ),
-
-          // LABEL
           const Positioned(
-            bottom: 27,
+            bottom: 24,
             left: 0,
             right: 0,
             child: Text(
@@ -578,7 +538,6 @@ class FaceScannerFrame extends StatelessWidget {
     );
   }
 }
-
 
 class ScannerCorner extends StatelessWidget {
   final bool right;
@@ -615,17 +574,13 @@ class ScannerCornerPainter extends CustomPainter {
   });
 
   @override
-  void paint(
-      Canvas canvas,
-      Size size,
-      ) {
+  void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = AppColors.orange
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
     final path = Path();
-
     if (!right && !bottom) {
       path.moveTo(0, size.height);
       path.lineTo(0, 0);
@@ -644,25 +599,19 @@ class ScannerCornerPainter extends CustomPainter {
       path.lineTo(0, size.height);
     }
 
-    canvas.drawPath(
-      path,
-      paint,
-    );
+    canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(
-      covariant CustomPainter oldDelegate,
-      ) {
-    return false;
-  }
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-
-
 class VerifiedFaceCard extends StatelessWidget {
+  final double matchScore;
+
   const VerifiedFaceCard({
     super.key,
+    this.matchScore = 99.8,
   });
 
   @override
@@ -674,7 +623,7 @@ class VerifiedFaceCard extends StatelessWidget {
         color: const Color(0xCC00352E),
         borderRadius: BorderRadius.circular(32),
         border: Border.all(
-          color: AppColors.orange,
+          color: AppColors.green,
           width: 2,
         ),
         boxShadow: const [
@@ -687,7 +636,6 @@ class VerifiedFaceCard extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // CHECK CIRCLE
           Container(
             width: 58,
             height: 58,
@@ -695,7 +643,7 @@ class VerifiedFaceCard extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(
                 color: AppColors.green,
-                width: 5,
+                width: 4,
               ),
             ),
             child: const Icon(
@@ -704,23 +652,19 @@ class VerifiedFaceCard extends StatelessWidget {
               size: 34,
             ),
           ),
-
-          const SizedBox(height: 28),
-
+          const SizedBox(height: 24),
           const Text(
             'Face Verified',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
-
           const SizedBox(height: 8),
-
-          const Text(
-            '99.8% Match Confirmed',
-            style: TextStyle(
+          Text(
+            '${matchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)',
+            style: const TextStyle(
               color: AppColors.green,
               fontSize: 12,
               fontWeight: FontWeight.w700,

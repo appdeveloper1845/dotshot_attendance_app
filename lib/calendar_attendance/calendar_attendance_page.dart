@@ -609,12 +609,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
             child: ElevatedButton.icon(
               onPressed: () {
                 if (_reasonController.text.trim().isNotEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: const Text('Request submitted successfully!'),
-                      backgroundColor: appColors.green,
-                    ),
-                  );
+                  debugPrint('[LeaveRequest] Request submitted successfully!');
                   _reasonController.clear();
                 }
               },

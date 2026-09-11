@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import '../core/constants/app_colors.dart';
+import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -12,8 +14,9 @@ class HistoryPage extends StatefulWidget {
 class _HistoryPageState extends State<HistoryPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
+  String _employeeId = 'EMP001';
 
-  final List<Map<String, dynamic>> logs = const [
+  final List<Map<String, dynamic>> _fallbackLogs = const [
     {
       'date': '24 Jan 2026',
       'day': 'Friday',
@@ -66,6 +69,16 @@ class _HistoryPageState extends State<HistoryPage>
     );
 
     _animationController.forward();
+    _resolveEmpId();
+  }
+
+  Future<void> _resolveEmpId() async {
+    final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+    if (mounted) {
+      setState(() {
+        _employeeId = empId;
+      });
+    }
   }
 
   @override
@@ -74,44 +87,100 @@ class _HistoryPageState extends State<HistoryPage>
     super.dispose();
   }
 
+  String _formatTime(DateTime dt) {
+    final hour = dt.hour > 12
+        ? dt.hour - 12
+        : dt.hour == 0
+            ? 12
+            : dt.hour;
+    final min = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$min $period';
+  }
+
+  String _formatDisplayDate(String dateStr, DateTime? time) {
+    if (time != null) {
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      ];
+      return '${time.day} ${months[(time.month - 1) % 12]} ${time.year}';
+    }
+    return dateStr;
+  }
+
+  String _formatDisplayDay(String dateStr, DateTime? time) {
+    if (time != null) {
+      const days = [
+        'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+      ];
+      return days[(time.weekday - 1) % 7];
+    }
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            13,
-            0,
-            18,
-            25,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: logs.length,
-                separatorBuilder: (context, index) {
-                  return const SizedBox(height: 12);
-                },
-                itemBuilder: (context, index) {
-                  final log = logs[index];
+        child: StreamBuilder<List<AttendanceRecord>>(
+          stream: AttendanceService.instance.watchAttendanceHistory(_employeeId),
+          builder: (context, snapshot) {
+            List<Map<String, dynamic>> displayLogs = [];
 
-                  return _AnimatedAttendanceTile(
-                    log: log,
-                    index: index,
-                    animationController: _animationController,
-                  );
-                },
+            final isLoading = snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData;
+
+            if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+              displayLogs = snapshot.data!.map((rec) {
+                return {
+                  'date': _formatDisplayDate(rec.date, rec.checkInTime),
+                  'day': _formatDisplayDay(rec.date, rec.checkInTime),
+                  'inTime': rec.checkInTime != null
+                      ? _formatTime(rec.checkInTime!)
+                      : '-- : --',
+                  'outTime': rec.checkOutTime != null
+                      ? _formatTime(rec.checkOutTime!)
+                      : (rec.isWorking ? 'Working...' : '-- : --'),
+                  'totalHours': rec.workingHours,
+                  'status': rec.status,
+                };
+              }).toList();
+            } else {
+              displayLogs = _fallbackLogs;
+            }
+
+            return Skeletonizer(
+              enabled: isLoading,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(13, 0, 18, 25),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: displayLogs.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final log = displayLogs[index];
+
+                        return _AnimatedAttendanceTile(
+                          log: log,
+                          index: index,
+                          animationController: _animationController,
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -186,6 +255,12 @@ class _AttendanceTileState extends State<_AttendanceTile> {
     switch (status) {
       case 'Present':
         return appColors.green;
+
+      case 'Half Day':
+        return appColors.yellow;
+
+      case 'Working':
+        return appColors.blue;
 
       case 'Late':
         return appColors.yellow;

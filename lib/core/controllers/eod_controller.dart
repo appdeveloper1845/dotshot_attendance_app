@@ -56,6 +56,8 @@ class EodController extends ChangeNotifier {
 
     if (_syncedUid == userId) return;
     _syncedUid = userId;
+    _reports.clear();
+    notifyListeners();
 
     try {
       if (Firebase.apps.isNotEmpty) {

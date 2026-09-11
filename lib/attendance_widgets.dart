@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
-import 'daily_eod/daily_eod.dart';
+import 'navigation_bar/navigation_bar_page.dart';
 export 'core/constants/app_colors.dart';
 export 'core/theme/app_theme.dart';
 
@@ -367,15 +367,7 @@ class EodCard extends StatelessWidget {
             ),
             GestureDetector(
               onTap: () {
-                Navigator.push(
-                  context,
-                  PageRouteBuilder(
-                    pageBuilder: (context, animation, secondaryAnimation) =>
-                        const UpdatePage(),
-                    transitionDuration: Duration.zero,
-                    reverseTransitionDuration: Duration.zero,
-                  ),
-                );
+                NavigationBarPage.changeTab(context, 1);
               },
               child: Container(
                 height: 34,

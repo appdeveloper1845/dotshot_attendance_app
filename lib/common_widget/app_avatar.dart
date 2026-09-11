@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 class AppAvatar extends StatelessWidget {
   final File? file;
@@ -73,13 +74,14 @@ class AppAvatar extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          placeholder: (context, url) => Center(
-            child: SizedBox(
-              width: size * 0.4,
-              height: size * 0.4,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: effectiveIconColor,
+          placeholder: (context, url) => Skeletonizer(
+            enabled: true,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.grey,
               ),
             ),
           ),
