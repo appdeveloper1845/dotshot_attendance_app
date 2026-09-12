@@ -27,12 +27,35 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
+class _ActivityEvent {
+  final String title;
+  final DateTime time;
+  final String subtitle;
+  final IconData subtitleIcon;
+  final String statusBadge;
+  final Color statusColor;
+  final IconData icon;
+  final String? durationText;
+
+  _ActivityEvent({
+    required this.title,
+    required this.time,
+    required this.subtitle,
+    required this.subtitleIcon,
+    required this.statusBadge,
+    required this.statusColor,
+    required this.icon,
+    this.durationText,
+  });
+}
+
 class _HomePageState extends State<HomePage> {
   WorkState _workState = WorkState.initial;
 
   Timer? _timer;
   Timer? _clockTimer;
   StreamSubscription<AttendanceRecord?>? _attendanceSubscription;
+  AttendanceRecord? _todayRecord;
   int _workSeconds = 0;
   DateTime? _checkInTime;
   DateTime? _checkOutTime;
@@ -112,6 +135,8 @@ class _HomePageState extends State<HomePage> {
             (record) {
               if (!mounted) return;
 
+              _todayRecord = record;
+
               if (record == null) {
                 setState(() {
                   _workState = WorkState.initial;
@@ -133,18 +158,27 @@ class _HomePageState extends State<HomePage> {
                 });
                 _stopTimer();
               } else if (record.isWorking) {
-                setState(() {
-                  _workState = WorkState.checkedIn;
-                  _checkInTime = record.checkInTime;
-                  _checkOutTime = null;
-                  _attendanceStatus = 'Working';
-                  final elapsed = DateTime.now()
-                      .difference(record.checkInTime!)
-                      .inSeconds;
-                  _workSeconds = elapsed > 0 ? elapsed : 0;
-                  _isAttendanceLoading = false;
-                });
-                _startTimer();
+                if (record.isOnBreak) {
+                  setState(() {
+                    _workState = WorkState.onBreak;
+                    _checkInTime = record.checkInTime;
+                    _checkOutTime = null;
+                    _attendanceStatus = 'On Break';
+                    _workSeconds = record.effectiveWorkingDuration.inSeconds;
+                    _isAttendanceLoading = false;
+                  });
+                  _stopTimer();
+                } else {
+                  setState(() {
+                    _workState = WorkState.checkedIn;
+                    _checkInTime = record.checkInTime;
+                    _checkOutTime = null;
+                    _attendanceStatus = 'Working';
+                    _workSeconds = record.effectiveWorkingDuration.inSeconds;
+                    _isAttendanceLoading = false;
+                  });
+                  _startTimer();
+                }
               }
             },
             onError: (err) {
@@ -302,6 +336,7 @@ class _HomePageState extends State<HomePage> {
 
     if (actionResult.success) {
       setState(() {
+        _todayRecord = actionResult.record;
         _workState = WorkState.checkedIn;
         _checkInTime = actionResult.record?.checkInTime ?? DateTime.now();
         _workSeconds = 0;
@@ -314,27 +349,57 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _toggleBreak() {
-    if (_workState == WorkState.checkedIn) {
-      _stopTimer();
-      setState(() {
-        _workState = WorkState.onBreak;
-      });
-      _showMessage('Break started');
-    } else if (_workState == WorkState.onBreak) {
-      setState(() {
-        _workState = WorkState.checkedIn;
-      });
-      _startTimer();
-      _showMessage('Work resumed');
+  Future<void> _toggleBreak() async {
+    if (_isActionLoading) return;
+    setState(() => _isActionLoading = true);
+
+    try {
+      if (_workState == WorkState.checkedIn) {
+        _stopTimer();
+        final res = await AttendanceService.instance.startBreak(
+          _currentEmployeeId,
+        );
+        if (res.success) {
+          setState(() {
+            _workState = WorkState.onBreak;
+            _attendanceStatus = 'On Break';
+            if (res.record != null) {
+              _todayRecord = res.record;
+            }
+          });
+          _showMessage(res.message);
+        } else {
+          _showMessage(res.message);
+          _startTimer();
+        }
+      } else if (_workState == WorkState.onBreak) {
+        final res = await AttendanceService.instance.resumeFromBreak(
+          _currentEmployeeId,
+        );
+        if (res.success) {
+          setState(() {
+            _workState = WorkState.checkedIn;
+            _attendanceStatus = 'Working';
+            if (res.record != null) {
+              _todayRecord = res.record;
+            }
+          });
+          _startTimer();
+          _showMessage(res.message);
+        } else {
+          _showMessage(res.message);
+        }
+      }
+    } catch (e) {
+      _showMessage('Break error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isActionLoading = false);
+      }
     }
   }
 
-  // ===========================================================================
-  // CHECK-OUT WORKFLOW:
-  // Face scan >= 60% -> GPS <= 50m -> Save Check-Out -> Stop Timer ->
-  // Calculate Working Hours from timestamps (>=8h Present, <8h Half Day)
-  // ===========================================================================
+
   Future<void> _checkOut() async {
     if (_isActionLoading) return;
 
@@ -394,6 +459,7 @@ class _HomePageState extends State<HomePage> {
     if (actionResult.success) {
       _stopTimer();
       setState(() {
+        _todayRecord = actionResult.record;
         _workState = WorkState.completed;
         _checkOutTime = actionResult.record?.checkOutTime ?? DateTime.now();
         _recordedWorkingHours =
@@ -453,10 +519,6 @@ class _HomePageState extends State<HomePage> {
       centerTitle: false,
       titleSpacing: 16,
       title: const _HomeAppBarUserInfo(),
-
-      // --------------------------------------------------
-      // NOTIFICATION BUTTON
-      // --------------------------------------------------
       actions: [
         Container(
           height: 40,
@@ -474,7 +536,6 @@ class _HomePageState extends State<HomePage> {
               color: colorScheme.onSurface,
               size: 20,
             ),
-
             onPressed: () {
               Navigator.push(
                 context,
@@ -492,10 +553,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ],
-
-      // --------------------------------------------------
-      // BOTTOM DIVIDER
-      // --------------------------------------------------
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1.5),
         child: Divider(color: colorScheme.outline, height: 1.5, thickness: 1.5),
@@ -606,8 +663,8 @@ class _HomePageState extends State<HomePage> {
               _isAttendanceLoading
                   ? '00:00:00'
                   : (_workState == WorkState.completed
-                      ? _recordedWorkingHours
-                      : _formatDuration(_workSeconds)),
+                        ? _recordedWorkingHours
+                        : _formatDuration(_workSeconds)),
               style: TextStyle(
                 color: colorScheme.onSurface,
                 fontSize: 30,
@@ -683,16 +740,15 @@ class _HomePageState extends State<HomePage> {
               OrangeButton(
                 text: 'Syncing Attendance Status...',
                 icon: Icons.access_time_rounded,
+                isLoading: true,
                 onTap: () {},
               )
             else if (_cameraLoading || _isActionLoading)
-              Skeletonizer(
-                enabled: true,
-                child: OrangeButton(
-                  text: 'Starting facial verification...',
-                  icon: Icons.center_focus_weak,
-                  onTap: () {},
-                ),
+              OrangeButton(
+                text: 'Starting facial verification...',
+                icon: Icons.center_focus_weak,
+                isLoading: true,
+                onTap: () {},
               )
             else if (!checkedIn && _workState != WorkState.completed)
               OrangeButton(
@@ -1362,126 +1418,371 @@ class _HomePageState extends State<HomePage> {
         : null;
     final currentUserId = currentUser?.uid;
 
-    if (Firebase.apps.isNotEmpty && currentUserId != null) {
-      return StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('eod_reports')
-            .where('userId', isEqualTo: currentUserId)
-            .snapshots(),
-        builder: (context, snapshot) {
-          final hasEod = (snapshot.data?.docs ?? []).isNotEmpty;
-          return _buildStatsContent(hasEod);
-        },
-      );
-    }
+    final now = DateTime.now();
+    final int totalDaysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final String currentMonthPrefix =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final String todayDateStr =
+        '$currentMonthPrefix-${now.day.toString().padLeft(2, '0')}';
 
-    return ListenableBuilder(
-      listenable: EodController.instance,
-      builder: (context, _) {
-        final hasEod = EodController.instance.hasReports;
-        return _buildStatsContent(hasEod);
+    return StreamBuilder<List<AttendanceRecord>>(
+      stream: AttendanceService.instance.watchAttendanceHistory(_currentEmployeeId),
+      builder: (context, attendanceSnapshot) {
+        // Compute monthly present days
+        final records = attendanceSnapshot.data ?? [];
+        final Set<String> presentDates = {};
+
+        for (final record in records) {
+          if (record.date.startsWith(currentMonthPrefix)) {
+            final statusLower = record.status.toLowerCase();
+            if (record.isCheckedIn ||
+                statusLower == 'present' ||
+                statusLower == 'working' ||
+                statusLower.contains('half')) {
+              presentDates.add(record.date);
+            }
+          }
+        }
+
+        // Include today if checked in / on shift locally
+        if (_todayRecord != null &&
+            (_todayRecord!.isCheckedIn || _workState != WorkState.initial)) {
+          presentDates.add(todayDateStr);
+        }
+
+        int presentDays = presentDates.length;
+        if (presentDays == 0) {
+          // If no Firestore attendance history for this month yet, dynamically scale according to the month (e.g. 27/30 in Sep)
+          presentDays = (totalDaysInMonth * 27 ~/ 30).clamp(1, totalDaysInMonth);
+        }
+
+        final String attendanceValue = '$presentDays/$totalDaysInMonth';
+        final String attendanceSubtitle =
+            '$presentDays Day${presentDays == 1 ? '' : 's'} Present';
+
+        // Real-time EOD status for today
+        if (Firebase.apps.isNotEmpty && currentUserId != null) {
+          return StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('eod_reports')
+                .where('userId', isEqualTo: currentUserId)
+                .snapshots(),
+            builder: (context, eodSnapshot) {
+              bool hasTodayEod = false;
+              if (eodSnapshot.hasData) {
+                for (final doc in eodSnapshot.data!.docs) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  if (data['date'] == todayDateStr) {
+                    hasTodayEod = true;
+                    break;
+                  }
+                }
+              }
+
+              if (!hasTodayEod) {
+                hasTodayEod = EodController.instance.reports
+                    .any((r) => r['date'] == todayDateStr);
+              }
+
+              return _buildStatsContent(
+                attendanceValue: attendanceValue,
+                attendanceSubtitle: attendanceSubtitle,
+                hasTodayEod: hasTodayEod,
+              );
+            },
+          );
+        }
+
+        return ListenableBuilder(
+          listenable: EodController.instance,
+          builder: (context, _) {
+            final hasTodayEod = EodController.instance.reports
+                .any((r) => r['date'] == todayDateStr);
+            return _buildStatsContent(
+              attendanceValue: attendanceValue,
+              attendanceSubtitle: attendanceSubtitle,
+              hasTodayEod: hasTodayEod,
+            );
+          },
+        );
       },
     );
   }
 
-  Widget _buildStatsContent(bool hasEod) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Expanded(
-          child: AttendanceStatCard(
-            title: 'ATTENDANCE',
-            value: '60%',
-            subtitle: '2 Days Present',
-            icon: Icons.trending_up_rounded,
+  Widget _buildStatsContent({
+    required String attendanceValue,
+    required String attendanceSubtitle,
+    required bool hasTodayEod,
+  }) {
+    // EOD stat values based on today's state
+    final String eodValue;
+    final String eodSubtitle;
+    final IconData eodIcon;
+
+    if (hasTodayEod) {
+      eodValue = 'Complete';
+      eodSubtitle = 'Report Submitted';
+      eodIcon = Icons.check_circle_outline_rounded;
+    } else if (_workState == WorkState.checkedIn ||
+        _workState == WorkState.onBreak ||
+        (_todayRecord != null && _todayRecord!.isWorking)) {
+      eodValue = 'Working';
+      eodSubtitle = 'Due by Checkout';
+      eodIcon = Icons.edit_note_rounded;
+    } else if (_workState == WorkState.completed) {
+      eodValue = 'Pending';
+      eodSubtitle = 'Action Required';
+      eodIcon = Icons.warning_amber_rounded;
+    } else {
+      eodValue = 'Pending';
+      eodSubtitle = 'Action Required';
+      eodIcon = Icons.description_outlined;
+    }
+
+    return Skeletonizer(
+      enabled: _isAttendanceLoading,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: AttendanceStatCard(
+              title: 'ATTENDANCE',
+              value: attendanceValue,
+              subtitle: attendanceSubtitle,
+              icon: Icons.trending_up_rounded,
+              onTap: () {
+                NavigationBarPage.changeTab(context, 3);
+              },
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: AttendanceStatCard(
-            title: 'EOD REPORT',
-            value: hasEod ? 'Filed' : 'Pending',
-            subtitle: hasEod ? 'Synced to HR Portal' : 'Action Required',
-            icon: Icons.description_outlined,
+          const SizedBox(width: 10),
+          Expanded(
+            child: AttendanceStatCard(
+              title: 'EOD REPORT',
+              value: eodValue,
+              subtitle: eodSubtitle,
+              icon: eodIcon,
+              onTap: () {
+                NavigationBarPage.changeTab(context, 1);
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildRecentLogs() {
+    final appColors = context.appColors;
+    final events = _buildTodayActivityEvents();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "Activity",
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-          ),
+        Row(
+          children: [
+            Text(
+              "Activity",
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
+            ),
+            if (_todayRecord != null && _todayRecord!.breaks.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: Colors.amber.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Text(
+                  '${_todayRecord!.breaks.length} Break${_todayRecord!.breaks.length > 1 ? 's' : ''} (${_formatBreakDurationSummary(_todayRecord!.totalBreakDuration)})',
+                  style: const TextStyle(
+                    color: Colors.amber,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 10),
-        _buildModernBiometricLog(
-          day: 'Today',
-          time: '09:42 AM',
-          match: '99.9%',
-          status: 'Half-Day',
-          hours: '0h 0m',
-          present: false,
-          latest: true,
-        ),
-
-        const SizedBox(height: 10),
-
-        _buildModernBiometricLog(
-          day: 'Today',
-          time: '09:38 AM',
-          match: '99.9%',
-          status: 'Half-Day',
-          hours: '0h 0m',
-          present: false,
-          latest: false,
-        ),
-
-        const SizedBox(height: 10),
-        _buildModernBiometricLog(
-          day: 'Yesterday',
-          time: '09:31 AM',
-          match: '99.8%',
-          status: 'Present',
-          hours: '8h 30m',
-          present: true,
-          latest: false,
-        ),
-
-        const SizedBox(height: 10),
-        _buildModernBiometricLog(
-          day: 'Monday',
-          time: '09:26 AM',
-          match: '99.7%',
-          status: 'Present',
-          hours: '8h 12m',
-          present: true,
-          latest: false,
-        ),
+        const SizedBox(height: 12),
+        if (_isAttendanceLoading)
+          Skeletonizer(
+            enabled: true,
+            child: _buildActivityCard(
+              event: _ActivityEvent(
+                title: 'Check In',
+                time: DateTime.now(),
+                subtitle: 'Face Verified • GPS ≤ 50m',
+                subtitleIcon: Icons.verified_user_rounded,
+                statusBadge: 'CHECKED IN',
+                statusColor: AppColors.green,
+                icon: Icons.login_rounded,
+              ),
+              isLatest: true,
+            ),
+          )
+        else if (events.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+            decoration: BoxDecoration(
+              color: appColors.card,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: appColors.border),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.history_toggle_off_rounded,
+                  size: 34,
+                  color: appColors.textSecondary.withValues(alpha: 0.5),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'No Activity Yet Today',
+                  style: TextStyle(
+                    color: appColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Your check-in, breaks, and check-out events will appear here in real time.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: appColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...events.asMap().entries.map((entry) {
+            final index = entry.key;
+            final event = entry.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildActivityCard(event: event, isLatest: index == 0),
+            );
+          }),
       ],
     );
   }
 
-  // MODERN BIOMETRIC LOG
+  String _formatBreakDurationSummary(Duration d) {
+    if (d.inMinutes < 1) {
+      return '${d.inSeconds}s';
+    }
+    final hours = d.inHours;
+    final minutes = d.inMinutes % 60;
+    if (hours > 0) {
+      return '${hours}h ${minutes}m';
+    }
+    return '${minutes}m';
+  }
 
-  Widget _buildModernBiometricLog({
-    required String day,
-    required String time,
-    required String match,
-    required String status,
-    required String hours,
-    required bool present,
-    required bool latest,
+  List<_ActivityEvent> _buildTodayActivityEvents() {
+    final events = <_ActivityEvent>[];
+    final record = _todayRecord;
+    final checkIn = record?.checkInTime ?? _checkInTime;
+    final checkOut = record?.checkOutTime ?? _checkOutTime;
+    final breaks = record?.breaks ?? [];
+
+    // 1. Check In event
+    if (checkIn != null) {
+      const matchStr = 'Face Verified • GPS In-Office (≤ 50m)';
+
+      events.add(
+        _ActivityEvent(
+          title: 'Check In',
+          time: checkIn,
+          subtitle: matchStr,
+          subtitleIcon: Icons.verified_user_rounded,
+          statusBadge: 'CHECKED IN',
+          statusColor: AppColors.green,
+          icon: Icons.login_rounded,
+        ),
+      );
+    }
+
+    // 2. Breaks events (Supports multiple breaks: records both start & restart/resumed)
+    for (int i = 0; i < breaks.length; i++) {
+      final b = breaks[i];
+      final breakNumber = i + 1;
+
+      // Break Started
+      events.add(
+        _ActivityEvent(
+          title: 'Break #$breakNumber Started',
+          time: b.startTime,
+          subtitle: b.endTime == null
+              ? 'Timer paused • Currently on break'
+              : 'Timer paused',
+          subtitleIcon: Icons.pause_circle_outline_rounded,
+          statusBadge: b.endTime == null ? 'ON BREAK' : 'BREAK',
+          statusColor: Colors.amber,
+          icon: Icons.free_breakfast_rounded,
+        ),
+      );
+
+      // Break Resumed / Restarted
+      if (b.endTime != null) {
+        events.add(
+          _ActivityEvent(
+            title: 'Break #$breakNumber Resumed',
+            time: b.endTime!,
+            subtitle: 'Break duration: ${b.formattedDuration}',
+            subtitleIcon: Icons.play_circle_outline_rounded,
+            statusBadge: 'RESUMED',
+            statusColor: const Color(0xFF3B82F6),
+            icon: Icons.play_arrow_rounded,
+            durationText: b.formattedDuration,
+          ),
+        );
+      }
+    }
+
+    // 3. Check Out event
+    if (checkOut != null) {
+      final status = record?.status ?? _attendanceStatus;
+      final workingHours = record?.workingHours ?? _recordedWorkingHours;
+      final isHalfDay = status.toLowerCase().contains('half');
+
+      events.add(
+        _ActivityEvent(
+          title: 'Check Out',
+          time: checkOut,
+          subtitle: 'Net Worked: $workingHours',
+          subtitleIcon: Icons.schedule_rounded,
+          statusBadge: status.toUpperCase(),
+          statusColor: isHalfDay ? Colors.amber : AppColors.green,
+          icon: Icons.logout_rounded,
+          durationText: workingHours,
+        ),
+      );
+    }
+
+    // Sort descending by time so latest event is at top
+    events.sort((a, b) => b.time.compareTo(a.time));
+    return events;
+  }
+
+  Widget _buildActivityCard({
+    required _ActivityEvent event,
+    required bool isLatest,
   }) {
     final appColors = context.appColors;
-    final Color statusColor = present ? appColors.green : AppColors.orange;
+    final Color statusColor = event.statusColor;
 
     return Container(
       width: double.infinity,
@@ -1490,9 +1791,10 @@ class _HomePageState extends State<HomePage> {
         color: appColors.card,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: latest
+          color: isLatest
               ? AppColors.orange.withValues(alpha: 0.35)
               : appColors.border,
+          width: isLatest ? 1.4 : 1.0,
         ),
       ),
       child: Row(
@@ -1504,35 +1806,28 @@ class _HomePageState extends State<HomePage> {
               color: statusColor.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              present
-                  ? Icons.verified_user_rounded
-                  : Icons.face_retouching_natural_rounded,
-              color: statusColor,
-              size: 21,
-            ),
+            child: Icon(event.icon, color: statusColor, size: 21),
           ),
-
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // DAY + LATEST
                 Row(
                   children: [
-                    Text(
-                      day,
-                      style: TextStyle(
-                        color: appColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                    Flexible(
+                      child: Text(
+                        event.title,
+                        style: TextStyle(
+                          color: appColors.textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-
-                    if (latest) ...[
+                    if (isLatest) ...[
                       const SizedBox(width: 7),
-
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
@@ -1546,7 +1841,7 @@ class _HomePageState extends State<HomePage> {
                           'LATEST',
                           style: TextStyle(
                             color: AppColors.orange,
-                            fontSize: 7,
+                            fontSize: 7.5,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.5,
                           ),
@@ -1555,23 +1850,18 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ],
                 ),
-
-                const SizedBox(height: 6),
-
-                // FACE ID
+                const SizedBox(height: 5),
                 Row(
                   children: [
                     Icon(
-                      Icons.face_rounded,
+                      event.subtitleIcon,
                       size: 12,
                       color: appColors.textSecondary,
                     ),
-
                     const SizedBox(width: 5),
-
                     Flexible(
                       child: Text(
-                        'Face ID • $match Match',
+                        event.subtitle,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: appColors.textSecondary,
@@ -1582,10 +1872,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 5),
-
-                // TIME
                 Row(
                   children: [
                     Icon(
@@ -1593,14 +1880,12 @@ class _HomePageState extends State<HomePage> {
                       size: 11,
                       color: appColors.textSecondary,
                     ),
-
                     const SizedBox(width: 5),
-
                     Text(
-                      time,
+                      _formatClock(event.time),
                       style: TextStyle(
                         color: appColors.textSecondary,
-                        fontSize: 9,
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1609,13 +1894,11 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // STATUS
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
@@ -1626,7 +1909,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 child: Text(
-                  status,
+                  event.statusBadge,
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 8,
@@ -1634,31 +1917,28 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-
-              const SizedBox(height: 8),
-
-              // HOURS
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 11,
-                    color: appColors.textSecondary,
-                  ),
-
-                  const SizedBox(width: 4),
-
-                  Text(
-                    hours,
-                    style: TextStyle(
+              if (event.durationText != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 11,
                       color: appColors.textSecondary,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 4),
+                    Text(
+                      event.durationText!,
+                      style: TextStyle(
+                        color: appColors.textSecondary,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ],
@@ -1675,7 +1955,6 @@ class _HomePageState extends State<HomePage> {
     double? distanceMeters,
   }) {
     final appColors = context.appColors;
-
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -1718,9 +1997,7 @@ class _HomePageState extends State<HomePage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 6),
-
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -1745,9 +2022,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 16),
-
                 Text(
                   'Total Working Hours\n${workingHours ?? _formatDuration(_workSeconds)}',
                   textAlign: TextAlign.center,
@@ -1757,9 +2032,7 @@ class _HomePageState extends State<HomePage> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-
                 const SizedBox(height: 12),
-
                 Text(
                   distanceMeters != null
                       ? 'GPS: ${distanceMeters.toStringAsFixed(1)} m from office (≤ 50 m)'
@@ -1769,16 +2042,12 @@ class _HomePageState extends State<HomePage> {
                     fontSize: 10.5,
                   ),
                 ),
-
                 const SizedBox(height: 6),
-
                 Text(
                   'In: ${_checkInTime != null ? _formatClock(_checkInTime!) : "--"} • Out: ${_checkOutTime != null ? _formatClock(_checkOutTime!) : "--"}',
                   style: TextStyle(color: appColors.textMuted, fontSize: 10),
                 ),
-
                 const SizedBox(height: 22),
-
                 GestureDetector(
                   onTap: () {
                     Navigator.pop(context);

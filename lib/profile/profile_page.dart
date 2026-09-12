@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-
+import 'package:skeletonizer/skeletonizer.dart';
 import '../common_widget/app_avatar.dart';
 import '../core/constants/app_colors.dart';
 import '../core/controllers/eod_controller.dart';
@@ -12,7 +12,6 @@ import '../edit_profile/edit_profile_page.dart';
 import '../help_and_support/help_and_support_page.dart';
 import '../login_page/login_page.dart';
 import '../privacy_policy/privacy_policy_page.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 /// Immutable model holding parsed profile data for efficient rendering and zero redundant parsing.
 @immutable
@@ -223,7 +222,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 builder: (context, snapshot) {
                   final isLoading =
                       snapshot.connectionState == ConnectionState.waiting &&
-                          !snapshot.hasData;
+                      !snapshot.hasData;
 
                   if (snapshot.hasError) {
                     return const Center(child: Text('Error loading profile'));
@@ -232,10 +231,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   final userData = snapshot.data?.data();
                   final profile = isLoading
                       ? UserProfileData.placeholder()
-                      : UserProfileData.fromFirestore(
-                          userData,
-                          _currentUser,
-                        );
+                      : UserProfileData.fromFirestore(userData, _currentUser);
 
                   return Skeletonizer(
                     enabled: isLoading,
@@ -328,33 +324,33 @@ class _ProfilePageState extends State<ProfilePage> {
           const SectionHeader(title: 'Settings'),
           const SizedBox(height: 11),
           const _NotificationSettingTile(),
-          ListenableBuilder(
-            listenable: themeController,
-            builder: (context, child) {
-              final colorScheme = Theme.of(context).colorScheme;
-              return SettingTile(
-                icon: Icons.brightness_auto_outlined,
-                title: 'Match Device Theme',
-                subtitle: 'Auto switch when Dark Mode is enabled on device',
-                trailing: Switch(
-                  value: themeController.isSystemMode,
-                  activeThumbColor: colorScheme.primary,
-                  activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
-                  onChanged: (value) {
-                    if (value) {
-                      themeController.setSystemTheme();
-                    } else {
-                      themeController.setThemeMode(
-                        themeController.isDarkMode
-                            ? ThemeMode.dark
-                            : ThemeMode.light,
-                      );
-                    }
-                  },
-                ),
-              );
-            },
-          ),
+          // ListenableBuilder(
+          //   listenable: themeController,
+          //   builder: (context, child) {
+          //     final colorScheme = Theme.of(context).colorScheme;
+          //     return SettingTile(
+          //       icon: Icons.brightness_auto_outlined,
+          //       title: 'Match Device Theme',
+          //       subtitle: 'Auto switch when Dark Mode is enabled on device',
+          //       trailing: Switch(
+          //         value: themeController.isSystemMode,
+          //         activeThumbColor: colorScheme.primary,
+          //         activeTrackColor: colorScheme.primary.withValues(alpha: 0.25),
+          //         onChanged: (value) {
+          //           if (value) {
+          //             themeController.setSystemTheme();
+          //           } else {
+          //             themeController.setThemeMode(
+          //               themeController.isDarkMode
+          //                   ? ThemeMode.dark
+          //                   : ThemeMode.light,
+          //             );
+          //           }
+          //         },
+          //       ),
+          //     );
+          //   },
+          // ),
           ListenableBuilder(
             listenable: themeController,
             builder: (context, child) {
@@ -817,26 +813,12 @@ class LogoutDialog extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+      insetPadding: EdgeInsets.symmetric(horizontal: 24),
       child: Container(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: theme.cardColor,
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(
-            color: colorScheme.outline.withValues(alpha: 0.8),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.45 : 0.12,
-              ),
-              blurRadius: 30,
-              offset: const Offset(0, 15),
-            ),
-          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -846,9 +828,9 @@ class LogoutDialog extends StatelessWidget {
               width: 64,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFFFF3B30).withValues(alpha: 0.12),
+                color: Color(0xFFFF3B30).withValues(alpha: 0.12),
                 border: Border.all(
-                  color: const Color(0xFFFF3B30).withValues(alpha: 0.25),
+                  color: Color(0xFFFF3B30).withValues(alpha: 0.25),
                   width: 1.5,
                 ),
                 boxShadow: [

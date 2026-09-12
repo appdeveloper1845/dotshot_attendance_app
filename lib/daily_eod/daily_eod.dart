@@ -374,10 +374,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                 ],
               ),
             ),
-
             Container(height: 1, color: colors.border),
-
-            // FORM CONTENT
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
@@ -513,16 +510,13 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                         ),
                         child: Center(
                           child: _isLoading
-                              ? Skeletonizer(
-                                  enabled: true,
-                                  child: Text(
-                                    _isEdit
-                                        ? 'Updating Report...'
-                                        : 'Submitting Report...',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
                                     ),
                                   ),
                                 )

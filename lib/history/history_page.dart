@@ -122,7 +122,6 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
@@ -130,9 +129,7 @@ class _HistoryPageState extends State<HistoryPage>
           stream: AttendanceService.instance.watchAttendanceHistory(_employeeId),
           builder: (context, snapshot) {
             List<Map<String, dynamic>> displayLogs = [];
-
             final isLoading = snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData;
-
             if (snapshot.hasData && snapshot.data!.isNotEmpty) {
               displayLogs = snapshot.data!.map((rec) {
                 return {
@@ -155,20 +152,18 @@ class _HistoryPageState extends State<HistoryPage>
             return Skeletonizer(
               enabled: isLoading,
               child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(13, 0, 18, 25),
+                physics: BouncingScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(13, 0, 18, 25),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ListView.separated(
                       shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
+                      physics: NeverScrollableScrollPhysics(),
                       itemCount: displayLogs.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 12),
+                      separatorBuilder: (context, index) => SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final log = displayLogs[index];
-
                         return _AnimatedAttendanceTile(
                           log: log,
                           index: index,
@@ -347,10 +342,6 @@ class _AttendanceTileState extends State<_AttendanceTile> {
           ),
           child: Column(
             children: [
-              // =================================================
-              // DATE + STATUS
-              // =================================================
-
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -572,9 +563,7 @@ class _TimeColumn extends StatelessWidget {
             ),
           ],
         ),
-
-        const SizedBox(height: 6),
-
+        SizedBox(height: 6),
         Text(
           time,
           maxLines: 1,

@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import '../common_widget/app_avatar.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -57,11 +56,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   void initState() {
     super.initState();
-
     _nameController = TextEditingController();
     _emailController = TextEditingController();
     _phoneController = TextEditingController();
-
     _loadProfile();
   }
 
@@ -305,19 +302,52 @@ class _EditProfilePageState extends State<EditProfilePage> {
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        maxWidth: 600,
-        maxHeight: 600,
-        imageQuality: 75,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
       );
 
-      if (pickedFile != null) {
+      if (pickedFile == null) return;
+
+      final CroppedFile? croppedFile = await ImageCropper().cropImage(
+        sourcePath: pickedFile.path,
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 85,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop Profile Photo',
+            toolbarColor: AppColors.orange,
+            toolbarWidgetColor: Colors.white,
+            activeControlsWidgetColor: AppColors.orange,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: false,
+            aspectRatioPresets: [
+              CropAspectRatioPreset.square,
+              CropAspectRatioPreset.ratio4x3,
+              CropAspectRatioPreset.original,
+            ],
+            cropStyle: CropStyle.circle,
+          ),
+          IOSUiSettings(
+            title: 'Crop Profile Photo',
+            aspectRatioPresets: [
+              CropAspectRatioPreset.square,
+              CropAspectRatioPreset.ratio4x3,
+              CropAspectRatioPreset.original,
+            ],
+            cropStyle: CropStyle.circle,
+          ),
+        ],
+      );
+
+      if (croppedFile != null) {
         setState(() {
-          _selectedImage = File(pickedFile.path);
+          _selectedImage = File(croppedFile.path);
         });
       }
     } catch (e) {
       if (!mounted) return;
-      debugPrint('[EditProfile Error] Failed to pick image: $e');
+      debugPrint('[EditProfile Error] Failed to pick or crop image: $e');
     }
   }
 
@@ -402,77 +432,139 @@ class _EditProfilePageState extends State<EditProfilePage> {
     required List<String> items,
     required ValueChanged<String?> onChanged,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: context.appColors.textPrimary,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: context.appColors.inputFill,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: context.appColors.border),
-          ),
-          child: DropdownButtonFormField<String>(
-            initialValue: value,
-            dropdownColor: context.appColors.card,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
             style: TextStyle(
               color: context.appColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
-            icon: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: context.appColors.textSecondary,
-            ),
-            decoration: InputDecoration(
-              prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
-              filled: true,
-              fillColor: Colors.transparent,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 15,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(
-                  color: AppColors.orange,
-                  width: 1.5,
-                ),
-              ),
-            ),
-            items: items.map((String item) {
-              return DropdownMenuItem<String>(
-                value: item,
-                child: Text(
-                  item,
-                  style: TextStyle(
-                    color: context.appColors.textPrimary,
-                    fontSize: 14,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-            onChanged: onChanged,
           ),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: context.appColors.inputFill,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: context.appColors.border),
+            ),
+            child: DropdownButtonFormField<String>(
+              initialValue: value,
+              isExpanded: true,
+              dropdownColor: context.appColors.card,
+              borderRadius: BorderRadius.circular(16),
+              menuMaxHeight: 300,
+              elevation: 6,
+              itemHeight: 52.0,
+              style: TextStyle(
+                color: context.appColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: context.appColors.textSecondary,
+              ),
+              selectedItemBuilder: (BuildContext context) {
+                return items.map<Widget>((String item) {
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      item,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList();
+              },
+              decoration: InputDecoration(
+                prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
+                filled: true,
+                fillColor: Colors.transparent,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 15,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(
+                    color: AppColors.orange,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              items: items.map((String item) {
+                final isSelected = item == value;
+                return DropdownMenuItem<String>(
+                  value: item,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.orange.withValues(alpha: 0.12)
+                          : context.appColors.card2.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.orange.withValues(alpha: 0.45)
+                            : context.appColors.border.withValues(alpha: 0.35),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? AppColors.orange
+                                  : context.appColors.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isSelected)
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: AppColors.orange,
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -503,7 +595,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             letterSpacing: -0.5,
           ),
         ),
-        centerTitle: true,
+        centerTitle: false,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Divider(
@@ -658,7 +750,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       }
                     },
                   ),
-                  const SizedBox(height: 12),
                   _buildDropdown(
                     label: 'Designation',
                     value: _selectedDesignation,
@@ -672,7 +763,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       }
                     },
                   ),
-                  const SizedBox(height: 12),
                   Text(
                     'Joining Date',
                     style: TextStyle(
@@ -758,35 +848,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 36),
-                  _isSaving
-                      ? Skeletonizer(
-                          enabled: true,
-                          child: Center(
-                            child: Container(
-                              height: 50,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: AppColors.orange,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _selectedImage != null
-                                    ? 'Uploading image & saving profile...'
-                                    : 'Saving profile...',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      : AppButton(
-                          onPressed: _saveProfile,
-                          text: 'Save Changes',
-                        ),
+                  AppButton(
+                    onPressed: _saveProfile,
+                    text: 'Save Changes',
+                    isLoading: _isSaving,
+                  ),
                   const SizedBox(height: 20),
                 ],
               ),

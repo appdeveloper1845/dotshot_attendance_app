@@ -5,6 +5,56 @@ import 'package:flutter/foundation.dart';
 import 'location_service.dart';
 import 'face_recognition_service.dart';
 
+/// Represents a discrete break interval during the work day.
+class BreakRecord {
+  final DateTime startTime;
+  final DateTime? endTime;
+
+  const BreakRecord({
+    required this.startTime,
+    this.endTime,
+  });
+
+  bool get isOngoing => endTime == null;
+
+  Duration get duration {
+    final end = endTime ?? DateTime.now();
+    final diff = end.difference(startTime);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  String get formattedDuration {
+    final d = duration;
+    final m = d.inMinutes;
+    if (m < 1) return '< 1m';
+    final h = m ~/ 60;
+    final remM = m % 60;
+    if (h == 0) return '${remM}m';
+    return '${h}h ${remM}m';
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'startTime': Timestamp.fromDate(startTime),
+      'endTime': endTime != null ? Timestamp.fromDate(endTime!) : null,
+    };
+  }
+
+  factory BreakRecord.fromMap(Map<String, dynamic> map) {
+    DateTime? parseDate(dynamic val) {
+      if (val is Timestamp) return val.toDate();
+      if (val is DateTime) return val;
+      if (val is String) return DateTime.tryParse(val);
+      return null;
+    }
+
+    return BreakRecord(
+      startTime: parseDate(map['startTime']) ?? DateTime.now(),
+      endTime: parseDate(map['endTime']),
+    );
+  }
+}
+
 /// Models an attendance log entry matching Firestore schema
 class AttendanceRecord {
   final String id;
@@ -13,11 +63,16 @@ class AttendanceRecord {
   final DateTime? checkInTime;
   final DateTime? checkOutTime;
   final String workingHours;
-  final String status; // 'Working', 'Present', 'Half Day'
+  final String status; // 'Working', 'Present', 'Half Day', 'Leave'
   final double? checkInLatitude;
   final double? checkInLongitude;
   final double? checkOutLatitude;
   final double? checkOutLongitude;
+  final List<BreakRecord> breaks;
+  final bool isOnBreak;
+  final String? leaveType;
+  final String? leaveReason;
+  final String? leaveStatus;
 
   const AttendanceRecord({
     required this.id,
@@ -31,11 +86,38 @@ class AttendanceRecord {
     this.checkInLongitude,
     this.checkOutLatitude,
     this.checkOutLongitude,
+    this.breaks = const [],
+    this.isOnBreak = false,
+    this.leaveType,
+    this.leaveReason,
+    this.leaveStatus,
   });
 
   bool get isCheckedIn => checkInTime != null;
   bool get isCompleted => checkOutTime != null;
   bool get isWorking => isCheckedIn && !isCompleted;
+  bool get isLeave => status.toLowerCase() == 'leave';
+
+  /// Total sum of all break durations taken today
+  Duration get totalBreakDuration {
+    int totalMs = 0;
+    for (final b in breaks) {
+      totalMs += b.duration.inMilliseconds;
+    }
+    return Duration(milliseconds: totalMs);
+  }
+
+  /// Net working duration after subtracting all break durations
+  Duration get effectiveWorkingDuration {
+    if (checkInTime == null) return Duration.zero;
+    final end = checkOutTime ?? DateTime.now();
+    final gross = end.difference(checkInTime!);
+    final net = gross - totalBreakDuration;
+    return net.isNegative ? Duration.zero : net;
+  }
+
+  BreakRecord? get currentActiveBreak =>
+      breaks.where((b) => b.isOngoing).firstOrNull;
 
   factory AttendanceRecord.fromFirestore(DocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
@@ -46,6 +128,21 @@ class AttendanceRecord {
       if (val is String) return DateTime.tryParse(val);
       return null;
     }
+
+    final rawBreaks = data['breaks'];
+    final List<BreakRecord> parsedBreaks = [];
+    if (rawBreaks is List) {
+      for (final item in rawBreaks) {
+        if (item is Map<String, dynamic>) {
+          parsedBreaks.add(BreakRecord.fromMap(item));
+        } else if (item is Map) {
+          parsedBreaks.add(BreakRecord.fromMap(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+
+    final bool isOnBreak = data['isOnBreak'] == true ||
+        parsedBreaks.any((b) => b.isOngoing);
 
     return AttendanceRecord(
       id: doc.id,
@@ -59,6 +156,11 @@ class AttendanceRecord {
       checkInLongitude: (data['checkInLongitude'] as num?)?.toDouble(),
       checkOutLatitude: (data['checkOutLatitude'] as num?)?.toDouble(),
       checkOutLongitude: (data['checkOutLongitude'] as num?)?.toDouble(),
+      breaks: parsedBreaks,
+      isOnBreak: isOnBreak,
+      leaveType: data['leaveType']?.toString(),
+      leaveReason: data['leaveReason']?.toString(),
+      leaveStatus: data['leaveStatus']?.toString(),
     );
   }
 
@@ -74,6 +176,64 @@ class AttendanceRecord {
       'checkInLongitude': checkInLongitude,
       'checkOutLatitude': checkOutLatitude,
       'checkOutLongitude': checkOutLongitude,
+      'breaks': breaks.map((b) => b.toMap()).toList(),
+      'isOnBreak': isOnBreak,
+      'leaveType': leaveType,
+      'leaveReason': leaveReason,
+      'leaveStatus': leaveStatus,
+    };
+  }
+}
+
+/// Represents an employee leave request linked to a date
+class LeaveRequest {
+  final String id;
+  final String employeeId;
+  final String date; // YYYY-MM-DD
+  final String leaveType; // 'Casual Leave', 'Sick Leave', 'Emergency Leave', 'Half Day Leave'
+  final String reason;
+  final String status; // 'Pending', 'Approved', 'Rejected'
+  final DateTime appliedAt;
+
+  const LeaveRequest({
+    required this.id,
+    required this.employeeId,
+    required this.date,
+    required this.leaveType,
+    required this.reason,
+    required this.status,
+    required this.appliedAt,
+  });
+
+  factory LeaveRequest.fromFirestore(DocumentSnapshot doc) {
+    final data = (doc.data() as Map<String, dynamic>?) ?? {};
+
+    DateTime parseTimestamp(dynamic val) {
+      if (val is Timestamp) return val.toDate();
+      if (val is DateTime) return val;
+      if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
+      return DateTime.now();
+    }
+
+    return LeaveRequest(
+      id: doc.id,
+      employeeId: data['employeeId']?.toString() ?? '',
+      date: data['date']?.toString() ?? '',
+      leaveType: data['leaveType']?.toString() ?? 'Casual Leave',
+      reason: data['reason']?.toString() ?? '',
+      status: data['status']?.toString() ?? 'Pending',
+      appliedAt: parseTimestamp(data['appliedAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'employeeId': employeeId,
+      'date': date,
+      'leaveType': leaveType,
+      'reason': reason,
+      'status': status,
+      'appliedAt': Timestamp.fromDate(appliedAt),
     };
   }
 }
@@ -358,6 +518,8 @@ class AttendanceService {
       'checkInLongitude': locationResult.longitude,
       'checkOutLatitude': null,
       'checkOutLongitude': null,
+      'breaks': [],
+      'isOnBreak': false,
     };
 
     await _firestore.collection('attendance').doc(attendanceId).set(
@@ -375,6 +537,8 @@ class AttendanceService {
       status: 'Working',
       checkInLatitude: locationResult.latitude,
       checkInLongitude: locationResult.longitude,
+      breaks: const [],
+      isOnBreak: false,
     );
 
     return AttendanceActionResult.ok(
@@ -454,18 +618,35 @@ class AttendanceService {
       );
     }
 
-    // 4. Calculate total working hours reliably from timestamps
+    // 4. Calculate total working hours reliably from timestamps deducting breaks
     final DateTime checkInTime = existingRecord.checkInTime!;
     final DateTime checkOutTime = DateTime.now();
-    final Duration duration = checkOutTime.difference(checkInTime);
 
-    final int totalMinutes = duration.inMinutes > 0 ? duration.inMinutes : 0;
+    // Close any active break upon checkout
+    final updatedBreaks = <BreakRecord>[];
+    for (final b in existingRecord.breaks) {
+      if (b.isOngoing) {
+        updatedBreaks.add(BreakRecord(startTime: b.startTime, endTime: checkOutTime));
+      } else {
+        updatedBreaks.add(b);
+      }
+    }
+
+    int totalBreakMs = 0;
+    for (final b in updatedBreaks) {
+      totalBreakMs += b.duration.inMilliseconds;
+    }
+    final grossDuration = checkOutTime.difference(checkInTime);
+    final netDuration = grossDuration - Duration(milliseconds: totalBreakMs);
+    final Duration finalWorkDuration = netDuration.isNegative ? Duration.zero : netDuration;
+
+    final int totalMinutes = finalWorkDuration.inMinutes;
     final int hours = totalMinutes ~/ 60;
     final int minutes = totalMinutes % 60;
     final String workingHoursStr = '${hours}h ${minutes}m';
 
     // Target is 8 hours for full-day Present
-    final bool isFullDay = duration.inHours >= fullDayRequiredHours;
+    final bool isFullDay = finalWorkDuration.inHours >= fullDayRequiredHours;
     final String finalStatus = isFullDay ? 'Present' : 'Half Day';
 
     // 5. Update Firestore record
@@ -473,6 +654,8 @@ class AttendanceService {
       'checkOutTime': FieldValue.serverTimestamp(),
       'workingHours': workingHoursStr,
       'status': finalStatus,
+      'isOnBreak': false,
+      'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
       'checkOutLatitude': locationResult.latitude,
       'checkOutLongitude': locationResult.longitude,
     });
@@ -489,6 +672,8 @@ class AttendanceService {
       checkInLongitude: existingRecord.checkInLongitude,
       checkOutLatitude: locationResult.latitude,
       checkOutLongitude: locationResult.longitude,
+      breaks: updatedBreaks,
+      isOnBreak: false,
     );
 
     return AttendanceActionResult.ok(
@@ -498,6 +683,115 @@ class AttendanceService {
       matchPercentage: match.matchPercentage,
       distanceMeters: locationResult.distanceMeters,
     );
+  }
+
+  /// Start a new break session for today's attendance record
+  Future<AttendanceActionResult> startBreak(String employeeId) async {
+    final String cleanEmpId = employeeId.trim();
+    final String today = formatDateKey(DateTime.now());
+    final String attendanceId = getAttendanceId(cleanEmpId, today);
+
+    try {
+      final docRef = _firestore.collection('attendance').doc(attendanceId);
+      final doc = await docRef.get();
+      if (!doc.exists) {
+        return AttendanceActionResult.fail(
+          message: 'Cannot start break without checking in first.',
+        );
+      }
+
+      final record = AttendanceRecord.fromFirestore(doc);
+      if (record.isCompleted) {
+        return AttendanceActionResult.fail(
+          message: 'Workday is already completed. Cannot take break.',
+        );
+      }
+
+      if (record.isOnBreak) {
+        return AttendanceActionResult.ok(
+          message: 'Already on break.',
+          record: record,
+        );
+      }
+
+      final now = DateTime.now();
+      final updatedBreaks = List<BreakRecord>.from(record.breaks)
+        ..add(BreakRecord(startTime: now, endTime: null));
+
+      await docRef.update({
+        'isOnBreak': true,
+        'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
+      });
+
+      return AttendanceActionResult.ok(
+        message: 'Break started at ${_formatTime(now)}.',
+      );
+    } catch (e) {
+      debugPrint('Error starting break: $e');
+      return AttendanceActionResult.fail(message: 'Failed to start break: $e');
+    }
+  }
+
+  /// Resume from an ongoing break session
+  Future<AttendanceActionResult> resumeFromBreak(String employeeId) async {
+    final String cleanEmpId = employeeId.trim();
+    final String today = formatDateKey(DateTime.now());
+    final String attendanceId = getAttendanceId(cleanEmpId, today);
+
+    try {
+      final docRef = _firestore.collection('attendance').doc(attendanceId);
+      final doc = await docRef.get();
+      if (!doc.exists) {
+        return AttendanceActionResult.fail(
+          message: 'No active attendance record found.',
+        );
+      }
+
+      final record = AttendanceRecord.fromFirestore(doc);
+      if (!record.isOnBreak && record.currentActiveBreak == null) {
+        return AttendanceActionResult.ok(
+          message: 'You are not currently on break.',
+          record: record,
+        );
+      }
+
+      final now = DateTime.now();
+      final updatedBreaks = <BreakRecord>[];
+      Duration lastBreakDuration = Duration.zero;
+
+      for (final b in record.breaks) {
+        if (b.isOngoing) {
+          final closed = BreakRecord(startTime: b.startTime, endTime: now);
+          lastBreakDuration = closed.duration;
+          updatedBreaks.add(closed);
+        } else {
+          updatedBreaks.add(b);
+        }
+      }
+
+      await docRef.update({
+        'isOnBreak': false,
+        'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
+      });
+
+      final minutes = lastBreakDuration.inMinutes;
+      final durStr = minutes < 1 ? '< 1m' : '${minutes}m';
+      return AttendanceActionResult.ok(
+        message: 'Resumed work! Break was $durStr.',
+      );
+    } catch (e) {
+      debugPrint('Error resuming from break: $e');
+      return AttendanceActionResult.fail(message: 'Failed to resume from break: $e');
+    }
+  }
+
+  String _formatTime(DateTime time) {
+    final hour = time.hour > 12
+        ? time.hour - 12
+        : (time.hour == 0 ? 12 : time.hour);
+    final min = time.minute.toString().padLeft(2, '0');
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$min $period';
   }
 
   /// Stream date-wise attendance records for history
@@ -522,6 +816,85 @@ class AttendanceService {
       });
 
       return records;
+    });
+  }
+
+  /// Submit a leave request for a specific date and employee
+  Future<AttendanceActionResult> submitLeaveRequest({
+    required String employeeId,
+    required String date, // YYYY-MM-DD
+    required String leaveType,
+    required String reason,
+  }) async {
+    final cleanEmpId = employeeId.trim();
+    final cleanDate = date.trim();
+    final requestId = '${cleanEmpId}_$cleanDate';
+    final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
+
+    try {
+      final user = _auth.currentUser;
+
+      // 1. Save in 'leave_requests' collection
+      await _firestore.collection('leave_requests').doc(requestId).set({
+        'employeeId': cleanEmpId,
+        'date': cleanDate,
+        'leaveType': leaveType,
+        'reason': reason.trim(),
+        'status': 'Pending',
+        'appliedAt': FieldValue.serverTimestamp(),
+        'userId': user?.uid ?? '',
+      }, SetOptions(merge: true));
+
+      // 2. Also register in 'attendance' collection so calendar & attendance queries see this day marked as Leave
+      final attendanceDoc =
+          await _firestore.collection('attendance').doc(attendanceId).get();
+
+      if (!attendanceDoc.exists) {
+        await _firestore.collection('attendance').doc(attendanceId).set({
+          'employeeId': cleanEmpId,
+          'date': cleanDate,
+          'status': 'Leave',
+          'leaveType': leaveType,
+          'leaveReason': reason.trim(),
+          'leaveStatus': 'Pending',
+          'workingHours': '0h 0m',
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } else {
+        // If already exists, update status to Leave
+        await _firestore.collection('attendance').doc(attendanceId).update({
+          'status': 'Leave',
+          'leaveType': leaveType,
+          'leaveReason': reason.trim(),
+          'leaveStatus': 'Pending',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      return AttendanceActionResult.ok(
+        message: 'Leave request for $cleanDate submitted successfully!',
+      );
+    } catch (e) {
+      debugPrint('Error submitting leave request: $e');
+      return AttendanceActionResult.fail(
+        message: 'Failed to submit leave request: $e',
+      );
+    }
+  }
+
+  /// Watch employee's leave requests stream
+  Stream<List<LeaveRequest>> watchLeaveRequests(String employeeId) {
+    final cleanEmpId = employeeId.trim();
+    return _firestore
+        .collection('leave_requests')
+        .where('employeeId', isEqualTo: cleanEmpId)
+        .snapshots()
+        .map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => LeaveRequest.fromFirestore(doc))
+          .toList();
+      list.sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
+      return list;
     });
   }
 

@@ -493,21 +493,14 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                 const SizedBox(height: 26),
 
                 // Action Button
-                if (_isRegistering)
-                  Skeletonizer(
-                    enabled: true,
-                    child: OrangeButton(
-                      text: 'Registering face biometrics...',
-                      icon: Icons.camera_alt_outlined,
-                      onTap: () {},
-                    ),
-                  )
-                else
-                  OrangeButton(
-                    text: 'Capture & Register Face',
-                    icon: Icons.camera_alt_outlined,
-                    onTap: _captureAndRegisterFace,
-                  ),
+                OrangeButton(
+                  text: _isRegistering
+                      ? 'Registering face biometrics...'
+                      : 'Capture & Register Face',
+                  icon: Icons.camera_alt_outlined,
+                  isLoading: _isRegistering,
+                  onTap: _captureAndRegisterFace,
+                ),
 
                 const SizedBox(height: 20),
               ],
