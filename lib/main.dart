@@ -22,7 +22,6 @@ class MyApp extends StatelessWidget {
         listenable: ThemeController.instance,
         builder: (context, _) {
           final themeController = ThemeController.of(context);
-
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'Dot Shot Digital Attendance',

@@ -8,8 +8,7 @@ import '../login_page/login_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
 
 class SplashScreenPage extends StatefulWidget {
-  const SplashScreenPage({super.key});
-
+  const  SplashScreenPage({super.key});
   @override
   State<SplashScreenPage> createState() => _SplashScreenPageState();
 }
@@ -18,7 +17,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     with TickerProviderStateMixin {
   late AnimationController _mainController;
   late AnimationController _pulseController;
-
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
   late Animation<double> _pulseAnimation;
@@ -28,16 +26,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   @override
   void initState() {
     super.initState();
-
-    // ==========================================================
-    // MAIN ENTRANCE ANIMATION
-    // ==========================================================
-
     _mainController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
-
     _fadeAnimation = CurvedAnimation(
       parent: _mainController,
       curve: const Interval(
@@ -61,9 +53,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       ),
     );
 
-    // ==========================================================
-    // CONTINUOUS SUBTLE PULSE
-    // ==========================================================
+
 
     _pulseController = AnimationController(
       vsync: this,
@@ -79,17 +69,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         curve: Curves.easeInOut,
       ),
     );
-
-    // ==========================================================
-    // START ANIMATION
-    // ==========================================================
-
     _mainController.forward();
-
-    // ==========================================================
-    // CHECK AUTO LOGIN AFTER 3 SECONDS
-    // ==========================================================
-
     _timer = Timer(
       const Duration(seconds: 3),
       _checkUserSession,
@@ -100,9 +80,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
 
   void _checkUserSession() {
     if (!mounted) return;
-
     final User? currentUser = FirebaseAuth.instance.currentUser;
-
     if (currentUser != null) {
       Navigator.pushAndRemoveUntil(
         context,
@@ -139,16 +117,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   @override
   void dispose() {
     _timer?.cancel();
-
     _mainController.dispose();
     _pulseController.dispose();
-
     super.dispose();
   }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
 
   @override
   Widget build(BuildContext context) {
@@ -158,11 +130,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     final ColorScheme colorScheme = theme.colorScheme;
 
     final bool isDark = theme.brightness == Brightness.dark;
-
-    // ==========================================================
-    // THEME COLORS
-    // ==========================================================
-
     final Color backgroundColor =
         theme.scaffoldBackgroundColor;
 
@@ -174,17 +141,9 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     final Color secondaryText =
         colorScheme.onSurfaceVariant;
 
-    // ==========================================================
-    // LOGO COLORS
-    // ==========================================================
-
     final Color logoBorder = isDark
         ? const Color(0xFF334155)
         : const Color(0xFFE2E8F0);
-
-    // ==========================================================
-    // TAGLINE COLORS
-    // ==========================================================
 
     final Color taglineBackground = isDark
         ? const Color(0xFF0F172A).withValues(alpha: 0.80)
@@ -194,10 +153,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         ? AppColors.borderSubtle.withValues(alpha: 0.80)
         : const Color(0xFFE2E8F0);
 
-    // ==========================================================
-    // FOOTER COLORS
-    // ==========================================================
-
     final Color loaderBackground = isDark
         ? const Color(0xFF0F172A)
         : const Color(0xFFE2E8F0);
@@ -206,17 +161,9 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         ? const Color(0xFF475569)
         : const Color(0xFF94A3B8);
 
-    // ==========================================================
-    // BLUE GLOW
-    // ==========================================================
-
     final Color blueGlow = isDark
         ? const Color(0xFF3B82F6).withValues(alpha: 0.08)
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
-
-    // ==========================================================
-    // ORANGE
-    // ==========================================================
 
     final Color orange = AppColors.primary;
 
@@ -226,11 +173,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       body: Stack(
         alignment: Alignment.center,
         children: [
-
-          // ====================================================
-          // TOP RIGHT ORANGE GLOW
-          // ====================================================
-
           Positioned(
             top: -size.width * 0.2,
             right: -size.width * 0.2,
@@ -259,10 +201,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
             ),
           ),
 
-          // ====================================================
-          // BOTTOM LEFT BLUE GLOW
-          // ====================================================
-
           Positioned(
             bottom: -size.width * 0.3,
             left: -size.width * 0.3,
@@ -281,10 +219,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
             ),
           ),
 
-          // ====================================================
-          // BLUR
-          // ====================================================
-
           BackdropFilter(
             filter: ImageFilter.blur(
               sigmaX: 40,
@@ -295,10 +229,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
             ),
           ),
 
-          // ====================================================
-          // CENTER CONTENT
-          // ====================================================
-
           Center(
             child: FadeTransition(
               opacity: _fadeAnimation,
@@ -307,11 +237,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-
-                    // ==========================================
-                    // LOGO
-                    // ==========================================
-
                     AnimatedBuilder(
                       animation: _pulseAnimation,
                       builder: (context, child) {
@@ -319,9 +244,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                           width: 140,
                           height: 140,
                           padding: const EdgeInsets.all(2),
-
-                          
-
                           child: Container(
                             decoration: BoxDecoration(
                               color: Colors.black,
@@ -356,10 +278,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
 
                     const SizedBox(height: 36),
 
-                    // ==========================================
-                    // BRAND NAME
-                    // ==========================================
-
                     RichText(
                       text: TextSpan(
                         children: [
@@ -386,11 +304,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                     ),
 
                     const SizedBox(height: 12),
-
-                    // ==========================================
-                    // BADGE TAGLINE
-                    // ==========================================
-
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -442,35 +355,21 @@ class _SplashScreenPageState extends State<SplashScreenPage>
             ),
           ),
 
-          // ====================================================
-          // BOTTOM FOOTER / LOADER
-          // ====================================================
-
           Positioned(
             bottom: 48,
             child: FadeTransition(
               opacity: _fadeAnimation,
-
               child: Column(
                 children: [
-
-                  // ============================================
-                  // LOADING BAR
-                  // ============================================
-
                   SizedBox(
                     width: 120,
-
                     child: ClipRRect(
                       borderRadius:
                       BorderRadius.circular(10),
-
                       child: LinearProgressIndicator(
                         minHeight: 2.5,
-
                         backgroundColor:
                         loaderBackground,
-
                         valueColor:
                         AlwaysStoppedAnimation<Color>(
                           orange,
@@ -478,13 +377,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 14),
-
-                  // ============================================
-                  // FOOTER TEXT
-                  // ============================================
-
+                  SizedBox(height: 14),
                   Text(
                     'SECURE ENTERPRISE EDITION',
                     style: TextStyle(

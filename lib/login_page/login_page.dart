@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-
+import '../change_password/change_password_page.dart';
 import '../core/core.dart';
 import '../navigation_bar/navigation_bar_page.dart';
 import '../sign_up/sign_up_page.dart';
@@ -47,9 +47,7 @@ class _LoginPageState extends State<LoginPage> {
       );
 
       final User? firebaseUser = userCredential.user;
-
       if (!mounted) return;
-
       if (firebaseUser != null) {
         Navigator.pushReplacement(
           context,
@@ -62,16 +60,13 @@ class _LoginPageState extends State<LoginPage> {
       debugPrint('Login Error: ${e.code}');
 
       if (!mounted) return;
-
       UIHelpers.showErrorSnackBar(
         context,
         e.message ?? 'Login failed',
       );
     } catch (e) {
       debugPrint('Error: $e');
-
       if (!mounted) return;
-
       UIHelpers.showErrorSnackBar(
         context,
         'Something went wrong',
@@ -156,12 +151,12 @@ class _LoginPageState extends State<LoginPage> {
                           context,
                           'Password reset link sent to your email',
                         );
-                        // Navigator.push(
-                        //   context,
-                        //   MaterialPageRoute(
-                        //     builder: (context) => ChangePasswordPage(),
-                        //   ),
-                        // );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ChangePasswordPage(),
+                          ),
+                        );
                       },
                       child: Text(
                         "Forgot Password?",

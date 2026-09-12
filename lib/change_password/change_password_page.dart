@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/core.dart';
 
-class ChangePasswordPage extends StatefulWidget {
+  class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key});
 
   @override

@@ -20,7 +20,6 @@ class _SignUpPageState extends State<SignUpPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController joiningDateController = TextEditingController();
-
   DateTime? _selectedJoiningDate;
   bool _isLoading = false;
 
@@ -73,7 +72,6 @@ class _SignUpPageState extends State<SignUpPage> {
         password: password,
       );
       final uid = userCredential.user!.uid;
-
       // Firestore me Document create kar rahe hain With Joining Date
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'Username': username,
@@ -93,15 +91,11 @@ class _SignUpPageState extends State<SignUpPage> {
       );
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth Error: ${e.code}');
-
       if (!mounted) return;
-
       UIHelpers.showErrorSnackBar(context, e.message ?? 'Something went wrong');
     } catch (e) {
       debugPrint('Error: $e');
-
       if (!mounted) return;
-
       UIHelpers.showErrorSnackBar(context, 'Something went wrong');
     } finally {
       if (mounted) {
