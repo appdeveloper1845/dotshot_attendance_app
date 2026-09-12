@@ -7,6 +7,7 @@ import '../common_widget/app_avatar.dart';
 import '../core/constants/app_colors.dart';
 import '../core/controllers/eod_controller.dart';
 import '../core/controllers/theme_controller.dart';
+import '../change_password/change_password_page.dart';
 import '../core/widgets/app_button.dart';
 import '../edit_profile/edit_profile_page.dart';
 import '../help_and_support/help_and_support_page.dart';
@@ -373,6 +374,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               );
             },
+          ),
+          SettingTile(
+            icon: Icons.lock_reset_rounded,
+            title: 'Change Password',
+            subtitle: 'Update your account security password',
+            onTap: () => _navigateInstant(context, const ChangePasswordPage()),
           ),
           SettingTile(
             icon: Icons.help_outline_rounded,
