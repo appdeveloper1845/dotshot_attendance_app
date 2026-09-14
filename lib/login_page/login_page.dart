@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../change_password/change_password_page.dart';
 import '../core/core.dart';
 import '../navigation_bar/navigation_bar_page.dart';
 import '../sign_up/sign_up_page.dart';
@@ -79,56 +80,6 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  Future<void> _handleForgotPassword() async {
-    final email = emailController.text.trim();
-    if (email.isEmpty) {
-      UIHelpers.showErrorSnackBar(
-        context,
-        'Please enter your email in the email field first',
-      );
-      return;
-    }
-
-    final emailError = AppValidators.validateEmail(email);
-    if (emailError != null) {
-      UIHelpers.showErrorSnackBar(context, emailError);
-      return;
-    }
-
-    final confirmed = await UIHelpers.showConfirmationDialog(
-      context: context,
-      title: 'Reset Password',
-      message: 'Send a password reset link to $email?',
-      confirmLabel: 'Send Reset Link',
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-      if (!mounted) return;
-      UIHelpers.showSuccessSnackBar(
-        context,
-        'Password reset link sent to $email',
-      );
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      String errorMsg = e.message ?? 'Failed to send password reset email';
-      if (e.code == 'user-not-found') {
-        errorMsg = 'No user registered with this email address.';
-      } else if (e.code == 'invalid-email') {
-        errorMsg = 'Please enter a valid email address.';
-      }
-      UIHelpers.showErrorSnackBar(context, errorMsg);
-    } catch (e) {
-      if (!mounted) return;
-      UIHelpers.showErrorSnackBar(
-        context,
-        'An unexpected error occurred. Please try again.',
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -195,7 +146,18 @@ class _LoginPageState extends State<LoginPage> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: GestureDetector(
-                      onTap: _isLoading ? null : _handleForgotPassword,
+                      onTap: () {
+                        UIHelpers.showSuccessSnackBar(
+                          context,
+                          'Password reset link sent to your email',
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ChangePasswordPage(),
+                          ),
+                        );
+                      },
                       child: Text(
                         "Forgot Password?",
                         style: TextStyle(

@@ -6,52 +6,14 @@ import '../theme/app_theme.dart';
 class UIHelpers {
   UIHelpers._();
 
-  /// Shows a styled floating snackbar for success notifications (or logs if no ScaffoldMessenger).
+  /// Logs a success notification to the console instead of displaying a SnackBar.
   static void showSuccessSnackBar(BuildContext context, String message) {
     debugPrint('[SUCCESS] $message');
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          backgroundColor: const Color(0xFF10B981), // Emerald/Green success color
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-    }
   }
 
-  /// Shows a styled floating snackbar for error notifications (or logs if no ScaffoldMessenger).
+  /// Logs an error notification to the console instead of displaying a SnackBar.
   static void showErrorSnackBar(BuildContext context, String message) {
     debugPrint('[ERROR] $message');
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-    }
   }
 
   /// Shows a confirmation dialog with dynamic theme styling.

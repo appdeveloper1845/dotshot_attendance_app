@@ -8,15 +8,19 @@ class DayAttendanceInfo {
   final DateTime date;
   final String status; // 'present', 'half_day', 'absent', 'week_off', 'leave', 'upcoming'
   final AttendanceRecord? attendanceRecord;
-  final LeaveRequest? leaveRequest;
+  final List<LeaveRequest> leaveRequests;
 
   const DayAttendanceInfo({
     required this.day,
     required this.date,
     required this.status,
     this.attendanceRecord,
-    this.leaveRequest,
+    this.leaveRequests = const [],
   });
+
+  /// Primary leave request for backwards compatibility
+  LeaveRequest? get leaveRequest =>
+      leaveRequests.isNotEmpty ? leaveRequests.first : null;
 }
 
 class CalendarAttendancePage extends StatefulWidget {
@@ -41,9 +45,9 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   bool _isLoadingEmployee = true;
   bool _isSubmittingLeave = false;
 
-  String _selectedLeaveType = 'Casual Leave';
+  String _selectedLeaveType = 'Personal Work';
   final List<String> _leaveTypes = [
-    'Casual Leave',
+    'Personal Work',
     'Sick Leave',
     'Emergency Leave',
     'Half Day Leave',
@@ -90,7 +94,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   }
 
   int _firstDayOffset(DateTime date) {
-    // 1 (Monday) -> offset 0 ... 7 (Sunday) -> offset 6
     return DateTime(date.year, date.month, 1).weekday - 1;
   }
 
@@ -180,8 +183,8 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       case 'week_off':
         return 'Week Off';
       case 'leave':
-        return 'On Leave';
-      case 'upcoming':
+        return ' ';
+      case ' ':
         return 'Upcoming';
       default:
         return 'No Record';
@@ -221,15 +224,19 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final Map<String, AttendanceRecord> attendanceMap = {
       for (final rec in attendanceRecords) rec.date: rec
     };
-    final Map<String, LeaveRequest> leaveMap = {
-      for (final req in leaveRequests) req.date: req
-    };
+    final Map<String, List<LeaveRequest>> leaveMap = {};
+    for (final req in leaveRequests) {
+      leaveMap.putIfAbsent(req.date, () => []).add(req);
+    }
 
     for (int d = 1; d <= days; d++) {
       final date = DateTime(_selectedMonth.year, _selectedMonth.month, d);
       final dateKey = AttendanceService.formatDateKey(date);
       final rec = attendanceMap[dateKey];
-      final leave = leaveMap[dateKey];
+      final dayLeaves = leaveMap[dateKey] ?? [];
+
+      // Sort newest submission first
+      dayLeaves.sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
 
       // 1. Sunday check: Every Sunday automatically marked as Week Off
       if (date.weekday == DateTime.sunday) {
@@ -238,19 +245,19 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           date: date,
           status: 'week_off',
           attendanceRecord: rec,
-          leaveRequest: leave,
+          leaveRequests: dayLeaves,
         );
         continue;
       }
 
       // 2. Explicit Leave check (either from leave_requests or attendance marked as Leave)
-      if ((rec != null && rec.isLeave) || leave != null) {
+      if ((rec != null && rec.isLeave) || dayLeaves.isNotEmpty) {
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,
           status: 'leave',
           attendanceRecord: rec,
-          leaveRequest: leave,
+          leaveRequests: dayLeaves,
         );
         continue;
       }
@@ -266,7 +273,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
             date: date,
             status: isFull ? 'present' : 'half_day',
             attendanceRecord: rec,
-            leaveRequest: leave,
+            leaveRequests: dayLeaves,
           );
         } else {
           // Currently checked in today
@@ -278,7 +285,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
             date: date,
             status: isCurrentDay ? 'present' : 'half_day',
             attendanceRecord: rec,
-            leaveRequest: leave,
+            leaveRequests: dayLeaves,
           );
         }
         continue;
@@ -286,13 +293,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
 
       // 4. No check-in on working day
       if (date.isBefore(today)) {
-        // Past working day without check-in -> Absent
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,
           status: 'absent',
           attendanceRecord: rec,
-          leaveRequest: leave,
+          leaveRequests: dayLeaves,
         );
       } else if (date.year == today.year &&
           date.month == today.month &&
@@ -303,7 +309,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           date: date,
           status: 'absent',
           attendanceRecord: rec,
-          leaveRequest: leave,
+          leaveRequests: dayLeaves,
         );
       } else {
         // Future date -> Upcoming
@@ -312,7 +318,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           date: date,
           status: 'upcoming',
           attendanceRecord: rec,
-          leaveRequest: leave,
+          leaveRequests: dayLeaves,
         );
       }
     }
@@ -327,6 +333,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   Future<void> _submitLeave() async {
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
+      _reasonFocusNode.requestFocus();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Please enter or select a message for your leave request.'),
@@ -481,12 +488,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
 
   // ===========================================================================
   // 1. STATISTICS BADGES (Top Row)
-  // ===========================================================================
   Widget _buildStatistics(
-    Map<int, DayAttendanceInfo> monthData,
-    AppThemeColors appColors,
-    bool isDark,
-  ) {
+      Map<int, DayAttendanceInfo> monthData,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     final presentCount = _countStatus('present', monthData);
     final halfDayCount = _countStatus('half_day', monthData);
     final absentCount = _countStatus('absent', monthData);
@@ -537,7 +543,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         if (leaveCount > 0) ...[
           const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding:  EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               color: const Color(0xFFA855F7).withValues(alpha: isDark ? 0.12 : 0.08),
               borderRadius: BorderRadius.circular(12),
@@ -547,12 +553,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
             ),
             child: Row(
               children: [
-                const Icon(
+                 Icon(
                   Icons.event_busy_rounded,
                   size: 16,
                   color: Color(0xFFA855F7),
                 ),
-                const SizedBox(width: 8),
+                 SizedBox(width: 8),
                 Text(
                   'Leaves Applied: $leaveCount day${leaveCount > 1 ? 's' : ''} this month',
                   style: const TextStyle(
@@ -570,13 +576,13 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   }
 
   Widget _buildStatCard(
-    String title,
-    int count,
-    IconData icon,
-    Color color,
-    AppThemeColors appColors,
-    bool isDark,
-  ) {
+      String title,
+      int count,
+      IconData icon,
+      Color color,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
@@ -591,12 +597,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           boxShadow: isDark
               ? null
               : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           children: [
@@ -627,14 +633,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     );
   }
 
-  // ===========================================================================
-  // 2. CALENDAR CARD & GRID
-  // ===========================================================================
+
   Widget _buildCalendar(
-    Map<int, DayAttendanceInfo> monthData,
-    AppThemeColors appColors,
-    bool isDark,
-  ) {
+      Map<int, DayAttendanceInfo> monthData,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     final days = _daysInMonth(_selectedMonth);
     final offset = _firstDayOffset(_selectedMonth);
 
@@ -651,12 +655,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         boxShadow: isDark
             ? null
             : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -676,14 +680,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 children: [
                   _buildNavButton(
                     Icons.chevron_left_rounded,
-                    () => _changeMonth(-1),
+                        () => _changeMonth(-1),
                     appColors,
                     isDark,
                   ),
                   const SizedBox(width: 6),
                   _buildNavButton(
                     Icons.chevron_right_rounded,
-                    () => _changeMonth(1),
+                        () => _changeMonth(1),
                     appColors,
                     isDark,
                   ),
@@ -701,18 +705,18 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 .entries
                 .map(
                   (entry) => SizedBox(
-                    width: 32,
-                    child: Text(
-                      entry.value,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: entry.key == 6 ? appColors.blue : appColors.textMuted,
-                      ),
-                    ),
+                width: 32,
+                child: Text(
+                  entry.value,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: entry.key == 6 ? appColors.blue : appColors.textMuted,
                   ),
-                )
+                ),
+              ),
+            )
                 .toList(),
           ),
           const SizedBox(height: 10),
@@ -740,11 +744,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   }
 
   Widget _buildNavButton(
-    IconData icon,
-    VoidCallback onTap,
-    AppThemeColors appColors,
-    bool isDark,
-  ) {
+      IconData icon,
+      VoidCallback onTap,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -762,15 +766,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   }
 
   Widget _buildDay(
-    int day,
-    DayAttendanceInfo? info,
-    AppThemeColors appColors,
-    bool isDark,
-  ) {
+      int day,
+      DayAttendanceInfo? info,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     final status = info?.status;
     final statusColor = _getStatusColor(status, appColors);
     final isSelected = _selectedDay == day;
-
     return GestureDetector(
       onTap: () => setState(() => _selectedDay = day),
       child: AnimatedContainer(
@@ -779,27 +782,27 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           color: isSelected
               ? appColors.primary
               : status != null && status != 'upcoming'
-                  ? statusColor.withValues(alpha: isDark ? 0.15 : 0.12)
-                  : (isDark ? const Color(0xFF1B2333) : appColors.card2),
+              ? statusColor.withValues(alpha: isDark ? 0.15 : 0.12)
+              : (isDark ? const Color(0xFF1B2333) : appColors.card2),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
                 ? appColors.primary
                 : status != null && status != 'upcoming'
-                    ? statusColor.withValues(alpha: isDark ? 0.45 : 0.35)
-                    : (isDark
-                        ? Colors.transparent
-                        : appColors.borderLight.withValues(alpha: 0.6)),
+                ? statusColor.withValues(alpha: isDark ? 0.45 : 0.35)
+                : (isDark
+                ? Colors.transparent
+                : appColors.borderLight.withValues(alpha: 0.6)),
             width: isSelected ? 1.8 : 1,
           ),
           boxShadow: isSelected
               ? [
-                  BoxShadow(
-                    color: appColors.primary.withValues(alpha: 0.40),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
+            BoxShadow(
+              color: appColors.primary.withValues(alpha: 0.40),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ]
               : null,
         ),
         child: Center(
@@ -811,8 +814,8 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
               color: isSelected
                   ? Colors.white
                   : status != null && status != 'upcoming'
-                      ? statusColor
-                      : appColors.textSecondary,
+                  ? statusColor
+                  : appColors.textSecondary,
             ),
           ),
         ),
@@ -820,18 +823,309 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     );
   }
 
-  // ===========================================================================
-  // 3. SELECTED DAY DETAILS
-  // ===========================================================================
-  Widget _buildSelectedAttendance(
-    DayAttendanceInfo info,
+  String _formatDateKey(String dateStr) {
+    try {
+      final parts = dateStr.split('-');
+      if (parts.length == 3) {
+        final year = parts[0];
+        final month = int.parse(parts[1]);
+        final day = int.parse(parts[2]);
+        const months = [
+          'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+          'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+        ];
+        return '$day ${months[month - 1]} $year';
+      }
+    } catch (_) {}
+    return dateStr;
+  }
+
+  String _formatDateTime(DateTime dt) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    final month = months[dt.month - 1];
+    final day = dt.day;
+    final year = dt.year;
+    final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+    final min = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$day $month $year, $hour:$min $period';
+  }
+
+  Widget _buildStatusChip(String status, AppThemeColors appColors, bool isDark) {
+    final cleanStatus = status.trim().toLowerCase();
+    Color bg;
+    Color text;
+    IconData icon;
+    String label;
+
+    switch (cleanStatus) {
+      case 'approved':
+        bg = appColors.green.withValues(alpha: isDark ? 0.22 : 0.14);
+        text = appColors.green;
+        icon = Icons.check_circle_rounded;
+        label = 'Approved';
+        break;
+      case 'rejected':
+        bg = appColors.red.withValues(alpha: isDark ? 0.22 : 0.14);
+        text = appColors.red;
+        icon = Icons.cancel_rounded;
+        label = 'Rejected';
+        break;
+      case 'pending':
+      default:
+        bg = appColors.yellow.withValues(alpha: isDark ? 0.25 : 0.16);
+        text = appColors.yellow;
+        icon = Icons.hourglass_top_rounded;
+        label = '';
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: text.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: text),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: text,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openEditLeaveSheet(LeaveRequest leave) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        return _EditLeaveSheet(
+          leave: leave,
+          employeeId: _employeeId,
+          leaveTypes: _leaveTypes,
+          quickMessages: _quickMessages,
+          formatDateKey: _formatDateKey,
+        );
+      },
+    );
+  }
+
+
+
+  Widget _buildLeaveCard(
+    LeaveRequest leave,
     AppThemeColors appColors,
     bool isDark,
   ) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF171F2E) : const Color(0xFFF9FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFA855F7).withValues(alpha: isDark ? 0.35 : 0.22),
+          width: 1.1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFA855F7).withValues(alpha: isDark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.beach_access_rounded, size: 12, color: Color(0xFFA855F7)),
+                    const SizedBox(width: 4),
+                    Text(
+                      leave.leaveType,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFA855F7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _buildStatusChip(leave.status, appColors, isDark),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Leave Date Row
+          Row(
+            children: [
+              Icon(Icons.calendar_today_rounded, size: 13, color: appColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'Leave Date: ',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: appColors.textMuted,
+                ),
+              ),
+              Text(
+                _formatDateKey(leave.date),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: appColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+
+          // Submission Date & Time Row
+          Row(
+            children: [
+              Icon(Icons.schedule_rounded, size: 13, color: appColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'Submitted:',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: appColors.textMuted,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  _formatDateTime(leave.appliedAt),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: appColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (leave.updatedAt != null)
+              Text(''),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Message / Reason Box
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF131A26) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : appColors.borderLight,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 12,
+                      color: appColors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Reason / Message:',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: appColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  leave.reason.isNotEmpty ? leave.reason : '(No message entered)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontStyle: leave.reason.isNotEmpty ? FontStyle.normal : FontStyle.italic,
+                    color: appColors.textPrimary,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Action: Edit Button
+          Align(
+            alignment: Alignment.centerRight,
+            child: InkWell(
+              onTap: () => _openEditLeaveSheet(leave),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: appColors.primary.withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: appColors.primary.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.edit_outlined, size: 14, color: appColors.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Edit',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectedAttendance(
+      DayAttendanceInfo info,
+      AppThemeColors appColors,
+      bool isDark,
+      ) {
     final status = info.status;
     final color = _getStatusColor(status, appColors);
     final rec = info.attendanceRecord;
-    final leave = info.leaveRequest;
+    final dayLeaves = info.leaveRequests;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -845,12 +1139,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         boxShadow: isDark
             ? null
             : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -945,7 +1239,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 ),
               ],
             ),
-          ] else if (status == 'absent') ...[
+          ] else if (status == 'absent' && dayLeaves.isEmpty) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -992,7 +1286,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 ],
               ),
             ),
-          ] else if (status == 'week_off') ...[
+          ] else if (status == 'week_off' && dayLeaves.isEmpty) ...[
             const SizedBox(height: 10),
             Text(
               'Official Sunday weekend. No attendance required.',
@@ -1002,7 +1296,65 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 fontWeight: FontWeight.w500,
               ),
             ),
-          ] else if (status == 'leave') ...[
+          ],
+
+          // Leave Requests for this selected date
+          if (dayLeaves.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Divider(
+              color: isDark ? Colors.white.withValues(alpha: 0.08) : appColors.borderLight,
+              height: 1,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.event_note_rounded,
+                      size: 16,
+                      color: Color(0xFFA855F7),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Leave Request${dayLeaves.length > 1 ? 's' : ''} (${dayLeaves.length})',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                InkWell(
+                  onTap: _scrollToLeaveSection,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_circle_outline_rounded, size: 14, color: appColors.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Add Another',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: appColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...dayLeaves.map((leave) => _buildLeaveCard(leave, appColors, isDark)),
+          ] else if (status == 'leave' && (rec?.leaveReason?.isNotEmpty ?? false)) ...[
+            // Fallback for attendance collection marked as leave without leave_requests doc
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -1016,45 +1368,23 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Type: ${leave?.leaveType ?? rec?.leaveType ?? 'Leave'}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFA855F7),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFA855F7).withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          leave?.status ?? rec?.leaveStatus ?? 'Pending',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFA855F7),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if ((leave?.reason.isNotEmpty ?? false) || (rec?.leaveReason?.isNotEmpty ?? false)) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '“${leave?.reason.isNotEmpty == true ? leave!.reason : rec!.leaveReason}”',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontStyle: FontStyle.italic,
-                        color: appColors.textSecondary,
-                      ),
+                  Text(
+                    'Type: ${rec?.leaveType ?? 'Leave'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFA855F7),
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '“${rec!.leaveReason}”',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: appColors.textSecondary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1065,12 +1395,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   }
 
   Widget _buildTimeColumn(
-    String label,
-    String time,
-    IconData icon,
-    Color color,
-    AppThemeColors appColors,
-  ) {
+      String label,
+      String time,
+      IconData icon,
+      Color color,
+      AppThemeColors appColors,
+      ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1122,12 +1452,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         boxShadow: isDark
             ? null
             : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1220,7 +1550,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           ),
           const SizedBox(height: 8),
           ..._quickMessages.map(
-            (msg) => Padding(
+                (msg) => Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: InkWell(
                 onTap: () {
@@ -1319,13 +1649,13 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
               ),
               icon: _isSubmittingLeave
                   ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
                   : const Icon(Icons.send_rounded, size: 18),
               label: Text(
                 _isSubmittingLeave ? 'Submitting...' : 'Submit Leave Request',
@@ -1334,6 +1664,378 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Modal bottom sheet to edit an existing leave request
+class _EditLeaveSheet extends StatefulWidget {
+  final LeaveRequest leave;
+  final String employeeId;
+  final List<String> leaveTypes;
+  final List<String> quickMessages;
+  final String Function(String) formatDateKey;
+
+  const _EditLeaveSheet({
+    required this.leave,
+    required this.employeeId,
+    required this.leaveTypes,
+    required this.quickMessages,
+    required this.formatDateKey,
+  });
+
+  @override
+  State<_EditLeaveSheet> createState() => _EditLeaveSheetState();
+}
+
+class _EditLeaveSheetState extends State<_EditLeaveSheet> {
+  late TextEditingController _reasonController;
+  late String _selectedLeaveType;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reasonController = TextEditingController(text: widget.leave.reason);
+    _selectedLeaveType = widget.leave.leaveType;
+  }
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    final reason = _reasonController.text.trim();
+    if (reason.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Leave message / reason cannot be empty.'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    final result = await AttendanceService.instance.updateLeaveRequest(
+      requestId: widget.leave.id,
+      employeeId: widget.employeeId,
+      date: widget.leave.date,
+      leaveType: _selectedLeaveType,
+      reason: reason,
+    );
+
+    if (mounted) {
+      setState(() => _isSaving = false);
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  result.message,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: result.success ? const Color(0xFF10B981) : Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = context.appColors;
+    final isDark = context.isDark;
+    final keyboardPadding = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + keyboardPadding),
+      decoration: BoxDecoration(
+        color: appColors.card,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : appColors.borderLight,
+        ),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Drag handle
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: appColors.textMuted.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Header Row: Title and Date Badge
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: appColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.edit_note_rounded, color: appColors.primary, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Edit Leave Request',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFA855F7).withValues(alpha: isDark ? 0.18 : 0.10),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFFA855F7).withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    widget.formatDateKey(widget.leave.date),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFA855F7),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Leave Type
+            Text(
+              'Leave Type',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: appColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: widget.leaveTypes.map((type) {
+                final isSelected = _selectedLeaveType == type;
+                return ChoiceChip(
+                  label: Text(type),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    if (selected) {
+                      setState(() => _selectedLeaveType = type);
+                    }
+                  },
+                  selectedColor: appColors.primary.withValues(alpha: 0.18),
+                  backgroundColor: isDark ? const Color(0xFF1B2333) : appColors.card2,
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? appColors.primary : appColors.textSecondary,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: isSelected
+                          ? appColors.primary
+                          : (isDark ? Colors.transparent : appColors.borderLight),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+
+            // Quick Message Templates
+            Text(
+              'Quick Message Templates',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: appColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...widget.quickMessages.map(
+              (msg) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _reasonController.text = msg;
+                      _reasonController.selection = TextSelection.fromPosition(
+                        TextPosition(offset: _reasonController.text.length),
+                      );
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF161E2E) : appColors.card2,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark ? Colors.transparent : appColors.borderLight,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 13,
+                          color: appColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            msg,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: appColors.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Message TextField
+            Text(
+              'Leave Reason / Message',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: appColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _reasonController,
+              maxLines: 4,
+              style: TextStyle(color: appColors.textPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Enter your leave message or reason here...',
+                hintStyle: TextStyle(color: appColors.textMuted, fontSize: 13),
+                filled: true,
+                fillColor: appColors.inputFill,
+                contentPadding: const EdgeInsets.all(14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : appColors.borderLight,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: appColors.primary, width: 1.2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Buttons: Cancel and Save Changes
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _isSaving ? null : () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: appColors.textSecondary,
+                      side: BorderSide(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.1)
+                            : appColors.borderLight,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: _isSaving ? null : _handleSave,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: appColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      elevation: 0,
+                    ),
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded, size: 18),
+                    label: Text(
+                      _isSaving ? 'Saving...' : 'Save Changes',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

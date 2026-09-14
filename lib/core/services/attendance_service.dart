@@ -194,6 +194,7 @@ class LeaveRequest {
   final String reason;
   final String status; // 'Pending', 'Approved', 'Rejected'
   final DateTime appliedAt;
+  final DateTime? updatedAt;
 
   const LeaveRequest({
     required this.id,
@@ -203,6 +204,7 @@ class LeaveRequest {
     required this.reason,
     required this.status,
     required this.appliedAt,
+    this.updatedAt,
   });
 
   factory LeaveRequest.fromFirestore(DocumentSnapshot doc) {
@@ -222,7 +224,30 @@ class LeaveRequest {
       leaveType: data['leaveType']?.toString() ?? 'Casual Leave',
       reason: data['reason']?.toString() ?? '',
       status: data['status']?.toString() ?? 'Pending',
-      appliedAt: parseTimestamp(data['appliedAt']),
+      appliedAt: parseTimestamp(data['appliedAt'] ?? data['createdAt']),
+      updatedAt: data['updatedAt'] != null ? parseTimestamp(data['updatedAt']) : null,
+    );
+  }
+
+  LeaveRequest copyWith({
+    String? id,
+    String? employeeId,
+    String? date,
+    String? leaveType,
+    String? reason,
+    String? status,
+    DateTime? appliedAt,
+    DateTime? updatedAt,
+  }) {
+    return LeaveRequest(
+      id: id ?? this.id,
+      employeeId: employeeId ?? this.employeeId,
+      date: date ?? this.date,
+      leaveType: leaveType ?? this.leaveType,
+      reason: reason ?? this.reason,
+      status: status ?? this.status,
+      appliedAt: appliedAt ?? this.appliedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -234,6 +259,7 @@ class LeaveRequest {
       'reason': reason,
       'status': status,
       'appliedAt': Timestamp.fromDate(appliedAt),
+      if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
     };
   }
 }
@@ -819,7 +845,8 @@ class AttendanceService {
     });
   }
 
-  /// Submit a leave request for a specific date and employee
+  /// Submit a leave request for a specific date and employee.
+  /// Generates a unique document ID so multiple leave requests/messages can be saved for the same date.
   Future<AttendanceActionResult> submitLeaveRequest({
     required String employeeId,
     required String date, // YYYY-MM-DD
@@ -828,14 +855,14 @@ class AttendanceService {
   }) async {
     final cleanEmpId = employeeId.trim();
     final cleanDate = date.trim();
-    final requestId = '${cleanEmpId}_$cleanDate';
     final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
 
     try {
       final user = _auth.currentUser;
 
-      // 1. Save in 'leave_requests' collection
-      await _firestore.collection('leave_requests').doc(requestId).set({
+      // 1. Generate unique request ID so multiple requests/messages can be saved separately for the same date
+      final docRef = _firestore.collection('leave_requests').doc();
+      await docRef.set({
         'employeeId': cleanEmpId,
         'date': cleanDate,
         'leaveType': leaveType,
@@ -843,7 +870,7 @@ class AttendanceService {
         'status': 'Pending',
         'appliedAt': FieldValue.serverTimestamp(),
         'userId': user?.uid ?? '',
-      }, SetOptions(merge: true));
+      });
 
       // 2. Also register in 'attendance' collection so calendar & attendance queries see this day marked as Leave
       final attendanceDoc =
@@ -861,14 +888,18 @@ class AttendanceService {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } else {
-        // If already exists, update status to Leave
-        await _firestore.collection('attendance').doc(attendanceId).update({
-          'status': 'Leave',
-          'leaveType': leaveType,
-          'leaveReason': reason.trim(),
-          'leaveStatus': 'Pending',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+        // If already exists, update status to Leave if not already Present
+        final currentStatus =
+            attendanceDoc.data()?['status']?.toString().toLowerCase();
+        if (currentStatus != 'present') {
+          await _firestore.collection('attendance').doc(attendanceId).set({
+            'status': 'Leave',
+            'leaveType': leaveType,
+            'leaveReason': reason.trim(),
+            'leaveStatus': 'Pending',
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
       }
 
       return AttendanceActionResult.ok(
@@ -878,6 +909,67 @@ class AttendanceService {
       debugPrint('Error submitting leave request: $e');
       return AttendanceActionResult.fail(
         message: 'Failed to submit leave request: $e',
+      );
+    }
+  }
+
+  /// Update an existing leave request message or type
+  Future<AttendanceActionResult> updateLeaveRequest({
+    required String requestId,
+    required String employeeId,
+    required String date,
+    required String leaveType,
+    required String reason,
+  }) async {
+    final cleanEmpId = employeeId.trim();
+    final cleanDate = date.trim();
+    final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
+
+    try {
+      // 1. Update the specific leave request document
+      await _firestore.collection('leave_requests').doc(requestId).update({
+        'leaveType': leaveType,
+        'reason': reason.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // 2. Also update attendance doc summary if it exists
+      final attendanceDoc =
+          await _firestore.collection('attendance').doc(attendanceId).get();
+      if (attendanceDoc.exists) {
+        await _firestore.collection('attendance').doc(attendanceId).set({
+          'leaveType': leaveType,
+          'leaveReason': reason.trim(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+
+      return AttendanceActionResult.ok(
+        message: 'Leave request updated successfully!',
+      );
+    } catch (e) {
+      debugPrint('Error updating leave request: $e');
+      return AttendanceActionResult.fail(
+        message: 'Failed to update leave request: $e',
+      );
+    }
+  }
+
+  /// Delete an existing leave request
+  Future<AttendanceActionResult> deleteLeaveRequest({
+    required String requestId,
+    required String employeeId,
+    required String date,
+  }) async {
+    try {
+      await _firestore.collection('leave_requests').doc(requestId).delete();
+      return AttendanceActionResult.ok(
+        message: 'Leave request deleted successfully!',
+      );
+    } catch (e) {
+      debugPrint('Error deleting leave request: $e');
+      return AttendanceActionResult.fail(
+        message: 'Failed to delete leave request: $e',
       );
     }
   }

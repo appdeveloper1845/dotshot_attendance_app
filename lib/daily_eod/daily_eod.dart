@@ -7,13 +7,9 @@ import '../core/controllers/eod_controller.dart';
 import '../core/theme/app_theme.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-/// Service for user-specific EOD report operations and document ID generation.
-class EodService {
-  /// Generate a unique document ID based on User UID and EOD Date.
-  /// Format: {uid}_{date} (e.g. USER123_2026-09-09)
-  static String getDocId(String uid, String date) => '${uid}_$date';
 
-  /// Fetch a specific user's EOD report for a given date.
+class EodService {
+  static String getDocId(String uid, String date) => '${uid}_$date';
   static Future<Map<String, dynamic>?> fetchUserEodByDate({
     required String uid,
     required String date,
@@ -32,7 +28,6 @@ class EodService {
     return null;
   }
 
-  /// Real-time stream of a specific user's EOD report for a date.
   static Stream<DocumentSnapshot<Map<String, dynamic>>>? streamUserEodByDate({
     required String uid,
     required String date,
@@ -45,7 +40,6 @@ class EodService {
         .snapshots();
   }
 
-  /// Real-time stream of all EOD reports for the logged-in user.
   static Stream<QuerySnapshot<Map<String, dynamic>>>? streamUserEodReports(
     String uid,
   ) {
@@ -96,18 +90,15 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
   void initState() {
     super.initState();
     final data = widget.initialData;
-
     _projectController = TextEditingController(text: data?['project'] ?? '');
     _blockerController = TextEditingController(text: data?['remark'] ?? '');
     _tomorrowController = TextEditingController(text: data?['tomorrow'] ?? '');
-
     if (data != null && data['tasks'] is List) {
       final List tasks = data['tasks'];
       for (var task in tasks) {
         _taskControllers.add(TextEditingController(text: task.toString()));
       }
     }
-
     if (_taskControllers.isEmpty) {
       _taskControllers.add(TextEditingController());
     }
@@ -196,8 +187,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
 
       if (Firebase.apps.isNotEmpty) {
         final collection = FirebaseFirestore.instance.collection('eod_reports');
-        // Store user-specific EOD with key: {uid}_{date}
-        // Verify docId ownership so a user cannot overwrite another user's document
         final bool isCurrentUserDoc = uid != null &&
             widget.docId != null &&
             widget.docId!.startsWith('${uid}_');
@@ -215,7 +204,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
         reportData['docId'] = docId;
       }
 
-      // Update local EodController state for instantaneous UI sync and testing
       if (_isEdit) {
         final reports = EodController.instance.reports;
         int targetIdx = -1;
@@ -258,7 +246,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-
     return AnimatedPadding(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
@@ -286,7 +273,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
         ),
         child: Column(
           children: [
-            // DRAG HANDLE
             Container(
               margin: const EdgeInsets.only(top: 10),
               width: 42,
@@ -296,8 +282,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
-
-            // HEADER
+            
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
               child: Row(
@@ -320,7 +305,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child:  Icon(
                       Icons.description_rounded,
                       color: Colors.white,
                       size: 23,
@@ -382,7 +367,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // PROJECT FIELD
                     _buildSectionTitle(
                       icon: Icons.work_outline_rounded,
                       title: 'Project',
@@ -395,8 +379,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       prefixIcon: Icons.folder_open_rounded,
                     ),
                     const SizedBox(height: 22),
-
-                    // COMPLETED TASKS
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -444,8 +426,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       ],
                     ),
                     const SizedBox(height: 10),
-
-                    // TASK LIST
                     ...List.generate(
                       _taskControllers.length,
                       (index) => _buildTaskField(
@@ -456,8 +436,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                     ),
 
                     const SizedBox(height: 20),
-
-                    // BLOCKERS FIELD
                     _buildSectionTitle(
                       icon: Icons.warning_amber_rounded,
                       title: 'Remark / Roadblocks',
@@ -808,7 +786,6 @@ class _UpdatePageState extends State<UpdatePage> {
   // EOD CARD WIDGET
   Widget _buildEodCard(Map<String, dynamic> report, String docId, int index) {
     final List<dynamic> tasks = report['tasks'] is List ? report['tasks'] : [];
-
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 14),
@@ -1057,7 +1034,7 @@ class _UpdatePageState extends State<UpdatePage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.add, color: Colors.white, size: 16),
-                    SizedBox(width: 5),
+                    SizedBox(width: 2),
                     Text(
                       'File EOD',
                       style: TextStyle(

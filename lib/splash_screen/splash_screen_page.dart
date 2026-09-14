@@ -32,16 +32,12 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     );
     _fadeAnimation = CurvedAnimation(
       parent: _mainController,
-      curve: const Interval(
-        0.0,
-        0.8,
+      curve: const Interval(0.0, 0.8,
         curve: Curves.easeOut,
       ),
     );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.8,
-      end: 1.0,
+    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0,
     ).animate(
       CurvedAnimation(
         parent: _mainController,
@@ -52,9 +48,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         ),
       ),
     );
-
-
-
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
@@ -75,8 +68,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       _checkUserSession,
     );
   }
-
-
 
   void _checkUserSession() {
     if (!mounted) return;
@@ -125,51 +116,35 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   @override
   Widget build(BuildContext context) {
     final Size size = MediaQuery.of(context).size;
-
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
-
     final bool isDark = theme.brightness == Brightness.dark;
     final Color backgroundColor =
         theme.scaffoldBackgroundColor;
-
-    // Main text
     final Color primaryText =
         colorScheme.onSurface;
-
-    // Secondary text
-    final Color secondaryText =
-        colorScheme.onSurfaceVariant;
-
+    final Color secondaryText = colorScheme.onSurfaceVariant;
     final Color logoBorder = isDark
         ? const Color(0xFF334155)
         : const Color(0xFFE2E8F0);
-
     final Color taglineBackground = isDark
         ? const Color(0xFF0F172A).withValues(alpha: 0.80)
         : Colors.white.withValues(alpha: 0.90);
-
     final Color taglineBorder = isDark
         ? AppColors.borderSubtle.withValues(alpha: 0.80)
         : const Color(0xFFE2E8F0);
-
     final Color loaderBackground = isDark
         ? const Color(0xFF0F172A)
         : const Color(0xFFE2E8F0);
-
     final Color footerText = isDark
         ? const Color(0xFF475569)
         : const Color(0xFF94A3B8);
-
     final Color blueGlow = isDark
         ? const Color(0xFF3B82F6).withValues(alpha: 0.08)
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
-
     final Color orange = AppColors.primary;
-
     return Scaffold(
       backgroundColor: backgroundColor,
-
       body: Stack(
         alignment: Alignment.center,
         children: [
@@ -200,7 +175,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               },
             ),
           ),
-
           Positioned(
             bottom: -size.width * 0.3,
             left: -size.width * 0.3,
@@ -218,7 +192,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               ),
             ),
           ),
-
           BackdropFilter(
             filter: ImageFilter.blur(
               sigmaX: 40,
@@ -228,7 +201,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               color: Colors.transparent,
             ),
           ),
-
           Center(
             child: FadeTransition(
               opacity: _fadeAnimation,
@@ -254,14 +226,11 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                                 width: 1,
                               ),
                             ),
-
                             padding:
                             const EdgeInsets.all(22),
-
                             child: Image.asset(
                               AppConstants.logoImage,
                               fit: BoxFit.contain,
-
                               errorBuilder:
                                   (context, error, stackTrace) {
                                 return Icon(
@@ -275,9 +244,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                         );
                       },
                     ),
-
                     const SizedBox(height: 36),
-
                     RichText(
                       text: TextSpan(
                         children: [
@@ -302,30 +269,24 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 6,
                       ),
-
                       decoration: BoxDecoration(
                         color: taglineBackground,
                         borderRadius:
                         BorderRadius.circular(30),
-
                         border: Border.all(
                           color: taglineBorder,
                           width: 1,
                         ),
                       ),
-
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-
-                          // Orange dot
                           Container(
                             width: 6,
                             height: 6,
@@ -334,9 +295,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                               shape: BoxShape.circle,
                             ),
                           ),
-
                           const SizedBox(width: 8),
-
                           Text(
                             'Smart Attendance Management',
                             style: TextStyle(
@@ -354,7 +313,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
               ),
             ),
           ),
-
           Positioned(
             bottom: 48,
             child: FadeTransition(

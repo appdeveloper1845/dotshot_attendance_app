@@ -4,12 +4,11 @@ import '../history/history_page.dart';
 
 class TabBarScreen extends StatelessWidget {
   const TabBarScreen({super.key});
-
   @override
+
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-
     return DefaultTabController(
       length: 2,
       child: Scaffold(
