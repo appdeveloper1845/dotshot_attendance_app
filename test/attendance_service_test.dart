@@ -138,5 +138,105 @@ void main() {
       final status3 = dur3.inHours >= fullDayThresholdHours ? 'Present' : 'Half Day';
       expect(status3, 'Present');
     });
+
+    test('AttendanceRecord toMap and constructor preserve user UID', () {
+      final record = AttendanceRecord(
+        id: 'EMP-001_2026-09-14',
+        uid: 'user-uid-123456',
+        employeeId: 'EMP-001',
+        date: '2026-09-14',
+        workingHours: '8h 0m',
+        status: 'Present',
+      );
+
+      expect(record.uid, 'user-uid-123456');
+      final map = record.toMap();
+      expect(map['uid'], 'user-uid-123456');
+      expect(map['employeeId'], 'EMP-001');
+    });
+  });
+
+  group('User-Linked 1:1 Face Authentication & Anti-Proxy Tests', () {
+    // Generate distinct unit vectors representing User 1 and User 2
+    final user1RegisteredFace = FaceRecognitionService.l2Normalize([
+      0.8, 0.6, 0.4, 0.2, 0.1, 0.5, 0.7, 0.3
+    ]);
+
+    // User 1 scanned face (slight variation due to lighting/angle, > 85% match)
+    final user1ScannedFace = FaceRecognitionService.l2Normalize([
+      0.82, 0.59, 0.38, 0.21, 0.11, 0.49, 0.71, 0.31
+    ]);
+
+    // User 2 distinct face (different person's biometric features)
+    final user2Face = FaceRecognitionService.l2Normalize([
+      -0.2, 0.1, 0.8, 0.6, 0.7, -0.1, 0.2, 0.8
+    ]);
+
+    test('User 1 face matches User 1 registered account biometrics (>= 60%)', () {
+      final result = FaceRecognitionService.compareEmbeddings(
+        user1ScannedFace,
+        user1RegisteredFace,
+      );
+
+      expect(result.isMatch, isTrue);
+      expect(result.matchPercentage, greaterThanOrEqualTo(60.0));
+      expect(result.similarity, greaterThanOrEqualTo(0.60));
+    });
+
+    test('User 2 face is REJECTED when authenticating against User 1 account (< 60%)', () {
+      final result = FaceRecognitionService.compareEmbeddings(
+        user2Face,
+        user1RegisteredFace,
+      );
+
+      // User 2 cannot authenticate on User 1's account!
+      expect(result.isMatch, isFalse);
+      expect(result.matchPercentage, lessThan(60.0));
+      expect(result.similarity, lessThan(0.60));
+    });
+
+    test('findMatchingKey detects if a face is already registered to another user account', () {
+      final registeredAccounts = <String, List<double>>{
+        'user-1-uid': user1RegisteredFace,
+        'user-2-uid': user2Face,
+      };
+
+      // Trying to register User 1's face on User 3's account should detect match with user-1-uid
+      final matchingUid = FaceRecognitionService.findMatchingKey(
+        user1ScannedFace,
+        registeredAccounts,
+      );
+
+      expect(matchingUid, 'user-1-uid');
+    });
+
+    test('findMatchingKey returns null for an entirely new unique face', () {
+      final registeredAccounts = <String, List<double>>{
+        'user-1-uid': user1RegisteredFace,
+        'user-2-uid': user2Face,
+      };
+
+      // Completely new distinct face
+      final user3UniqueFace = FaceRecognitionService.l2Normalize([
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0
+      ]);
+
+      final matchingUid = FaceRecognitionService.findMatchingKey(
+        user3UniqueFace,
+        registeredAccounts,
+      );
+
+      expect(matchingUid, isNull);
+    });
+
+    test('Missing or empty face embedding strictly rejects authentication', () {
+      final result = FaceRecognitionService.compareEmbeddings(
+        user1ScannedFace,
+        [],
+      );
+
+      expect(result.isMatch, isFalse);
+      expect(result.matchPercentage, 0.0);
+    });
   });
 }

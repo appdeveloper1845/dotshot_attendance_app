@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'navigation_bar/navigation_bar_page.dart';
-
 export 'core/constants/app_colors.dart';
 export 'core/theme/app_theme.dart';
 
@@ -21,8 +19,7 @@ class OrangeButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final bool isLoading;
-
-  const OrangeButton({
+     const OrangeButton({
     super.key,
     required this.text,
     required this.icon,
@@ -199,7 +196,7 @@ class BreakButton extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isOnBreak ? 'Resume Work' : 'Take Break',
+                    isOnBreak ? 'Resume Work' : 'Break',
                     style: TextStyle(
                       color: appColors.textPrimary,
                       fontSize: 11,

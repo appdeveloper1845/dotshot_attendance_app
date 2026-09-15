@@ -109,6 +109,23 @@ class FaceRecognitionService {
     );
   }
 
+  /// Check if an embedding matches any registered embedding in a map (e.g. key: UID -> value: embedding).
+  /// Returns the matching key/UID if found with similarity >= threshold, or null if unique.
+  static String? findMatchingKey(
+    List<double> targetEmbedding,
+    Map<String, List<double>> registeredMap, {
+    double threshold = matchThreshold,
+  }) {
+    if (targetEmbedding.isEmpty || registeredMap.isEmpty) return null;
+    for (final entry in registeredMap.entries) {
+      final similarity = computeCosineSimilarity(targetEmbedding, entry.value);
+      if (similarity >= threshold) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+
   /// Safely parse dynamic List from Firestore into `List<double>`
   static List<double> parseEmbedding(dynamic raw) {
     if (raw == null) return <double>[];

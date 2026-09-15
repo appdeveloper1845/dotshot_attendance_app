@@ -3,6 +3,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/attendance_rules.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
@@ -20,33 +21,49 @@ class _HistoryPageState extends State<HistoryPage>
     {
       'date': '24 Jan 2026',
       'day': 'Friday',
-      'inTime': '09:15 AM',
+      'inTime': '10:15 AM',
       'outTime': '06:30 PM',
-      'totalHours': '9h 15m',
-      'status': 'Present',
+      'totalHours': '08h 00m',
+      'breakTime': '30m',
+      'standardTime': '08h 00m',
+      'extraTime': '+00h 00m',
+      'hasOvertime': false,
+      'status': 'FULL DAY',
     },
     {
       'date': '23 Jan 2026',
       'day': 'Thursday',
-      'inTime': '09:45 AM',
+      'inTime': '11:00 AM',
       'outTime': '06:30 PM',
-      'totalHours': '8h 45m',
-      'status': 'Late',
+      'totalHours': '07h 15m',
+      'breakTime': '15m',
+      'standardTime': '08h 00m',
+      'extraTime': '+00h 00m',
+      'hasOvertime': false,
+      'status': 'HALF DAY',
     },
     {
       'date': '22 Jan 2026',
       'day': 'Wednesday',
-      'inTime': '09:10 AM',
-      'outTime': '06:15 PM',
-      'totalHours': '9h 05m',
-      'status': 'Present',
+      'inTime': '10:20 AM',
+      'outTime': '07:30 PM',
+      'totalHours': '08h 35m',
+      'breakTime': '35m',
+      'standardTime': '08h 00m',
+      'extraTime': '+01h 00m',
+      'hasOvertime': true,
+      'status': 'FULL DAY',
     },
     {
       'date': '21 Jan 2026',
       'day': 'Tuesday',
       'inTime': '-- : --',
       'outTime': '-- : --',
-      'totalHours': '0h 0m',
+      'totalHours': '00h 00m',
+      'breakTime': '0m',
+      'standardTime': '08h 00m',
+      'extraTime': '+00h 00m',
+      'hasOvertime': false,
       'status': 'Leave',
     },
     {
@@ -54,7 +71,11 @@ class _HistoryPageState extends State<HistoryPage>
       'day': 'Monday',
       'inTime': '-- : --',
       'outTime': '-- : --',
-      'totalHours': '0h 0m',
+      'totalHours': '00h 00m',
+      'breakTime': '0m',
+      'standardTime': '08h 00m',
+      'extraTime': '+00h 00m',
+      'hasOvertime': false,
       'status': 'Absent',
     },
   ];
@@ -132,6 +153,16 @@ class _HistoryPageState extends State<HistoryPage>
             final isLoading = snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData;
             if (snapshot.hasData && snapshot.data!.isNotEmpty) {
               displayLogs = snapshot.data!.map((rec) {
+                final normalizedStatus = AttendanceRules.calculateFinalStatus(
+                  checkInTime: rec.checkInTime,
+                  checkOutTime: rec.checkOutTime,
+                  currentStatus: rec.status,
+                );
+                final hasOvertime = rec.overtimeDuration.inMinutes > 0;
+                final extraTimeStr = hasOvertime
+                    ? '+${AttendanceRules.formatOvertime(rec.overtimeDuration)}'
+                    : '+00h 00m';
+
                 return {
                   'date': _formatDisplayDate(rec.date, rec.checkInTime),
                   'day': _formatDisplayDay(rec.date, rec.checkInTime),
@@ -142,7 +173,11 @@ class _HistoryPageState extends State<HistoryPage>
                       ? _formatTime(rec.checkOutTime!)
                       : (rec.isWorking ? 'Working...' : '-- : --'),
                   'totalHours': rec.workingHours,
-                  'status': rec.status,
+                  'breakTime': '${rec.totalBreakDuration.inMinutes}m',
+                  'standardTime': AttendanceRules.standardShiftFormatted,
+                  'extraTime': extraTimeStr,
+                  'hasOvertime': hasOvertime,
+                  'status': normalizedStatus,
                 };
               }).toList();
             } else {
@@ -244,50 +279,38 @@ class _AttendanceTileState extends State<_AttendanceTile> {
   bool _pressed = false;
 
   Color _getStatusColor(
-      String status,
-      AppThemeColors appColors,
-      ) {
-    switch (status) {
-      case 'Present':
-        return appColors.green;
-
-      case 'Half Day':
-        return appColors.yellow;
-
-      case 'Working':
-        return appColors.blue;
-
-      case 'Late':
-        return appColors.yellow;
-
-      case 'Absent':
-        return appColors.red;
-
-      case 'Leave':
-        return appColors.textMuted;
-
-      default:
-        return appColors.textSecondary;
+    String status,
+    AppThemeColors appColors,
+  ) {
+    final lower = status.toLowerCase().trim();
+    if (lower == 'full day' || lower == 'present') {
+      return appColors.green;
+    } else if (lower == 'half day' || lower == 'late') {
+      return appColors.yellow;
+    } else if (lower == 'working') {
+      return appColors.blue;
+    } else if (lower == 'absent') {
+      return appColors.red;
+    } else if (lower == 'leave') {
+      return appColors.textMuted;
     }
+    return appColors.textSecondary;
   }
 
   IconData _getStatusIcon(String status) {
-    switch (status) {
-      case 'Present':
-        return Icons.check_circle_rounded;
-
-      case 'Late':
-        return Icons.watch_later_rounded;
-
-      case 'Absent':
-        return Icons.cancel_rounded;
-
-      case 'Leave':
-        return Icons.event_busy_rounded;
-
-      default:
-        return Icons.help_outline_rounded;
+    final lower = status.toLowerCase().trim();
+    if (lower == 'full day' || lower == 'present') {
+      return Icons.check_circle_rounded;
+    } else if (lower == 'half day' || lower == 'late') {
+      return Icons.timelapse_rounded;
+    } else if (lower == 'working') {
+      return Icons.play_arrow_rounded;
+    } else if (lower == 'absent') {
+      return Icons.cancel_rounded;
+    } else if (lower == 'leave') {
+      return Icons.event_busy_rounded;
     }
+    return Icons.help_outline_rounded;
   }
 
   @override
@@ -457,7 +480,7 @@ class _AttendanceTileState extends State<_AttendanceTile> {
                   Expanded(
                     child: _TimeColumn(
                       label: 'CHECK IN',
-                      time: widget.log['inTime'],
+                      time: widget.log['inTime'] ?? '-- : --',
                       icon: Icons.login_rounded,
                     ),
                   ),
@@ -477,7 +500,7 @@ class _AttendanceTileState extends State<_AttendanceTile> {
                       ),
                       child: _TimeColumn(
                         label: 'CHECK OUT',
-                        time: widget.log['outTime'],
+                        time: widget.log['outTime'] ?? '-- : --',
                         icon: Icons.logout_rounded,
                       ),
                     ),
@@ -497,10 +520,78 @@ class _AttendanceTileState extends State<_AttendanceTile> {
                         left: 15,
                       ),
                       child: _TimeColumn(
-                        label: 'TOTAL HRS',
-                        time: widget.log['totalHours'],
+                        label: 'WORKING',
+                        time: widget.log['totalHours'] ?? '00h 00m',
                         icon: Icons.timer_outlined,
                         isHighlight: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              Container(
+                height: 1,
+                color: appColors.border.withValues(
+                  alpha: 0.35,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: _TimeColumn(
+                      label: 'BREAK',
+                      time: widget.log['breakTime'] ?? '0m',
+                      icon: Icons.coffee_outlined,
+                    ),
+                  ),
+
+                  Container(
+                    width: 1,
+                    height: 35,
+                    color: appColors.border.withValues(
+                      alpha: 0.55,
+                    ),
+                  ),
+
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 15,
+                      ),
+                      child: _TimeColumn(
+                        label: 'STANDARD',
+                        time: widget.log['standardTime'] ??
+                            AttendanceRules.standardShiftFormatted,
+                        icon: Icons.schedule_rounded,
+                      ),
+                    ),
+                  ),
+
+                  Container(
+                    width: 1,
+                    height: 35,
+                    color: appColors.border.withValues(
+                      alpha: 0.55,
+                    ),
+                  ),
+
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 15,
+                      ),
+                      child: _TimeColumn(
+                        label: 'EXTRA TIME',
+                        time: widget.log['extraTime'] ?? '+00h 00m',
+                        icon: Icons.more_time_rounded,
+                        isHighlight: widget.log['hasOvertime'] == true,
+                        highlightColor: AppColors.orange,
                       ),
                     ),
                   ),
@@ -514,24 +605,25 @@ class _AttendanceTileState extends State<_AttendanceTile> {
   }
 }
 
-
-
 class _TimeColumn extends StatelessWidget {
   final String label;
   final String time;
   final IconData icon;
   final bool isHighlight;
+  final Color? highlightColor;
 
   const _TimeColumn({
     required this.label,
     required this.time,
     required this.icon,
     this.isHighlight = false,
+    this.highlightColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final appColors = context.appColors;
+    final activeHighlightColor = highlightColor ?? AppColors.primary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,7 +634,7 @@ class _TimeColumn extends StatelessWidget {
               icon,
               size: 12,
               color: isHighlight
-                  ? AppColors.primary
+                  ? activeHighlightColor
                   : appColors.textSecondary,
             ),
 
@@ -563,14 +655,14 @@ class _TimeColumn extends StatelessWidget {
             ),
           ],
         ),
-        SizedBox(height: 6),
+        const SizedBox(height: 6),
         Text(
           time,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: isHighlight
-                ? AppColors.primary
+                ? activeHighlightColor
                 : appColors.textPrimary,
             fontSize: 12.5,
             fontWeight: FontWeight.w700,

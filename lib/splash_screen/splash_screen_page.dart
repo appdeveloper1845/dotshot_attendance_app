@@ -36,7 +36,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         curve: Curves.easeOut,
       ),
     );
-
     _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0,
     ).animate(
       CurvedAnimation(
@@ -227,7 +226,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                               ),
                             ),
                             padding:
-                            const EdgeInsets.all(22),
+                             EdgeInsets.all(22),
                             child: Image.asset(
                               AppConstants.logoImage,
                               fit: BoxFit.contain,

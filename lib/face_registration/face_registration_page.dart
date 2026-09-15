@@ -27,16 +27,13 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _empIdController;
   late final TextEditingController _nameController;
-
   CameraController? _cameraController;
   List<CameraDescription> _cameras = [];
-
   bool _isCameraReady = false;
   bool _isDetecting = false;
   bool _isRegistering = false;
   bool _faceDetected = false;
   String _detectionStatus = 'Position your face inside the frame';
-
   Face? _lastDetectedFace;
 
   @override
@@ -50,24 +47,26 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   }
 
   Future<void> _prefillUserInfo() async {
-    if (_empIdController.text.isEmpty) {
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       if (mounted) {
-        setState(() {
-          _empIdController.text = empId;
-        });
+        _showSnackBar('You must be logged in to register face biometrics.', isError: true);
       }
+      return;
     }
 
-    if (_nameController.text.isEmpty) {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user?.displayName != null && user!.displayName!.isNotEmpty) {
-        if (mounted) {
-          setState(() {
-            _nameController.text = user.displayName!;
-          });
+    final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+    if (mounted) {
+      setState(() {
+        _empIdController.text = empId;
+        if (_nameController.text.isEmpty) {
+          if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
+            _nameController.text = user.displayName!.trim();
+          } else if (user.email != null) {
+            _nameController.text = user.email!.split('@').first;
+          }
         }
-      }
+      });
     }
   }
 
@@ -85,22 +84,17 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         (cam) => cam.lensDirection == CameraLensDirection.front,
         orElse: () => _cameras.first,
       );
-
       _cameraController = CameraController(
         frontCamera,
         ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.nv21,
       );
-
       await _cameraController!.initialize();
-
       if (!mounted) return;
-
       setState(() {
         _isCameraReady = true;
       });
-
       await _cameraController!.startImageStream(_processCameraFrame);
     } catch (e) {
       debugPrint('Camera init error: $e');
@@ -186,6 +180,12 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       return;
     }
 
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showSnackBar('Authentication required. Please log in first.', isError: true);
+      return;
+    }
+
     setState(() {
       _isRegistering = true;
     });
@@ -198,20 +198,24 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       final String empId = _empIdController.text.trim();
       final String name = _nameController.text.trim();
 
-      // 2. Save user + embedding in Firebase Firestore (users/{employeeId})
+      // 2. Save user + embedding securely in Firebase Firestore bound to user.uid
+      // Also performs cross-account uniqueness check to prevent proxy face registration.
       await AttendanceService.instance.registerFace(
         employeeId: empId,
         name: name,
         faceEmbedding: embedding,
       );
-
       if (!mounted) return;
-
       _showSuccessDialog(empId, name);
     } catch (e) {
       debugPrint('Registration error: $e');
+      final errorMsg = e.toString().replaceAll('Exception: ', '');
       if (mounted) {
-        _showSnackBar('Failed to register face: $e', isError: true);
+        if (errorMsg.contains('Face registration rejected')) {
+          _showDuplicateFaceDialog(errorMsg);
+        } else {
+          _showSnackBar(errorMsg, isError: true);
+        }
       }
     } finally {
       if (mounted) {
@@ -224,7 +228,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
   void _showSuccessDialog(String empId, String name) {
     final colors = context.appColors;
-
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -293,8 +296,75 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     );
   }
 
+  void _showDuplicateFaceDialog(String message) {
+    final colors = context.appColors;
+    showDialog(
+      context: context,
+      builder: (_) => Dialog(
+        child: Container(
+          padding:  EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+           
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.gpp_bad_rounded,
+                  color: Colors.redAccent,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Registration Rejected',
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 12.5,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 22),
+              OrangeButton(
+                text: 'Dismiss',
+                icon: Icons.close,
+                onTap: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showSnackBar(String message, {bool isError = false}) {
     debugPrint(isError ? '[FACE REG ERROR] $message' : '[FACE REG] $message');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.redAccent : AppColors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -341,8 +411,8 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, color: AppColors.orange, size: 20),
-                      const SizedBox(width: 10),
+                       Icon(Icons.info_outline, color: AppColors.orange, size: 20),
+                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Register your face once. It will be used to verify your identity during Check-In & Check-Out (≥ 60% match required).',
@@ -357,7 +427,50 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                // Account Link Banner
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_user_outlined, color: AppColors.green, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Linked Account',
+                              style: TextStyle(
+                                color: colors.textSecondary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              FirebaseAuth.instance.currentUser?.email ??
+                                  FirebaseAuth.instance.currentUser?.uid ??
+                                  'Guest',
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.lock_outline, color: AppColors.orange, size: 16),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
 
                 // Name Field
                 TextFormField(
@@ -373,21 +486,20 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                       borderSide: BorderSide(color: colors.border),
                     ),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,
-                ),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,),
 
                 const SizedBox(height: 14),
 
-                // Employee ID Field
+                // Employee ID Field (Locked to current account)
                 TextFormField(
                   controller: _empIdController,
+                  readOnly: true,
                   decoration: InputDecoration(
-                    labelText: 'Employee ID',
-                    hintText: 'e.g. EMP001',
+                    labelText: 'Employee ID (Locked to Account)',
                     prefixIcon: const Icon(Icons.badge_outlined),
+                    suffixIcon: const Icon(Icons.lock_outline, size: 18),
                     filled: true,
-                    fillColor: colors.card,
+                    fillColor: colors.card.withValues(alpha: 0.7),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(color: colors.border),

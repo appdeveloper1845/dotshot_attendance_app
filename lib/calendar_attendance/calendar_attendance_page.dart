@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import '../core/constants/app_colors.dart';
 import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/attendance_rules.dart';
 
 /// Models the calculated attendance evaluation for a specific day in the calendar
 class DayAttendanceInfo {
   final int day;
   final DateTime date;
-  final String status; // 'present', 'half_day', 'absent', 'week_off', 'leave', 'upcoming'
+  final String status; 
   final AttendanceRecord? attendanceRecord;
   final List<LeaveRequest> leaveRequests;
 
@@ -265,9 +267,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       // 3. Attendance punch check
       if (rec != null && rec.isCheckedIn) {
         if (rec.isCompleted) {
-          // Completed workday: >= 8h -> Present, < 8h -> Half Day
-          final isFull = rec.status.toLowerCase() == 'present' ||
-              rec.effectiveWorkingDuration.inHours >= AttendanceService.fullDayRequiredHours;
+          // Completed workday: Check-In <= 10:50 AM AND Check-Out >= 06:30 PM -> FULL DAY
+          final finalStatus = rec.checkInTime != null && rec.checkOutTime != null
+              ? AttendanceRules.calculateFinalStatus(
+                  checkInTime: rec.checkInTime!,
+                  checkOutTime: rec.checkOutTime,
+                )
+              : (rec.isFullDay ? AttendanceRules.statusFullDay : AttendanceRules.statusHalfDay);
+          final isFull = finalStatus == AttendanceRules.statusFullDay;
           result[d] = DayAttendanceInfo(
             day: d,
             date: date,
@@ -280,10 +287,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           final isCurrentDay = date.year == today.year &&
               date.month == today.month &&
               date.day == today.day;
+          final isLate = rec.checkInTime != null && AttendanceRules.isLateCheckIn(rec.checkInTime!);
           result[d] = DayAttendanceInfo(
             day: d,
             date: date,
-            status: isCurrentDay ? 'present' : 'half_day',
+            status: (isCurrentDay && !isLate) ? 'present' : 'half_day',
             attendanceRecord: rec,
             leaveRequests: dayLeaves,
           );
@@ -486,8 +494,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     );
   }
 
-  // ===========================================================================
-  // 1. STATISTICS BADGES (Top Row)
+
   Widget _buildStatistics(
       Map<int, DayAttendanceInfo> monthData,
       AppThemeColors appColors,
@@ -720,8 +727,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                 .toList(),
           ),
           const SizedBox(height: 10),
-
-          // Grid Days
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -1177,21 +1182,28 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                     Row(
                       children: [
                         Text(
-                          _getStatusName(status),
+                          rec != null && rec.isCheckedIn && rec.isCompleted
+                              ? (rec.isFullDay ? 'FULL DAY' : 'HALF DAY')
+                              : _getStatusName(status).toUpperCase(),
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
                             color: color,
                           ),
                         ),
-                        if (status == 'half_day') ...[
+                        if (status == 'half_day' || (rec != null && rec.isCompleted && rec.isHalfDay)) ...[
                           const SizedBox(width: 6),
                           Text(
-                            '(Partial Day < 8h)',
+                            rec?.checkInTime != null && AttendanceRules.isLateCheckIn(rec!.checkInTime!)
+                                ? '(Late Check-In > 10:50)'
+                                : (rec?.checkOutTime != null && AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
+                                    ? '(Early Out < 18:30)'
+                                    : '(Partial Day)'),
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 10.5,
                               color: appColors.textMuted,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -1204,13 +1216,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           ),
 
           // Details depending on status
-          if (status == 'present' || status == 'half_day') ...[
+          if (status == 'present' || status == 'half_day' || (rec != null && rec.isCheckedIn)) ...[
             const SizedBox(height: 14),
             Divider(
               color: isDark ? Colors.white.withValues(alpha: 0.06) : appColors.borderLight,
               height: 1,
             ),
             const SizedBox(height: 12),
+            // Row 1: Check-In, Check-Out, Working Time
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1220,6 +1233,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                   Icons.login_rounded,
                   appColors.green,
                   appColors,
+                  subtitle: rec?.checkInTime != null
+                      ? (AttendanceRules.isLateCheckIn(rec!.checkInTime!) ? 'Late (>10:50)' : 'On-Time')
+                      : null,
+                  subtitleColor: rec?.checkInTime != null
+                      ? (AttendanceRules.isLateCheckIn(rec!.checkInTime!) ? appColors.yellow : appColors.green)
+                      : null,
                 ),
                 _buildTimeColumn(
                   'Check-Out',
@@ -1229,16 +1248,104 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                   Icons.logout_rounded,
                   appColors.red,
                   appColors,
+                  subtitle: rec?.checkOutTime != null
+                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!) ? 'Early (<18:30)' : 'Satisfied')
+                      : (rec?.isWorking == true ? 'Shift in progress' : null),
+                  subtitleColor: rec?.checkOutTime != null
+                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!) ? appColors.yellow : appColors.green)
+                      : null,
                 ),
                 _buildTimeColumn(
-                  'Total Hours',
-                  rec?.workingHours ?? '0h 0m',
+                  'Working',
+                  rec?.workingHours ??
+                      (rec?.checkInTime != null
+                          ? AttendanceRules.formatDurationHoursMinutes(rec!.effectiveWorkingDuration)
+                          : '0h 0m'),
                   Icons.timer_outlined,
                   appColors.primary,
                   appColors,
+                  isHighlight: true,
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            Divider(
+              color: isDark ? Colors.white.withValues(alpha: 0.06) : appColors.borderLight,
+              height: 1,
+            ),
+            const SizedBox(height: 12),
+            // Row 2: Break Time, Standard Time, Extra Time
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildTimeColumn(
+                  'Break',
+                  rec != null ? AttendanceRules.formatBreakDuration(rec.totalBreakDuration) : '0m',
+                  Icons.coffee_outlined,
+                  Colors.amber,
+                  appColors,
+                  subtitle: rec != null && rec.extraBreakMinutes > 0
+                      ? '+${rec.extraBreakMinutes}m extra'
+                      : 'Max 45m',
+                  subtitleColor: rec != null && rec.extraBreakMinutes > 0 ? Colors.amber : appColors.textMuted,
+                ),
+                _buildTimeColumn(
+                  'Standard',
+                  AttendanceRules.standardShiftFormatted,
+                  Icons.schedule_rounded,
+                  appColors.blue,
+                  appColors,
+                  subtitle: rec?.isWorking == true
+                      ? 'Rem: ${AttendanceRules.formatDurationHoursMinutes(AttendanceRules.calculateRemainingStandardTime(rec!.effectiveWorkingDuration))}'
+                      : (rec != null && rec.effectiveWorkingDuration.inHours >= 8 ? 'Target Met' : '8h Shift'),
+                  subtitleColor: appColors.textMuted,
+                ),
+                _buildTimeColumn(
+                  'Extra Time',
+                  rec?.formattedOvertime ?? '+00h 00m',
+                  Icons.more_time_rounded,
+                  AppColors.orange,
+                  appColors,
+                  isHighlight: (rec?.overtimeDuration.inMinutes ?? 0) > 0,
+                  subtitle: (rec?.overtimeDuration.inMinutes ?? 0) > 0 ? 'Past 06:30 PM' : 'No overtime',
+                  subtitleColor: (rec?.overtimeDuration.inMinutes ?? 0) > 0 ? AppColors.orange : appColors.textMuted,
+                ),
+              ],
+            ),
+            // Extra Time / Overtime Indicator if user worked after 06:30 PM
+            if ((rec?.overtimeDuration.inMinutes ?? 0) > 0) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.orange.withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.orange.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.more_time_rounded,
+                      size: 16,
+                      color: AppColors.orange,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Extra Time / Overtime: ${rec!.formattedOvertime} worked after 06:30 PM',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ] else if (status == 'absent' && dayLeaves.isEmpty) ...[
             const SizedBox(height: 12),
             Container(
@@ -1399,12 +1506,16 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       String time,
       IconData icon,
       Color color,
-      AppThemeColors appColors,
-      ) {
+      AppThemeColors appColors, {
+      String? subtitle,
+      Color? subtitleColor,
+      bool isHighlight = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
@@ -1424,9 +1535,20 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.bold,
-            color: appColors.textPrimary,
+            color: isHighlight ? color : appColors.textPrimary,
           ),
         ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: subtitleColor ?? appColors.textMuted,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1979,60 +2101,62 @@ class _EditLeaveSheetState extends State<_EditLeaveSheet> {
             const SizedBox(height: 16),
 
             // Buttons: Cancel and Save Changes
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _isSaving ? null : () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: appColors.textSecondary,
-                      side: BorderSide(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.1)
-                            : appColors.borderLight,
+            Expanded(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _isSaving ? null : () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: appColors.textSecondary,
+                        side: BorderSide(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.1)
+                              : appColors.borderLight,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _handleSave,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: appColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      onPressed: _isSaving ? null : _handleSave,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: appColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        elevation: 0,
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      elevation: 0,
-                    ),
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check_rounded, size: 18),
-                    label: Text(
-                      _isSaving ? 'Saving...' : 'Save Changes',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.check_rounded, size: 18),
+                      label: Text(
+                        _isSaving ? 'Saving...' : 'Save Changes',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

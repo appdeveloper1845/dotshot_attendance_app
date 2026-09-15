@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import '../utils/attendance_rules.dart';
 import 'location_service.dart';
 import 'face_recognition_service.dart';
 
@@ -58,24 +59,35 @@ class BreakRecord {
 /// Models an attendance log entry matching Firestore schema
 class AttendanceRecord {
   final String id;
+  final String? uid;
   final String employeeId;
   final String date; // YYYY-MM-DD
   final DateTime? checkInTime;
   final DateTime? checkOutTime;
   final String workingHours;
-  final String status; // 'Working', 'Present', 'Half Day', 'Leave'
+  final String status; // 'Working', 'FULL DAY', 'HALF DAY', 'Leave'
   final double? checkInLatitude;
   final double? checkInLongitude;
   final double? checkOutLatitude;
   final double? checkOutLongitude;
   final List<BreakRecord> breaks;
   final bool isOnBreak;
+  final int breakMinutes;
+  final int totalBreakMinutes;
+  final int standardWorkingMinutes;
+  final int extraTimeMinutes;
+  final String extraTime;
+  final String officeStartTime;
+  final String officeEndTime;
+  final DateTime? lastBreakStart;
+  final DateTime? lastBreakEnd;
   final String? leaveType;
   final String? leaveReason;
   final String? leaveStatus;
 
   const AttendanceRecord({
     required this.id,
+    this.uid,
     required this.employeeId,
     required this.date,
     this.checkInTime,
@@ -88,6 +100,15 @@ class AttendanceRecord {
     this.checkOutLongitude,
     this.breaks = const [],
     this.isOnBreak = false,
+    this.breakMinutes = 0,
+    this.totalBreakMinutes = 0,
+    this.standardWorkingMinutes = AttendanceRules.standardWorkingMinutes,
+    this.extraTimeMinutes = 0,
+    this.extraTime = '+00h 00m',
+    this.officeStartTime = '10:30 AM',
+    this.officeEndTime = '06:30 PM',
+    this.lastBreakStart,
+    this.lastBreakEnd,
     this.leaveType,
     this.leaveReason,
     this.leaveStatus,
@@ -110,14 +131,53 @@ class AttendanceRecord {
   /// Net working duration after subtracting all break durations
   Duration get effectiveWorkingDuration {
     if (checkInTime == null) return Duration.zero;
-    final end = checkOutTime ?? DateTime.now();
-    final gross = end.difference(checkInTime!);
-    final net = gross - totalBreakDuration;
-    return net.isNegative ? Duration.zero : net;
+    return AttendanceRules.calculateWorkingDuration(
+      checkInTime: checkInTime!,
+      checkOutTime: checkOutTime,
+      totalBreakDuration: totalBreakDuration,
+    );
   }
 
   BreakRecord? get currentActiveBreak =>
       breaks.where((b) => b.isOngoing).firstOrNull;
+
+  /// Total break minutes taken
+  int get actualBreakMinutes => totalBreakDuration.inMinutes;
+
+  /// Extra break minutes beyond allowed 45 minutes
+  int get extraBreakMinutes =>
+      (actualBreakMinutes - AttendanceRules.allowedBreakMinutes).clamp(0, 99999);
+
+  /// Extra break duration beyond 45 minutes
+  Duration get extraBreakDuration => Duration(minutes: extraBreakMinutes);
+
+  /// Overtime duration worked after 06:30 PM
+  Duration get overtimeDuration {
+    if (checkOutTime != null) {
+      return AttendanceRules.calculateOvertime(checkOutTime!);
+    }
+    if (checkInTime != null) {
+      return AttendanceRules.calculateOngoingOvertime();
+    }
+    return Duration(minutes: extraTimeMinutes);
+  }
+
+  /// Formatted overtime string, e.g. "+00h 15m" or "+01h 00m"
+  String get formattedOvertime => AttendanceRules.formatOvertime(overtimeDuration);
+
+  /// Whether attendance satisfies full day requirements
+  bool get isFullDay =>
+      status.toUpperCase() == AttendanceRules.statusFullDay ||
+      status.toLowerCase() == 'present';
+
+  /// Whether attendance resulted in half day
+  bool get isHalfDay => status.toUpperCase() == AttendanceRules.statusHalfDay;
+
+  /// Formatted working hours vs standard 8 hours slash display: "07h 30m / 08h 00m"
+  String get slashWorkingTimeDisplay {
+    final workStr = AttendanceRules.formatDurationHoursMinutes(effectiveWorkingDuration);
+    return '$workStr / ${AttendanceRules.standardShiftFormatted}';
+  }
 
   factory AttendanceRecord.fromFirestore(DocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
@@ -129,7 +189,7 @@ class AttendanceRecord {
       return null;
     }
 
-    final rawBreaks = data['breaks'];
+    final rawBreaks = data['breaks'] ?? data['breakSessions'];
     final List<BreakRecord> parsedBreaks = [];
     if (rawBreaks is List) {
       for (final item in rawBreaks) {
@@ -144,20 +204,69 @@ class AttendanceRecord {
     final bool isOnBreak = data['isOnBreak'] == true ||
         parsedBreaks.any((b) => b.isOngoing);
 
+    final int computedBreakMinutes = parsedBreaks.fold<int>(
+      0,
+      (total, b) => total + b.duration.inMinutes,
+    );
+
+    final int breakMins = (data['breakMinutes'] as num?)?.toInt() ??
+        (data['totalBreakMinutes'] as num?)?.toInt() ??
+        computedBreakMinutes;
+
+    final int totalBreakMins = (data['totalBreakMinutes'] as num?)?.toInt() ??
+        (data['breakMinutes'] as num?)?.toInt() ??
+        computedBreakMinutes;
+
+    final DateTime? checkIn = parseTimestamp(data['checkInTime']);
+    final DateTime? checkOut = parseTimestamp(data['checkOutTime']);
+
+    // Extra / Overtime calculation fallback
+    final int overtimeMins = (data['extraTimeMinutes'] as num?)?.toInt() ??
+        (data['overtimeMinutes'] as num?)?.toInt() ??
+        (checkOut != null ? AttendanceRules.calculateOvertime(checkOut).inMinutes : 0);
+
+    final String overtimeStr = data['extraTime']?.toString() ??
+        data['overtime']?.toString() ??
+        AttendanceRules.formatOvertime(Duration(minutes: overtimeMins));
+
+    final String rawStatus = data['status']?.toString() ?? 'Working';
+    final String resolvedStatus;
+    if (rawStatus.toLowerCase() == 'leave') {
+      resolvedStatus = AttendanceRules.statusLeave;
+    } else if (checkOut != null && checkIn != null) {
+      resolvedStatus = AttendanceRules.calculateFinalStatus(
+        checkInTime: checkIn,
+        checkOutTime: checkOut,
+      );
+    } else {
+      resolvedStatus = AttendanceRules.normalizeStatus(rawStatus);
+    }
+
     return AttendanceRecord(
       id: doc.id,
+      uid: data['uid']?.toString(),
       employeeId: data['employeeId']?.toString() ?? '',
       date: data['date']?.toString() ?? '',
-      checkInTime: parseTimestamp(data['checkInTime']),
-      checkOutTime: parseTimestamp(data['checkOutTime']),
+      checkInTime: checkIn,
+      checkOutTime: checkOut,
       workingHours: data['workingHours']?.toString() ?? '0h 0m',
-      status: data['status']?.toString() ?? 'Working',
+      status: resolvedStatus,
       checkInLatitude: (data['checkInLatitude'] as num?)?.toDouble(),
       checkInLongitude: (data['checkInLongitude'] as num?)?.toDouble(),
       checkOutLatitude: (data['checkOutLatitude'] as num?)?.toDouble(),
       checkOutLongitude: (data['checkOutLongitude'] as num?)?.toDouble(),
       breaks: parsedBreaks,
       isOnBreak: isOnBreak,
+      breakMinutes: breakMins,
+      totalBreakMinutes: totalBreakMins,
+      standardWorkingMinutes: (data['standardWorkingMinutes'] as num?)?.toInt() ??
+          AttendanceRules.standardWorkingMinutes,
+      extraTimeMinutes: overtimeMins,
+      extraTime: overtimeStr,
+      officeStartTime: data['officeStartTime']?.toString() ?? '10:30 AM',
+      officeEndTime: data['officeEndTime']?.toString() ?? '06:30 PM',
+      lastBreakStart: parseTimestamp(data['lastBreakStart']),
+      lastBreakEnd: parseTimestamp(data['lastBreakEnd']),
       leaveType: data['leaveType']?.toString(),
       leaveReason: data['leaveReason']?.toString(),
       leaveStatus: data['leaveStatus']?.toString(),
@@ -166,6 +275,7 @@ class AttendanceRecord {
 
   Map<String, dynamic> toMap() {
     return {
+      if (uid != null) 'uid': uid,
       'employeeId': employeeId,
       'date': date,
       'checkInTime': checkInTime != null ? Timestamp.fromDate(checkInTime!) : null,
@@ -177,13 +287,24 @@ class AttendanceRecord {
       'checkOutLatitude': checkOutLatitude,
       'checkOutLongitude': checkOutLongitude,
       'breaks': breaks.map((b) => b.toMap()).toList(),
+      'breakSessions': breaks.map((b) => b.toMap()).toList(),
       'isOnBreak': isOnBreak,
+      'breakMinutes': breakMinutes,
+      'totalBreakMinutes': totalBreakMinutes,
+      'standardWorkingMinutes': standardWorkingMinutes,
+      'extraTimeMinutes': extraTimeMinutes,
+      'extraTime': extraTime,
+      'officeStartTime': officeStartTime,
+      'officeEndTime': officeEndTime,
+      'lastBreakStart': lastBreakStart != null ? Timestamp.fromDate(lastBreakStart!) : null,
+      'lastBreakEnd': lastBreakEnd != null ? Timestamp.fromDate(lastBreakEnd!) : null,
       'leaveType': leaveType,
       'leaveReason': leaveReason,
       'leaveStatus': leaveStatus,
     };
   }
 }
+
 
 /// Represents an employee leave request linked to a date
 class LeaveRequest {
@@ -373,58 +494,119 @@ class AttendanceService {
     return 'EMP-$suffix';
   }
 
-  /// Register or update user face embedding in Firestore
-  /// Schema: users/{employeeId} -> { name, employeeId, faceEmbedding, createdAt, uid }
+  /// Register or update user face embedding in Firestore, securely locked to currentUser.uid.
+  /// Enforces cross-account uniqueness: A face already registered by another user cannot be registered.
   Future<void> registerFace({
     required String employeeId,
     required String name,
     required List<double> faceEmbedding,
   }) async {
-    final currentUid = _auth.currentUser?.uid ?? '';
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception(
+        'No authenticated user found. You must be logged in to register face biometrics.',
+      );
+    }
+
+    final currentUid = user.uid;
     final String cleanEmpId = employeeId.trim();
 
-    // 1. Save directly under users/{employeeId}
-    await _firestore.collection('users').doc(cleanEmpId).set({
+    // 1. Cross-Account Uniqueness Check:
+    // Ensure this face does not match any other user account's registered face (threshold >= 60%)
+    try {
+      final usersSnapshot = await _firestore.collection('users').get();
+      for (final doc in usersSnapshot.docs) {
+        final data = doc.data();
+        final docUid = data['uid']?.toString() ?? doc.id;
+        // Skip current user's own profile doc or employee ID mirror doc
+        if (docUid == currentUid || doc.id == currentUid) continue;
+
+        final rawEmbedding = data['faceEmbedding'];
+        if (rawEmbedding != null) {
+          final otherEmbedding = FaceRecognitionService.parseEmbedding(rawEmbedding);
+          if (otherEmbedding.isNotEmpty) {
+            final similarity = FaceRecognitionService.computeCosineSimilarity(
+              faceEmbedding,
+              otherEmbedding,
+            );
+            if (similarity >= FaceRecognitionService.matchThreshold) {
+              final otherName = data['Username'] ?? data['name'] ?? 'another account';
+              throw Exception(
+                'Face registration rejected: This face is already registered to another user account ($otherName). Each user must register their own unique face.',
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (e.toString().contains('Face registration rejected')) {
+        rethrow;
+      }
+      debugPrint('Warning during face uniqueness check: $e');
+    }
+
+    // 2. Save directly under users/{currentUid} as the primary canonical source of truth
+    await _firestore.collection('users').doc(currentUid).set({
+      'Username': name.trim(),
       'name': name.trim(),
       'employeeId': cleanEmpId,
+      'empId': cleanEmpId,
       'faceEmbedding': faceEmbedding,
-      'createdAt': FieldValue.serverTimestamp(),
+      'hasRegisteredFace': true,
+      'faceRegisteredAt': FieldValue.serverTimestamp(),
       'uid': currentUid,
     }, SetOptions(merge: true));
 
-    // 2. Also mirror to users/{uid} for existing profile lookups
-    if (currentUid.isNotEmpty && currentUid != cleanEmpId) {
-      await _firestore.collection('users').doc(currentUid).set({
-        'Username': name.trim(),
-        'employeeId': cleanEmpId,
-        'empId': cleanEmpId,
-        'faceEmbedding': faceEmbedding,
-        'hasRegisteredFace': true,
-      }, SetOptions(merge: true));
+    // 3. Mirror under users/{employeeId} only if not conflicting with another user
+    if (cleanEmpId.isNotEmpty && cleanEmpId != currentUid) {
+      try {
+        final empDoc = await _firestore.collection('users').doc(cleanEmpId).get();
+        final existingUid = empDoc.data()?['uid']?.toString();
+        if (!empDoc.exists || existingUid == null || existingUid == currentUid) {
+          await _firestore.collection('users').doc(cleanEmpId).set({
+            'Username': name.trim(),
+            'name': name.trim(),
+            'employeeId': cleanEmpId,
+            'faceEmbedding': faceEmbedding,
+            'hasRegisteredFace': true,
+            'faceRegisteredAt': FieldValue.serverTimestamp(),
+            'uid': currentUid,
+          }, SetOptions(merge: true));
+        }
+      } catch (e) {
+        debugPrint('Warning updating employee mirror doc: $e');
+      }
     }
   }
 
-  /// Get registered face embedding for an employee
-  Future<List<double>?> getRegisteredFaceEmbedding(String employeeId) async {
-    final String cleanEmpId = employeeId.trim();
+  /// Get registered face embedding strictly bound to the currently logged-in user account.
+  /// Prevents reading another user's face embedding.
+  Future<List<double>?> getRegisteredFaceEmbedding([String? employeeId]) async {
+    final currentUid = _auth.currentUser?.uid;
 
     try {
-      // 1. Check doc users/{employeeId}
-      final empDoc = await _firestore.collection('users').doc(cleanEmpId).get();
-      if (empDoc.exists) {
-        final raw = empDoc.data()?['faceEmbedding'];
-        final parsed = FaceRecognitionService.parseEmbedding(raw);
-        if (parsed.isNotEmpty) return parsed;
-      }
-
-      // 2. Check current auth UID doc users/{uid}
-      final currentUid = _auth.currentUser?.uid;
+      // 1. Primary canonical source of truth: currently authenticated user doc users/{currentUid}
       if (currentUid != null) {
         final uidDoc = await _firestore.collection('users').doc(currentUid).get();
         if (uidDoc.exists) {
           final raw = uidDoc.data()?['faceEmbedding'];
           final parsed = FaceRecognitionService.parseEmbedding(raw);
           if (parsed.isNotEmpty) return parsed;
+        }
+      }
+
+      // 2. Verified fallback: users/{employeeId}, only if document belongs to current user
+      final String cleanEmpId = (employeeId ?? '').trim();
+      if (cleanEmpId.isNotEmpty) {
+        final empDoc = await _firestore.collection('users').doc(cleanEmpId).get();
+        if (empDoc.exists) {
+          final docUid = empDoc.data()?['uid']?.toString();
+          // Security verification: NEVER load another user's face data
+          if (currentUid == null || docUid == null || docUid == currentUid) {
+            final raw = empDoc.data()?['faceEmbedding'];
+            final parsed = FaceRecognitionService.parseEmbedding(raw);
+            if (parsed.isNotEmpty) return parsed;
+          }
         }
       }
     } catch (e) {
@@ -478,6 +660,13 @@ class AttendanceService {
     required List<double> scannedEmbedding,
     LocationCheckResult? precheckedLocation,
   }) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      return AttendanceActionResult.fail(
+        message: 'Authentication required. Please log in to your account.',
+      );
+    }
+
     final String cleanEmpId = employeeId.trim();
     final String today = formatDateKey(DateTime.now());
     final String attendanceId = getAttendanceId(cleanEmpId, today);
@@ -494,12 +683,12 @@ class AttendanceService {
       );
     }
 
-    // 2. Fetch registered face embedding
+    // 2. Fetch registered face embedding strictly bound to current user
     final registeredEmbedding = await getRegisteredFaceEmbedding(cleanEmpId);
     if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
       return AttendanceActionResult.fail(
         message:
-            'No registered Face ID found for Employee ID: $cleanEmpId. Please register your face first.',
+            'No registered Face ID found for your account (${user.email ?? cleanEmpId}). Please register your face first.',
       );
     }
 
@@ -511,7 +700,8 @@ class AttendanceService {
 
     if (!match.isMatch) {
       return AttendanceActionResult.fail(
-        message: match.message,
+        message:
+            'Face Authentication Rejected: Detected face does not match the logged-in user account (${match.matchPercentage.toStringAsFixed(1)}% match, minimum 60% required).',
         matchPercentage: match.matchPercentage,
         distanceMeters: locationResult.distanceMeters,
       );
@@ -531,21 +721,33 @@ class AttendanceService {
       }
     }
 
-    // 5. Save Check-In to Firestore
+    // 5. Save Check-In to Firestore with current user UID
     final checkInTimestamp = FieldValue.serverTimestamp();
+    final DateTime checkInNow = DateTime.now();
     final data = {
+      'uid': user.uid,
       'employeeId': cleanEmpId,
       'date': today,
       'checkInTime': checkInTimestamp,
       'checkOutTime': null,
       'workingHours': '0h 0m',
-      'status': 'Working',
+      'status': AttendanceRules.statusWorking,
       'checkInLatitude': locationResult.latitude,
       'checkInLongitude': locationResult.longitude,
       'checkOutLatitude': null,
       'checkOutLongitude': null,
       'breaks': [],
+      'breakSessions': [],
       'isOnBreak': false,
+      'officeStartTime': '10:30 AM',
+      'officeEndTime': '06:30 PM',
+      'standardWorkingMinutes': AttendanceRules.standardWorkingMinutes,
+      'breakMinutes': 0,
+      'totalBreakMinutes': 0,
+      'extraTimeMinutes': 0,
+      'extraTime': '+00h 00m',
+      'lastBreakStart': null,
+      'lastBreakEnd': null,
     };
 
     await _firestore.collection('attendance').doc(attendanceId).set(
@@ -555,16 +757,24 @@ class AttendanceService {
 
     final updatedRecord = AttendanceRecord(
       id: attendanceId,
+      uid: user.uid,
       employeeId: cleanEmpId,
       date: today,
-      checkInTime: DateTime.now(),
+      checkInTime: checkInNow,
       checkOutTime: null,
       workingHours: '0h 0m',
-      status: 'Working',
+      status: AttendanceRules.statusWorking,
       checkInLatitude: locationResult.latitude,
       checkInLongitude: locationResult.longitude,
       breaks: const [],
       isOnBreak: false,
+      breakMinutes: 0,
+      totalBreakMinutes: 0,
+      standardWorkingMinutes: AttendanceRules.standardWorkingMinutes,
+      extraTimeMinutes: 0,
+      extraTime: '+00h 00m',
+      officeStartTime: '10:30 AM',
+      officeEndTime: '06:30 PM',
     );
 
     return AttendanceActionResult.ok(
@@ -591,15 +801,22 @@ class AttendanceService {
     required List<double> scannedEmbedding,
     LocationCheckResult? precheckedLocation,
   }) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      return AttendanceActionResult.fail(
+        message: 'Authentication required. Please log in to your account.',
+      );
+    }
+
     final String cleanEmpId = employeeId.trim();
     final String today = formatDateKey(DateTime.now());
     final String attendanceId = getAttendanceId(cleanEmpId, today);
 
-    // 1. Verify face scan (Threshold >= 60%)
+    // 1. Verify face scan strictly bound to current user (Threshold >= 60%)
     final registeredEmbedding = await getRegisteredFaceEmbedding(cleanEmpId);
     if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
       return AttendanceActionResult.fail(
-        message: 'No registered Face ID found for Employee ID: $cleanEmpId.',
+        message: 'No registered Face ID found for your account (${user.email ?? cleanEmpId}).',
       );
     }
 
@@ -610,7 +827,8 @@ class AttendanceService {
 
     if (!match.isMatch) {
       return AttendanceActionResult.fail(
-        message: match.message,
+        message:
+            'Face Authentication Rejected: Detected face does not match the logged-in user account (${match.matchPercentage.toStringAsFixed(1)}% match, minimum 60% required).',
         matchPercentage: match.matchPercentage,
       );
     }
@@ -638,6 +856,11 @@ class AttendanceService {
     }
 
     final existingRecord = AttendanceRecord.fromFirestore(doc);
+    if (existingRecord.uid != null && existingRecord.uid != user.uid) {
+      return AttendanceActionResult.fail(
+        message: 'Unauthorized: This attendance record belongs to another user account.',
+      );
+    }
     if (existingRecord.checkInTime == null) {
       return AttendanceActionResult.fail(
         message: 'No valid check-in time recorded for today.',
@@ -662,32 +885,52 @@ class AttendanceService {
     for (final b in updatedBreaks) {
       totalBreakMs += b.duration.inMilliseconds;
     }
-    final grossDuration = checkOutTime.difference(checkInTime);
-    final netDuration = grossDuration - Duration(milliseconds: totalBreakMs);
-    final Duration finalWorkDuration = netDuration.isNegative ? Duration.zero : netDuration;
+    final Duration totalBreakDuration = Duration(milliseconds: totalBreakMs);
+    final int totalBreakMinutes = totalBreakDuration.inMinutes;
 
-    final int totalMinutes = finalWorkDuration.inMinutes;
-    final int hours = totalMinutes ~/ 60;
-    final int minutes = totalMinutes % 60;
-    final String workingHoursStr = '${hours}h ${minutes}m';
+    // Net actual working duration
+    final Duration finalWorkDuration = AttendanceRules.calculateWorkingDuration(
+      checkInTime: checkInTime,
+      checkOutTime: checkOutTime,
+      totalBreakDuration: totalBreakDuration,
+    );
+    final String workingHoursStr = AttendanceRules.formatDurationHoursMinutes(finalWorkDuration);
 
-    // Target is 8 hours for full-day Present
-    final bool isFullDay = finalWorkDuration.inHours >= fullDayRequiredHours;
-    final String finalStatus = isFullDay ? 'Present' : 'Half Day';
+    // Final status using centralized rules:
+    // Check-In <= 10:50 AM AND Check-Out >= 06:30 PM -> FULL DAY
+    // If either condition fails -> HALF DAY
+    final String finalStatus = AttendanceRules.calculateFinalStatus(
+      checkInTime: checkInTime,
+      checkOutTime: checkOutTime,
+    );
+
+    // Overtime calculated strictly after 06:30 PM
+    final Duration overtime = AttendanceRules.calculateOvertime(checkOutTime);
+    final String overtimeStr = AttendanceRules.formatOvertime(overtime);
 
     // 5. Update Firestore record
     await _firestore.collection('attendance').doc(attendanceId).update({
+      'uid': user.uid,
       'checkOutTime': FieldValue.serverTimestamp(),
       'workingHours': workingHoursStr,
       'status': finalStatus,
       'isOnBreak': false,
+      'breakMinutes': totalBreakMinutes,
+      'totalBreakMinutes': totalBreakMinutes,
+      'extraTimeMinutes': overtime.inMinutes,
+      'extraTime': overtimeStr,
+      'officeStartTime': '10:30 AM',
+      'officeEndTime': '06:30 PM',
+      'standardWorkingMinutes': AttendanceRules.standardWorkingMinutes,
       'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
+      'breakSessions': updatedBreaks.map((b) => b.toMap()).toList(),
       'checkOutLatitude': locationResult.latitude,
       'checkOutLongitude': locationResult.longitude,
     });
 
     final updatedRecord = AttendanceRecord(
       id: attendanceId,
+      uid: user.uid,
       employeeId: cleanEmpId,
       date: today,
       checkInTime: checkInTime,
@@ -700,11 +943,19 @@ class AttendanceService {
       checkOutLongitude: locationResult.longitude,
       breaks: updatedBreaks,
       isOnBreak: false,
+      breakMinutes: totalBreakMinutes,
+      totalBreakMinutes: totalBreakMinutes,
+      standardWorkingMinutes: AttendanceRules.standardWorkingMinutes,
+      extraTimeMinutes: overtime.inMinutes,
+      extraTime: overtimeStr,
+      officeStartTime: '10:30 AM',
+      officeEndTime: '06:30 PM',
     );
 
+    final String overtimeSummary = overtime.inMinutes > 0 ? ' • Overtime: $overtimeStr' : '';
     return AttendanceActionResult.ok(
       message:
-          'Check-Out Complete: $workingHoursStr worked ($finalStatus). Day Completed!',
+          'Check-Out Complete: $workingHoursStr worked ($finalStatus)$overtimeSummary. Day Completed!',
       record: updatedRecord,
       matchPercentage: match.matchPercentage,
       distanceMeters: locationResult.distanceMeters,
@@ -746,11 +997,38 @@ class AttendanceService {
 
       await docRef.update({
         'isOnBreak': true,
+        'lastBreakStart': Timestamp.fromDate(now),
         'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
+        'breakSessions': updatedBreaks.map((b) => b.toMap()).toList(),
       });
+
+      final updatedRecord = AttendanceRecord(
+        id: attendanceId,
+        uid: record.uid,
+        employeeId: cleanEmpId,
+        date: today,
+        checkInTime: record.checkInTime,
+        checkOutTime: null,
+        workingHours: record.workingHours,
+        status: record.status,
+        checkInLatitude: record.checkInLatitude,
+        checkInLongitude: record.checkInLongitude,
+        breaks: updatedBreaks,
+        isOnBreak: true,
+        breakMinutes: record.breakMinutes,
+        totalBreakMinutes: record.totalBreakMinutes,
+        standardWorkingMinutes: record.standardWorkingMinutes,
+        extraTimeMinutes: record.extraTimeMinutes,
+        extraTime: record.extraTime,
+        officeStartTime: record.officeStartTime,
+        officeEndTime: record.officeEndTime,
+        lastBreakStart: now,
+        lastBreakEnd: record.lastBreakEnd,
+      );
 
       return AttendanceActionResult.ok(
         message: 'Break started at ${_formatTime(now)}.',
+        record: updatedRecord,
       );
     } catch (e) {
       debugPrint('Error starting break: $e');
@@ -795,15 +1073,50 @@ class AttendanceService {
         }
       }
 
+      int totalBreakMs = 0;
+      for (final b in updatedBreaks) {
+        totalBreakMs += b.duration.inMilliseconds;
+      }
+      final int totalBreakMinutes = (totalBreakMs / (60 * 1000)).round();
+
       await docRef.update({
         'isOnBreak': false,
+        'lastBreakEnd': Timestamp.fromDate(now),
+        'breakMinutes': totalBreakMinutes,
+        'totalBreakMinutes': totalBreakMinutes,
         'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
+        'breakSessions': updatedBreaks.map((b) => b.toMap()).toList(),
       });
+
+      final updatedRecord = AttendanceRecord(
+        id: attendanceId,
+        uid: record.uid,
+        employeeId: cleanEmpId,
+        date: today,
+        checkInTime: record.checkInTime,
+        checkOutTime: null,
+        workingHours: record.workingHours,
+        status: record.status,
+        checkInLatitude: record.checkInLatitude,
+        checkInLongitude: record.checkInLongitude,
+        breaks: updatedBreaks,
+        isOnBreak: false,
+        breakMinutes: totalBreakMinutes,
+        totalBreakMinutes: totalBreakMinutes,
+        standardWorkingMinutes: record.standardWorkingMinutes,
+        extraTimeMinutes: record.extraTimeMinutes,
+        extraTime: record.extraTime,
+        officeStartTime: record.officeStartTime,
+        officeEndTime: record.officeEndTime,
+        lastBreakStart: record.lastBreakStart,
+        lastBreakEnd: now,
+      );
 
       final minutes = lastBreakDuration.inMinutes;
       final durStr = minutes < 1 ? '< 1m' : '${minutes}m';
       return AttendanceActionResult.ok(
         message: 'Resumed work! Break was $durStr.',
+        record: updatedRecord,
       );
     } catch (e) {
       debugPrint('Error resuming from break: $e');
