@@ -99,6 +99,7 @@ class AttendanceRules {
   ///
   /// IF checkInTime > 10:50 AM -> HALF DAY
   /// ELSE IF checkOutTime < 06:30 PM -> HALF DAY
+  /// ELSE IF checkOutTime < 06:30 PM -> HALF DAY
   /// ELSE -> FULL DAY
   ///
   /// Overtime does NOT compensate for late check-in or early check-out.

@@ -508,7 +508,7 @@ class BiometricLogItem extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Text(
                 hours,
                 style: const TextStyle(

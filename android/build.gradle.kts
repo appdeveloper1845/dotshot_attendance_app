@@ -1,12 +1,7 @@
 plugins {
-    // ...
-
-    // Add the dependency for the Google services Gradle plugin
     id("com.google.gms.google-services") version "4.5.0" apply false
-
+    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
 }
-
-
 
 allprojects {
     repositories {
@@ -27,6 +22,18 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+}
+
+subprojects {
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        compilerOptions {
+            if (project.name == "tflite_flutter") {
+                jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+            } else {
+                jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            }
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {

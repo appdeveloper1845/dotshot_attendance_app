@@ -5,18 +5,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../attendance_widgets.dart';
+import '../core/config/face_recognition_config.dart';
 import '../core/services/attendance_service.dart';
 import '../core/services/face_recognition_service.dart';
+import '../core/services/liveness_service.dart';
+import '../core/services/mobile_face_embedding_service.dart';
+import '../navigation_bar/navigation_bar_page.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class FaceRegistrationPage extends StatefulWidget {
   final String? initialEmployeeId;
   final String? initialName;
+  final bool fromSignUp;
 
   const FaceRegistrationPage({
     super.key,
     this.initialEmployeeId,
     this.initialName,
+    this.fromSignUp = false,
   });
 
   @override
@@ -35,6 +41,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   bool _faceDetected = false;
   String _detectionStatus = 'Position your face inside the frame';
   Face? _lastDetectedFace;
+  CameraImage? _lastCameraImage;
 
   @override
   void initState() {
@@ -42,6 +49,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     _empIdController = TextEditingController(text: widget.initialEmployeeId ?? '');
     _nameController = TextEditingController(text: widget.initialName ?? '');
 
+    FaceRecognitionService.instance.initializeModel();
     _prefillUserInfo();
     _initializeCamera();
   }
@@ -67,6 +75,12 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
           }
         }
       });
+    }
+
+    // Check if the current user already has a registered face
+    final existingEmb = await AttendanceService.instance.getRegisteredFaceEmbedding();
+    if (existingEmb != null && existingEmb.isNotEmpty && mounted) {
+      _showSnackBar('Face already registered for this account.');
     }
   }
 
@@ -143,22 +157,39 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
       if (!mounted) return;
 
-      if (faces.isNotEmpty) {
-        final face = faces.first;
-        final bool isGoodSize =
-            face.boundingBox.width > 90 && face.boundingBox.height > 90;
-
-        setState(() {
-          _faceDetected = isGoodSize;
-          _lastDetectedFace = face;
-          _detectionStatus = isGoodSize
-              ? 'Face Detected! Ready to register.'
-              : 'Move closer to the camera';
-        });
-      } else {
+      if (faces.isEmpty) {
         setState(() {
           _faceDetected = false;
-          _detectionStatus = 'Looking for face... Keep centered';
+          _lastDetectedFace = null;
+          _detectionStatus = 'No face detected. Please look at the camera.';
+        });
+      } else if (faces.length > 1) {
+        setState(() {
+          _faceDetected = false;
+          _lastDetectedFace = null;
+          _detectionStatus = 'Only one person should be visible.';
+        });
+      } else {
+        final face = faces.first;
+        final bool isGoodSize =
+            face.boundingBox.width >= FaceRecognitionConfig.minFaceDimension &&
+            face.boundingBox.height >= FaceRecognitionConfig.minFaceDimension;
+        final bool isGoodPose = LivenessService.instance.isFrontalPose(
+          face,
+          maxAngle: FaceRecognitionConfig.maxHeadEulerAngle,
+        );
+
+        setState(() {
+          _faceDetected = isGoodSize && isGoodPose;
+          _lastDetectedFace = face;
+          _lastCameraImage = image;
+          if (!isGoodSize) {
+            _detectionStatus = 'Move closer to the camera';
+          } else if (!isGoodPose) {
+            _detectionStatus = 'Please look straight at the camera';
+          } else {
+            _detectionStatus = 'Face Detected! Ready to register.';
+          }
         });
       }
     } catch (e) {
@@ -172,9 +203,18 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     if (!_formKey.currentState!.validate()) return;
     if (_isRegistering) return;
 
-    if (!_faceDetected || _lastDetectedFace == null) {
+    if (!_faceDetected || _lastDetectedFace == null || _lastCameraImage == null) {
       _showSnackBar(
         'Please position your face clearly in the circle before capturing.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!FaceRecognitionService.instance.isModelReady) {
+      _showSnackBar(
+        MobileFaceEmbeddingService.instance.initErrorMessage ??
+            'MobileFaceNet model is not loaded. Please ensure the model file is placed in assets/models/.',
         isError: true,
       );
       return;
@@ -191,15 +231,23 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     });
 
     try {
-      // 1. Generate normalized 128-dimensional embedding from detected face landmarks
-      final embedding = FaceRecognitionService.instance
-          .generateLandmarkEmbedding(_lastDetectedFace!);
+      final frontCamera = _cameras.firstWhere(
+        (cam) => cam.lensDirection == CameraLensDirection.front,
+        orElse: () => _cameras.first,
+      );
+
+      // 1. Generate normalized MobileFaceNet embedding from live camera frame
+      final embedding = FaceRecognitionService.instance.generateEmbeddingFromCamera(
+        cameraImage: _lastCameraImage!,
+        face: _lastDetectedFace!,
+        sensorOrientation: frontCamera.sensorOrientation,
+        isFrontCamera: frontCamera.lensDirection == CameraLensDirection.front,
+      );
 
       final String empId = _empIdController.text.trim();
       final String name = _nameController.text.trim();
 
       // 2. Save user + embedding securely in Firebase Firestore bound to user.uid
-      // Also performs cross-account uniqueness check to prevent proxy face registration.
       await AttendanceService.instance.registerFace(
         employeeId: empId,
         name: name,
@@ -211,7 +259,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       debugPrint('Registration error: $e');
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       if (mounted) {
-        if (errorMsg.contains('Face registration rejected')) {
+        if (errorMsg.contains('already registered') || errorMsg.contains('rejected')) {
           _showDuplicateFaceDialog(errorMsg);
         } else {
           _showSnackBar(errorMsg, isError: true);
@@ -264,7 +312,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Face ID Registered!',
+                'Face registered successfully.',
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 18,
@@ -282,11 +330,19 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
               ),
               const SizedBox(height: 22),
               OrangeButton(
-                text: 'Done & Return',
+                text: widget.fromSignUp ? 'Continue to App' : 'Done & Return',
                 icon: Icons.check,
                 onTap: () {
                   Navigator.pop(context); // close dialog
-                  Navigator.pop(context, true); // return success
+                  if (widget.fromSignUp) {
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NavigationBarPage()),
+                      (route) => false,
+                    );
+                  } else {
+                    Navigator.pop(context, true); // return success
+                  }
                 },
               ),
             ],
@@ -333,18 +389,20 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
               ),
               const SizedBox(height: 10),
               Text(
-                message,
+                message.contains('already registered')
+                    ? 'This face is already registered with another account.'
+                    : message,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.4,
                 ),
               ),
               const SizedBox(height: 22),
               OrangeButton(
-                text: 'Dismiss',
-                icon: Icons.close,
+                text: 'Try Again',
+                icon: Icons.refresh_rounded,
                 onTap: () => Navigator.pop(context),
               ),
             ],
@@ -371,7 +429,18 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   void dispose() {
     _empIdController.dispose();
     _nameController.dispose();
-    _cameraController?.dispose();
+    final controller = _cameraController;
+    _cameraController = null;
+    if (controller != null) {
+      try {
+        if (controller.value.isStreamingImages) {
+          controller.stopImageStream();
+        }
+      } catch (_) {}
+      try {
+        controller.dispose();
+      } catch (_) {}
+    }
     super.dispose();
   }
 
@@ -390,6 +459,24 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         centerTitle: false,
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
+        actions: widget.fromSignUp
+            ? [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const NavigationBarPage(),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    'Skip',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ]
+            : null,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -623,3 +710,4 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     );
   }
 }
+

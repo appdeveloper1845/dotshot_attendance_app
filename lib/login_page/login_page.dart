@@ -1,8 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../change_password/change_password_page.dart';
 import '../core/core.dart';
+import '../face_registration/face_registration_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
 import '../sign_up/sign_up_page.dart';
 
@@ -49,12 +51,37 @@ class _LoginPageState extends State<LoginPage> {
       final User? firebaseUser = userCredential.user;
       if (!mounted) return;
       if (firebaseUser != null) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => NavigationBarPage(),
-          ),
-        );
+        // Check whether this UID already has a registered face
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(firebaseUser.uid)
+            .get();
+
+        final data = userDoc.data();
+        final bool isCurrentVersion =
+            data?['faceModelVersion'] == FaceRecognitionConfig.currentModelVersion;
+        final hasFace = userDoc.exists &&
+            isCurrentVersion &&
+            (data?['faceRegistered'] == true ||
+                (data?['faceEmbedding'] is List &&
+                    (data?['faceEmbedding'] as List).isNotEmpty));
+
+        if (!mounted) return;
+        if (!hasFace) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const FaceRegistrationPage(fromSignUp: true),
+            ),
+          );
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const NavigationBarPage(),
+            ),
+          );
+        }
       }
     } on FirebaseAuthException catch (e) {
       debugPrint('Login Error: ${e.code}');

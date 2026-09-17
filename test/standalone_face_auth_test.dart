@@ -1,106 +1,169 @@
-import '../lib/core/services/face_recognition_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:dot_shot_digital_attendance/core/config/face_recognition_config.dart';
+import 'package:dot_shot_digital_attendance/core/services/face_recognition_service.dart';
+import 'package:dot_shot_digital_attendance/core/services/mobile_face_embedding_service.dart';
+
+List<double> _createVector(int dimension, int seed, {double noise = 0.0}) {
+  final list = List<double>.generate(dimension, (i) {
+    if (i == (seed * 3) % dimension) return 0.85 + noise;
+    if (i == (seed * 7) % dimension) return 0.65 - noise;
+    if (i == (seed * 11) % dimension) return 0.45 + noise;
+    if (i == (seed * 13) % dimension) return 0.25 - noise;
+    if (i == (seed * 17) % dimension) return -0.55 + noise;
+    return 0.01 * (i % 7);
+  });
+  return MobileFaceEmbeddingService.l2Normalize(list);
+}
 
 void main() {
-  int passed = 0;
-  int failed = 0;
+  group('MobileFaceNet Face Recognition & Security Architecture Tests', () {
+    test('Face recognition configuration constants and versions are valid', () {
+      expect(FaceRecognitionConfig.matchThreshold, 0.65);
+      expect(FaceRecognitionConfig.requiredConsecutiveMatches, 3);
+      expect(FaceRecognitionConfig.currentModelVersion, 'mobilefacenet_v1');
+      expect(FaceRecognitionConfig.legacyModelVersion, 'legacy_landmark_v1');
+      expect(FaceRecognitionConfig.maxOfficeDistanceMeters, 50.0);
+    });
 
-  void assertTest(String name, bool condition) {
-    if (condition) {
-      print('PASS: $name');
-      passed++;
-    } else {
-      print('FAIL: $name');
-      failed++;
-    }
-  }
+    test('Strict vector validation: rejects empty, NaN, and Infinity', () {
+      final validVec = _createVector(128, 1);
+      final nanVec = [0.1, double.nan, 0.5];
+      final infVec = [0.1, double.infinity, 0.5];
+      final emptyVec = <double>[];
 
-  print('--- Running User-Linked Face Authentication & Anti-Proxy Tests ---');
+      expect(FaceRecognitionService.isValidEmbedding(validVec), isTrue);
+      expect(FaceRecognitionService.isValidEmbedding(nanVec), isFalse);
+      expect(FaceRecognitionService.isValidEmbedding(infVec), isFalse);
+      expect(FaceRecognitionService.isValidEmbedding(emptyVec), isFalse);
+      expect(FaceRecognitionService.isValidEmbedding(null), isFalse);
 
-  // 1. Threshold verification
-  assertTest(
-    'Face recognition threshold is 0.60 (60%)',
-    FaceRecognitionService.matchThreshold == 0.60,
-  );
+      // Comparing invalid vectors must strictly fail
+      final resultNan = FaceRecognitionService.compareEmbeddings(nanVec, validVec);
+      expect(resultNan.isMatch, isFalse);
+      expect(resultNan.matchPercentage, 0.0);
+    });
 
-  // 2. Generate simulated biometric vectors
-  // User 1 base registered face
-  final user1RegisteredFace = FaceRecognitionService.l2Normalize([
-    0.8, 0.6, 0.4, 0.2, 0.1, 0.5, 0.7, 0.3
-  ]);
+    test('Strict dimensional equality: differing dimensions are rejected (128 vs 192)', () {
+      final vec128 = _createVector(128, 1);
+      final vec192 = _createVector(192, 1);
 
-  // User 1 scanned face (slight angle/lighting variation: cosine sim ~0.99)
-  final user1ScannedFace = FaceRecognitionService.l2Normalize([
-    0.82, 0.59, 0.38, 0.21, 0.11, 0.49, 0.71, 0.31
-  ]);
+      final result = FaceRecognitionService.compareEmbeddings(vec128, vec192);
+      expect(result.isMatch, isFalse);
+      expect(result.matchPercentage, 0.0);
+      expect(result.message, contains('dimension mismatch'));
+    });
 
-  // User 2 face (different person: cosine sim ~0.2)
-  final user2Face = FaceRecognitionService.l2Normalize([
-    -0.2, 0.1, 0.8, 0.6, 0.7, -0.1, 0.2, 0.8
-  ]);
+    test('Same user face matches registered template (similarity >= threshold)', () {
+      final userRegistered = _createVector(128, 1);
+      final userLiveScan = _createVector(128, 1, noise: 0.02);
 
-  // 3. User 1 authentication on User 1 account
-  final user1Result = FaceRecognitionService.compareEmbeddings(
-    user1ScannedFace,
-    user1RegisteredFace,
-  );
-  assertTest(
-    'User 1 face passes authentication on User 1 account (match >= 60%)',
-    user1Result.isMatch == true && user1Result.matchPercentage >= 60.0,
-  );
+      final result = FaceRecognitionService.compareEmbeddings(userLiveScan, userRegistered);
+      expect(result.isMatch, isTrue);
+      expect(result.similarity, greaterThanOrEqualTo(FaceRecognitionConfig.matchThreshold));
+      expect(result.matchPercentage, greaterThanOrEqualTo(65.0));
+    });
 
-  // 4. User 2 face presented on User 1 account (IMPERSONATION ATTEMPT)
-  final proxyResult = FaceRecognitionService.compareEmbeddings(
-    user2Face,
-    user1RegisteredFace,
-  );
-  assertTest(
-    'User 2 face is strictly REJECTED on User 1 account (match < 60%)',
-    proxyResult.isMatch == false && proxyResult.matchPercentage < 60.0,
-  );
+    test('Different user face is strictly rejected (impersonation / proxy attack)', () {
+      final user1Registered = _createVector(128, 1);
+      final user2LiveScan = _createVector(128, 2);
 
-  // 5. Anti-Proxy Cross-Account Uniqueness Test:
-  // When User 2 tries to register User 1's face, system must detect duplicate
-  final registeredUsersMap = <String, List<double>>{
-    'user-1-uid': user1RegisteredFace,
-    'user-2-uid': user2Face,
-  };
+      final result = FaceRecognitionService.compareEmbeddings(user2LiveScan, user1Registered);
+      expect(result.isMatch, isFalse);
+      expect(result.similarity, lessThan(FaceRecognitionConfig.matchThreshold));
+    });
 
-  final duplicateMatch = FaceRecognitionService.findMatchingKey(
-    user1ScannedFace,
-    registeredUsersMap,
-  );
-  assertTest(
-    'findMatchingKey identifies existing account when a duplicate face is registered',
-    duplicateMatch == 'user-1-uid',
-  );
+    test('Multi-frame simulation: 3 consecutive matches pass; single mismatch resets counter', () {
+      final userRegistered = _createVector(128, 10);
+      final matchingFrame = _createVector(128, 10, noise: 0.01);
+      final nonMatchingFrame = _createVector(128, 99);
 
-  // 6. Completely unique face registration
-  final user3UniqueFace = FaceRecognitionService.l2Normalize([
-    0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0
-  ]);
-  final uniqueMatch = FaceRecognitionService.findMatchingKey(
-    user3UniqueFace,
-    registeredUsersMap,
-  );
-  assertTest(
-    'findMatchingKey returns null when face is unique across all user accounts',
-    uniqueMatch == null,
-  );
+      int consecutiveMatches = 0;
+      bool verified = false;
 
-  // 7. Security: Empty embedding must fail
-  final emptyResult = FaceRecognitionService.compareEmbeddings(
-    user1ScannedFace,
-    [],
-  );
-  assertTest(
-    'Missing or empty embedding returns isMatch == false',
-    emptyResult.isMatch == false && emptyResult.matchPercentage == 0.0,
-  );
+      void processFrame(List<double> scanned) {
+        final match = FaceRecognitionService.compareEmbeddings(scanned, userRegistered);
+        if (match.isMatch) {
+          consecutiveMatches++;
+          if (consecutiveMatches >= FaceRecognitionConfig.requiredConsecutiveMatches) {
+            verified = true;
+          }
+        } else {
+          consecutiveMatches = 0;
+        }
+      }
 
-  print('------------------------------------------------------------------');
-  print('Result: $passed passed, $failed failed');
+      // Frame 1: Match
+      processFrame(matchingFrame);
+      expect(consecutiveMatches, 1);
+      expect(verified, isFalse);
 
-  if (failed > 0) {
-    throw Exception('$failed tests failed!');
-  }
+      // Frame 2: Match
+      processFrame(matchingFrame);
+      expect(consecutiveMatches, 2);
+      expect(verified, isFalse);
+
+      // Frame 3: Mismatch! Counter must reset to 0
+      processFrame(nonMatchingFrame);
+      expect(consecutiveMatches, 0);
+      expect(verified, isFalse);
+
+      // Frame 4: Match again
+      processFrame(matchingFrame);
+      expect(consecutiveMatches, 1);
+      expect(verified, isFalse);
+
+      // Frame 5: Match
+      processFrame(matchingFrame);
+      expect(consecutiveMatches, 2);
+      expect(verified, isFalse);
+
+      // Frame 6: Match (3rd consecutive match) -> Verified!
+      processFrame(matchingFrame);
+      expect(consecutiveMatches, 3);
+      expect(verified, isTrue);
+    });
+
+    test('Model version validation: legacy_landmark_v1 is distinguished from mobilefacenet_v1', () {
+      const String legacyVersion = 'legacy_landmark_v1';
+      const String currentVersion = 'mobilefacenet_v1';
+
+      expect(legacyVersion != FaceRecognitionConfig.currentModelVersion, isTrue);
+      expect(currentVersion == FaceRecognitionConfig.currentModelVersion, isTrue);
+    });
+
+    test('Multi-User Security: 20 distinct users authenticate only on their own accounts', () {
+      final Map<String, List<double>> twentyUsers = {};
+      for (int i = 1; i <= 20; i++) {
+        twentyUsers['user-$i-uid'] = _createVector(128, i);
+      }
+
+      for (int i = 1; i <= 20; i++) {
+        final myUid = 'user-$i-uid';
+        final myRegistered = twentyUsers[myUid]!;
+        final myScan = _createVector(128, i, noise: 0.01);
+
+        // Authenticates on own account
+        final ownResult = FaceRecognitionService.compareEmbeddings(myScan, myRegistered);
+        expect(
+          ownResult.isMatch,
+          isTrue,
+          reason: 'User $i must successfully authenticate on own account',
+        );
+
+        // Rejected on all other 19 accounts
+        for (int j = 1; j <= 20; j++) {
+          if (i == j) continue;
+          final otherUid = 'user-$j-uid';
+          final otherRegistered = twentyUsers[otherUid]!;
+
+          final crossResult = FaceRecognitionService.compareEmbeddings(myScan, otherRegistered);
+          expect(
+            crossResult.isMatch,
+            isFalse,
+            reason: 'User $i face must be rejected when punching for user $j',
+          );
+        }
+      }
+    });
+  });
 }

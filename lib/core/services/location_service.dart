@@ -129,7 +129,8 @@ class LocationService {
       if (distance <= maxOfficeDistanceMeters) {
         return LocationCheckResult.success(
           distanceMeters: distance,
-          latitude: position.latitude,
+          latitude:
+          position.latitude,
           longitude: position.longitude,
         );
       } else {

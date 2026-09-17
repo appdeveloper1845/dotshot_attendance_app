@@ -35,6 +35,10 @@ dependencies:
   skeletonizer: ^2.1.3
   image_cropper: ^12.2.1
 
+  # TensorFlow Lite & Image Processing
+  tflite_flutter:
+  image: ^4.10.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -81,3 +85,5 @@ flutter:
   assets:
     - all/images/dot_shot_logo.png
     - all/images/dot_shot_digital_image.png
+    - assets/models/
+    - assets/models/mobile_face_net.tflite

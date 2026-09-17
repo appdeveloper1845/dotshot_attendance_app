@@ -11,4 +11,5 @@ export 'widgets/app_text_field.dart';
 export 'widgets/custom_app_bar.dart';
 export 'widgets/app_card.dart';
 export 'widgets/status_badge.dart';
+export 'config/face_recognition_config.dart';
 export 'widgets/section_header.dart';

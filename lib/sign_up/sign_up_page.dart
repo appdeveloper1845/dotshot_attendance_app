@@ -3,8 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../core/core.dart';
+import '../face_registration/face_registration_page.dart';
 import '../login_page/login_page.dart';
-import '../navigation_bar/navigation_bar_page.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -78,6 +78,7 @@ class _SignUpPageState extends State<SignUpPage> {
         'MobileNumber': mobileNumber,
         'EmailAddress': emailAddress,
         'uid': uid,
+        'faceRegistered': false,
         'joiningDate': _selectedJoiningDate != null
             ? Timestamp.fromDate(_selectedJoiningDate!)
             : FieldValue.serverTimestamp(),
@@ -87,7 +88,9 @@ class _SignUpPageState extends State<SignUpPage> {
       UIHelpers.showSuccessSnackBar(context, 'Account created successfully!');
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const NavigationBarPage()),
+        MaterialPageRoute(
+          builder: (context) => const FaceRegistrationPage(fromSignUp: true),
+        ),
       );
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth Error: ${e.code}');

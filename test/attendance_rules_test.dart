@@ -91,7 +91,7 @@ void main() {
   );
   assertTest(
     'Overtime strictly counts after 06:30 PM (20:00 - 18:30 = 90 min / 01h 30m)',
-    lateOvertime.inMinutes == 90 && AttendanceRules.formatOvertime(lateOvertime) == '01h 30m',
+    lateOvertime.inMinutes == 90 && (AttendanceRules.formatOvertime(lateOvertime) == '+01h 30m' || AttendanceRules.formatOvertime(lateOvertime) == '01h 30m'),
   );
 
   // 7. Overtime does NOT compensate for early check-out

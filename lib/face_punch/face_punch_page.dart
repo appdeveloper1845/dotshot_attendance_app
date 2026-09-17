@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../attendance_widgets.dart';
 import '../common_widget/app_avatar.dart';
+import '../core/config/face_recognition_config.dart';
 import '../core/controllers/eod_controller.dart';
 import '../core/services/attendance_service.dart';
 import '../core/services/location_service.dart';
@@ -60,7 +61,6 @@ class _HomePageState extends State<HomePage> {
   int _workSeconds = 0;
   DateTime? _checkInTime;
   DateTime? _checkOutTime;
-  String _liveClockStr = '';
   bool _cameraLoading = true;
   bool _isActionLoading = false;
   String _currentEmployeeId = 'EMP001';
@@ -78,17 +78,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _startLiveClock() {
-    _updateClock();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
-        _updateClock();
+        setState(() {});
       }
-    });
-  }
-
-  void _updateClock() {
-    setState(() {
-      _liveClockStr = _currentTime();
     });
   }
 
@@ -241,19 +234,6 @@ class _HomePageState extends State<HomePage> {
         '${secs.toString().padLeft(2, '0')}';
   }
 
-  String _currentTime() {
-    final now = DateTime.now();
-    final hour = now.hour > 12
-        ? now.hour - 12
-        : now.hour == 0
-        ? 12
-        : now.hour;
-
-    final minute = now.minute.toString().padLeft(2, '0');
-    final period = now.hour >= 12 ? 'PM' : 'AM';
-    return '$hour:$minute $period';
-  }
-
   void _showAuthenticationFailedDialog(String actionName) {
     final colors = context.appColors;
     showDialog(
@@ -305,115 +285,130 @@ class _HomePageState extends State<HomePage> {
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showMessage('Authentication required. Please log in to your account.');
+      _showMessage('No authenticated user found. Please log in.');
       return;
     }
 
-    final registeredEmbedding = await AttendanceService.instance
-        .getRegisteredFaceEmbedding(_currentEmployeeId);
+    setState(() => _isActionLoading = true);
+    try {
+      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+      final registeredEmbedding = await AttendanceService.instance
+          .getRegisteredFaceEmbedding(empId);
 
-    if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
-      if (!mounted) return;
-      final bool? goToEnroll = await showDialog<bool>(
-        context: context,
-        builder: (_) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text('Face Registration Required'),
-          content: Text(
-            'No registered Face ID was found for $_currentEmployeeId. You must register your face before checking in.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+      if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
+        if (!mounted) return;
+        final version = await AttendanceService.instance.getRegisteredFaceModelVersion(empId);
+        if (!mounted) return;
+        final bool isLegacy = version != null && version != FaceRecognitionConfig.currentModelVersion;
+
+        final bool? goToEnroll = await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.orange,
-                foregroundColor: Colors.white,
+            title: Text(isLegacy ? 'Face Re-Registration Required' : 'Face Registration Required'),
+            content: Text(
+              isLegacy
+                  ? 'Your biometric face profile was registered with an older format. Please re-register your face using the upgraded MobileFaceNet scanner.'
+                  : 'Please register your face before checking attendance.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
               ),
-              child: const Text('Register Face Now'),
-            ),
-          ],
-        ),
-      );
-
-      if (goToEnroll == true && mounted) {
-        final enrolled = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                FaceRegistrationPage(initialEmployeeId: _currentEmployeeId),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.orange,
+                  foregroundColor: Colors.white,
+                ),
+                child: Text(isLegacy ? 'Re-Register Face' : 'Register Face Now'),
+              ),
+            ],
           ),
         );
-        if (enrolled == true) {
-          await _initAttendanceSync();
+
+        if (goToEnroll == true && mounted) {
+          final enrolled = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FaceRegistrationPage(initialEmployeeId: empId),
+            ),
+          );
+          if (enrolled == true) {
+            await _initAttendanceSync();
+          }
         }
+        return;
       }
-      return;
-    }
 
-    // 1. GPS Verification (Must be within 50m)
-    setState(() => _isActionLoading = true);
-    final locationResult = await LocationService.instance
-        .checkOfficeProximity();
-    setState(() => _isActionLoading = false);
+      // 1. GPS Verification (Must be within 50m)
+      final locationResult = await LocationService.instance
+          .checkOfficeProximity();
 
-    if (!locationResult.isWithinOffice) {
-      _showMessage(
-        locationResult.errorMessage ??
-            'GPS Check Rejected: You must be within 50m of office to check in.',
-      );
-      return;
-    }
+      if (!locationResult.isWithinOffice) {
+        _showMessage(
+          locationResult.errorMessage ??
+              'GPS Check Rejected: You must be within 50m of office to check in.',
+        );
+        return;
+      }
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    // 2. Face Scanner (Compare against registered user, Match must be >= 60%)
-    final FaceScanResult? scanResult = await Navigator.push<FaceScanResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => FaceScannerPage(
-          isCheckIn: true,
-          employeeId: _currentEmployeeId,
-          registeredEmbedding: registeredEmbedding,
+      // 2. Face Scanner (Compare against current user, Match must be >= 60% for 3 consecutive frames)
+      final FaceScanResult? scanResult = await Navigator.push<FaceScanResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FaceScannerPage(
+            isCheckIn: true,
+            employeeId: empId,
+            registeredEmbedding: registeredEmbedding,
+          ),
         ),
-      ),
-    );
+      );
 
-    if (!mounted || scanResult == null) {
-      return;
-    }
+      if (!mounted || scanResult == null) {
+        return;
+      }
 
-    if (!scanResult.verified) {
-      _showAuthenticationFailedDialog('Check-In');
-      return;
-    }
+      if (!scanResult.verified) {
+        _showAuthenticationFailedDialog('Check-In');
+        return;
+      }
 
-    // 3. Save Check-In to Firestore
-    setState(() => _isActionLoading = true);
-    final actionResult = await AttendanceService.instance.performCheckIn(
-      employeeId: _currentEmployeeId,
-      scannedEmbedding: scanResult.scannedEmbedding,
-      precheckedLocation: locationResult,
-    );
-    setState(() => _isActionLoading = false);
+      // 3. Save Check-In to Firestore
+      final actionResult = await AttendanceService.instance.performCheckIn(
+        employeeId: empId,
+        scannedEmbedding: scanResult.scannedEmbedding,
+        precheckedLocation: locationResult,
+      );
 
-    if (actionResult.success) {
-      setState(() {
-        _todayRecord = actionResult.record;
-        _workState = WorkState.checkedIn;
-        _checkInTime = actionResult.record?.checkInTime ?? DateTime.now();
-        _workSeconds = actionResult.record?.effectiveWorkingDuration.inSeconds ?? 0;
-        _attendanceStatus = actionResult.record?.status ?? AttendanceRules.statusWorking;
-      });
-      _startTimer();
-      _showMessage(actionResult.message);
-    } else {
-      _showMessage(actionResult.message);
+      if (actionResult.success) {
+        setState(() {
+          _currentEmployeeId = empId;
+          _todayRecord = actionResult.record;
+          _workState = WorkState.checkedIn;
+          _checkInTime = actionResult.record?.checkInTime ?? DateTime.now();
+          _workSeconds =
+              actionResult.record?.effectiveWorkingDuration.inSeconds ?? 0;
+          _attendanceStatus =
+              actionResult.record?.status ?? AttendanceRules.statusWorking;
+        });
+        _startTimer();
+        _showMessage(actionResult.message);
+      } else {
+        _showMessage(actionResult.message);
+      }
+    } catch (e) {
+      debugPrint('Check-In error: $e');
+      _showMessage('Check-In error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isActionLoading = false);
+      }
     }
   }
 
@@ -422,13 +417,13 @@ class _HomePageState extends State<HomePage> {
     setState(() => _isActionLoading = true);
 
     try {
+      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
       if (_workState == WorkState.checkedIn) {
         _stopTimer();
-        final res = await AttendanceService.instance.startBreak(
-          _currentEmployeeId,
-        );
+        final res = await AttendanceService.instance.startBreak(empId);
         if (res.success) {
           setState(() {
+            _currentEmployeeId = empId;
             _workState = WorkState.onBreak;
             _attendanceStatus = AttendanceRules.statusOnBreak;
             if (res.record != null) {
@@ -442,11 +437,10 @@ class _HomePageState extends State<HomePage> {
           _startTimer();
         }
       } else if (_workState == WorkState.onBreak) {
-        final res = await AttendanceService.instance.resumeFromBreak(
-          _currentEmployeeId,
-        );
+        final res = await AttendanceService.instance.resumeFromBreak(empId);
         if (res.success) {
           setState(() {
+            _currentEmployeeId = empId;
             _workState = WorkState.checkedIn;
             _attendanceStatus = AttendanceRules.statusWorking;
             if (res.record != null) {
@@ -479,87 +473,105 @@ class _HomePageState extends State<HomePage> {
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showMessage('Authentication required. Please log in to your account.');
+      _showMessage('No authenticated user found. Please log in.');
       return;
     }
 
-    final registeredEmbedding = await AttendanceService.instance
-        .getRegisteredFaceEmbedding(_currentEmployeeId);
-
-    if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
-      _showMessage('No registered Face ID found.');
-      return;
-    }
-
-    if (!mounted) return;
-
-    // 1. Face Scan (Face match >= 60%)
-    final FaceScanResult? scanResult = await Navigator.push<FaceScanResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => FaceScannerPage(
-          isCheckIn: false,
-          employeeId: _currentEmployeeId,
-          registeredEmbedding: registeredEmbedding,
-        ),
-      ),
-    );
-
-    if (!mounted || scanResult == null) {
-      return;
-    }
-
-    if (!scanResult.verified) {
-      _showAuthenticationFailedDialog('Check-Out');
-      return;
-    }
-
-    // 2. GPS Verification (Distance <= 50m)
     setState(() => _isActionLoading = true);
-    final locationResult = await LocationService.instance
-        .checkOfficeProximity();
+    try {
+      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+      final registeredEmbedding = await AttendanceService.instance
+          .getRegisteredFaceEmbedding(empId);
 
-    if (!locationResult.isWithinOffice) {
-      setState(() => _isActionLoading = false);
-      _showMessage(
-        locationResult.errorMessage ??
-            'GPS Check Failed: You must be within 50m of office to check out.',
+      if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
+        final version = await AttendanceService.instance.getRegisteredFaceModelVersion(empId);
+        if (version != null && version != FaceRecognitionConfig.currentModelVersion) {
+          _showMessage('Face biometric was registered with an older format. Please re-register your face.');
+        } else {
+          _showMessage('Please register your face before checking attendance.');
+        }
+        return;
+      }
+
+      // 1. GPS Verification (Distance <= 50m)
+      final locationResult = await LocationService.instance
+          .checkOfficeProximity();
+
+      if (!locationResult.isWithinOffice) {
+        _showMessage(
+          locationResult.errorMessage ??
+              'GPS Check Failed: You must be within 50m of office to check out.',
+        );
+        return;
+      }
+
+      if (!mounted) return;
+
+      // 2. Face Scanner (Face match >= 60% for 3 consecutive frames)
+      final FaceScanResult? scanResult = await Navigator.push<FaceScanResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FaceScannerPage(
+            isCheckIn: false,
+            employeeId: empId,
+            registeredEmbedding: registeredEmbedding,
+          ),
+        ),
       );
-      return;
-    }
 
-    // 3. Save Check-Out in Firestore & calculate duration from timestamps
-    final actionResult = await AttendanceService.instance.performCheckOut(
-      employeeId: _currentEmployeeId,
-      scannedEmbedding: scanResult.scannedEmbedding,
-      precheckedLocation: locationResult,
-    );
-    setState(() => _isActionLoading = false);
+      if (!mounted || scanResult == null) {
+        return;
+      }
 
-    if (actionResult.success) {
-      _stopTimer();
-      final rec = actionResult.record;
-      final finalStatus = rec?.status ?? AttendanceRules.statusFullDay;
-      final workingHours = rec?.workingHours ??
-          AttendanceRules.formatDurationHoursMinutes(Duration(seconds: _workSeconds));
+      if (!scanResult.verified) {
+        _showAuthenticationFailedDialog('Check-Out');
+        return;
+      }
 
-      setState(() {
-        _todayRecord = rec;
-        _workState = WorkState.completed;
-        _checkOutTime = rec?.checkOutTime ?? DateTime.now();
-        _recordedWorkingHours = workingHours;
-        _attendanceStatus = finalStatus;
-        _workSeconds = rec?.effectiveWorkingDuration.inSeconds ?? _workSeconds;
-      });
-
-      _showCheckOutDialog(
-        finalStatus: _attendanceStatus,
-        workingHours: _recordedWorkingHours,
-        matchPercentage: actionResult.matchPercentage ?? 99.0,
-        distanceMeters: locationResult.distanceMeters,
+      // 3. Save Check-Out in Firestore & calculate duration from timestamps
+      final actionResult = await AttendanceService.instance.performCheckOut(
+        employeeId: empId,
+        scannedEmbedding: scanResult.scannedEmbedding,
+        precheckedLocation: locationResult,
       );
-    } else {
-      _showMessage(actionResult.message);
+
+      if (actionResult.success) {
+        _stopTimer();
+        final rec = actionResult.record;
+        final finalStatus = rec?.status ?? AttendanceRules.statusFullDay;
+        final workingHours =
+            rec?.workingHours ??
+            AttendanceRules.formatDurationHoursMinutes(
+              Duration(seconds: _workSeconds),
+            );
+
+        setState(() {
+          _currentEmployeeId = empId;
+          _todayRecord = rec;
+          _workState = WorkState.completed;
+          _checkOutTime = rec?.checkOutTime ?? DateTime.now();
+          _recordedWorkingHours = workingHours;
+          _attendanceStatus = finalStatus;
+          _workSeconds =
+              rec?.effectiveWorkingDuration.inSeconds ?? _workSeconds;
+        });
+
+        _showCheckOutDialog(
+          finalStatus: _attendanceStatus,
+          workingHours: _recordedWorkingHours,
+          matchPercentage: actionResult.matchPercentage ?? 99.0,
+          distanceMeters: locationResult.distanceMeters,
+        );
+      } else {
+        _showMessage(actionResult.message);
+      }
+    } catch (e) {
+      debugPrint('Check-Out error: $e');
+      _showMessage('Check-Out error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isActionLoading = false);
+      }
     }
   }
 
@@ -653,7 +665,7 @@ class _HomePageState extends State<HomePage> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -763,13 +775,15 @@ class _HomePageState extends State<HomePage> {
                   _isAttendanceLoading
                       ? '00h 00m'
                       : (_workState == WorkState.completed
-                          ? (_todayRecord?.workingHours ?? _recordedWorkingHours)
-                          : AttendanceRules.formatDurationHoursMinutes(Duration(seconds: _workSeconds))),
+                            ? (_todayRecord?.workingHours ??
+                                  _recordedWorkingHours)
+                            : AttendanceRules.formatDurationHoursMinutes(
+                                Duration(seconds: _workSeconds),
+                              )),
                   style: TextStyle(
                     color: colorScheme.onSurface,
-                    fontSize: 28,
+                    fontSize: 24,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -790,7 +804,6 @@ class _HomePageState extends State<HomePage> {
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -801,16 +814,22 @@ class _HomePageState extends State<HomePage> {
               builder: (context) {
                 final overtime = _workState == WorkState.completed
                     ? (_todayRecord?.overtimeDuration ??
-                        AttendanceRules.calculateOvertime(_checkOutTime ?? DateTime.now()))
-                    : ((_workState == WorkState.checkedIn || _workState == WorkState.onBreak)
-                        ? AttendanceRules.calculateOngoingOvertime()
-                        : Duration.zero);
+                          AttendanceRules.calculateOvertime(
+                            _checkOutTime ?? DateTime.now(),
+                          ))
+                    : ((_workState == WorkState.checkedIn ||
+                              _workState == WorkState.onBreak)
+                          ? AttendanceRules.calculateOngoingOvertime()
+                          : Duration.zero);
 
                 if (overtime.inMinutes <= 0) return const SizedBox.shrink();
 
                 return Container(
                   margin: const EdgeInsets.only(top: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.orange.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -842,52 +861,55 @@ class _HomePageState extends State<HomePage> {
               },
             ),
             // Break Duration Summary
-            Builder(
-              builder: (context) {
-                final totalBreak = _todayRecord?.totalBreakDuration ?? Duration.zero;
-                if (totalBreak.inSeconds <= 0) return const SizedBox.shrink();
-
-                final extraBreak = AttendanceRules.calculateExtraBreak(totalBreak);
-                return Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.coffee_outlined,
-                        size: 13,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        extraBreak.inMinutes > 0
-                            ? 'Break: ${AttendanceRules.formatBreakDuration(totalBreak)} (+${extraBreak.inMinutes}m extra break)'
-                            : 'Break: ${AttendanceRules.formatBreakDuration(totalBreak)} / 45m allowed',
-                        style: TextStyle(
-                          color: extraBreak.inMinutes > 0
-                              ? Colors.amber
-                              : colorScheme.onSurfaceVariant,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            Text(
-              _isAttendanceLoading
-                  ? 'Synchronizing today\'s attendance status...'
-                  : _buildTimeText(),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            // Builder(
+            //   builder: (context) {
+            //     final totalBreak =
+            //         _todayRecord?.totalBreakDuration ?? Duration.zero;
+            //     if (totalBreak.inSeconds <= 0) return const SizedBox.shrink();
+            //
+            //     final extraBreak = AttendanceRules.calculateExtraBreak(
+            //       totalBreak,
+            //     );
+            //     return Padding(
+            //       padding: const EdgeInsets.only(top: 6),
+            //       child: Row(
+            //         mainAxisSize: MainAxisSize.min,
+            //         children: [
+            //           Icon(
+            //             Icons.coffee_outlined,
+            //             size: 13,
+            //             color: colorScheme.onSurfaceVariant,
+            //           ),
+            //           const SizedBox(width: 4),
+            //           Text(
+            //             extraBreak.inMinutes > 0
+            //                 ? 'Break: ${AttendanceRules.formatBreakDuration(totalBreak)} (+${extraBreak.inMinutes}m extra break)'
+            //                 : 'Break: ${AttendanceRules.formatBreakDuration(totalBreak)} / 45m allowed',
+            //             style: TextStyle(
+            //               color: extraBreak.inMinutes > 0
+            //                   ? Colors.amber
+            //                   : colorScheme.onSurfaceVariant,
+            //               fontSize: 10.5,
+            //               fontWeight: FontWeight.w600,
+            //             ),
+            //           ),
+            //         ],
+            //       ),
+            //     );
+            //   },
+            // ),
+            // const SizedBox(height: 0),
+            // Text(
+            //   _isAttendanceLoading
+            //       ? 'Synchronizing today\'s attendance status...'
+            //       : _buildTimeText(),
+            //   textAlign: TextAlign.center,
+            //   style: TextStyle(
+            //     color: colorScheme.onSurfaceVariant,
+            //     fontSize: 12,
+            //     fontWeight: FontWeight.w500,
+            //   ),
+            // ),
             if (!_hasRegisteredFace && !_isAttendanceLoading) ...[
               const SizedBox(height: 14),
               GestureDetector(
@@ -939,7 +961,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
             _buildWorkingCardMonthlyStats(),
-            const SizedBox(height: 20),
+            const SizedBox(height: 10),
             if (_isAttendanceLoading)
               OrangeButton(
                 text: 'Syncing Attendance Status...',
@@ -1008,10 +1030,14 @@ class _HomePageState extends State<HomePage> {
     final String monthName = _getMonthShortName(now.month);
 
     return StreamBuilder<List<AttendanceRecord>>(
-      stream: AttendanceService.instance.watchAttendanceHistory(_currentEmployeeId),
+      stream: AttendanceService.instance.watchAttendanceHistory(
+        _currentEmployeeId,
+      ),
       builder: (context, attendanceSnapshot) {
         return StreamBuilder<List<LeaveRequest>>(
-          stream: AttendanceService.instance.watchLeaveRequests(_currentEmployeeId),
+          stream: AttendanceService.instance.watchLeaveRequests(
+            _currentEmployeeId,
+          ),
           builder: (context, leaveSnapshot) {
             final records = attendanceSnapshot.data ?? [];
             final leaves = leaveSnapshot.data ?? [];
@@ -1034,15 +1060,15 @@ class _HomePageState extends State<HomePage> {
             int totalWorkingDays = 0;
             int presentCount = 0;
             int halfDayCount = 0;
-            int leaveCount = 0;
-            int absentCount = 0;
             int totalMonthMinutes = 0;
 
             for (int d = 1; d <= totalDaysInMonth; d++) {
               final date = DateTime(now.year, now.month, d);
               final dateKey = AttendanceService.formatDateKey(date);
               final isSunday = date.weekday == DateTime.sunday;
-              final isFuture = date.isAfter(DateTime(now.year, now.month, now.day));
+              final isFuture = date.isAfter(
+                DateTime(now.year, now.month, now.day),
+              );
               final isToday = d == now.day;
 
               if (isSunday) {
@@ -1063,7 +1089,6 @@ class _HomePageState extends State<HomePage> {
                   leaveMap.containsKey(dateKey) || (rec != null && rec.isLeave);
 
               if (hasLeave) {
-                leaveCount++;
                 continue;
               }
 
@@ -1078,8 +1103,9 @@ class _HomePageState extends State<HomePage> {
 
                 int mins = rec.effectiveWorkingDuration.inMinutes;
                 if (mins == 0 && rec.workingHours != '0h 0m') {
-                  final match = RegExp(r'(\d+)\s*h\s*(\d+)?\s*m?')
-                      .firstMatch(rec.workingHours);
+                  final match = RegExp(
+                    r'(\d+)\s*h\s*(\d+)?\s*m?',
+                  ).firstMatch(rec.workingHours);
                   if (match != null) {
                     final h = int.tryParse(match.group(1) ?? '0') ?? 0;
                     final m = int.tryParse(match.group(2) ?? '0') ?? 0;
@@ -1109,21 +1135,17 @@ class _HomePageState extends State<HomePage> {
                 totalMonthMinutes += (_workSeconds ~/ 60);
                 continue;
               }
-
-              if (date.isBefore(DateTime(now.year, now.month, now.day))) {
-                absentCount++;
-              } else if (isToday && now.hour >= 14) {
-                absentCount++;
-              }
             }
 
             final int attendedDays = presentCount + halfDayCount;
             final int monthHours = totalMonthMinutes ~/ 60;
             final int monthRemainderMins = totalMonthMinutes % 60;
-            final String monthHoursStr = '${monthHours}h ${monthRemainderMins}m';
+            final String monthHoursStr =
+                '${monthHours}h ${monthRemainderMins}m';
 
-            final int avgMinutes =
-                attendedDays > 0 ? (totalMonthMinutes ~/ attendedDays) : 0;
+            final int avgMinutes = attendedDays > 0
+                ? (totalMonthMinutes ~/ attendedDays)
+                : 0;
             final String avgHoursStr =
                 '${avgMinutes ~/ 60}h ${avgMinutes % 60}m';
 
@@ -1133,8 +1155,8 @@ class _HomePageState extends State<HomePage> {
                 : 0.0;
 
             return Container(
-              margin: const EdgeInsets.only(top: 16, bottom: 4),
-              padding: const EdgeInsets.all(13),
+              margin: const EdgeInsets.only(top: 4, bottom: 4),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: isDark
                     ? const Color(0xFF0D1424)
@@ -1175,30 +1197,30 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.orange.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: AppColors.orange.withValues(alpha: 0.30),
-                          ),
-                        ),
-                        child: Text(
-                          'Target: ${targetHours}h',
-                          style: const TextStyle(
-                            color: AppColors.orange,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
+                      // Container(
+                      //   padding: const EdgeInsets.symmetric(
+                      //     horizontal: 7,
+                      //     vertical: 2.5,
+                      //   ),
+                      //   decoration: BoxDecoration(
+                      //     color: AppColors.orange.withValues(alpha: 0.10),
+                      //     borderRadius: BorderRadius.circular(6),
+                      //     border: Border.all(
+                      //       color: AppColors.orange.withValues(alpha: 0.30),
+                      //     ),
+                      //   ),
+                      //   child: Text(
+                      //     'Target: ${targetHours}h',
+                      //     style: const TextStyle(
+                      //       color: AppColors.orange,
+                      //       fontSize: 8.5,
+                      //       fontWeight: FontWeight.w800,
+                      //     ),
+                      //   ),
+                      // ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
@@ -1235,50 +1257,50 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTypeBadge(
-                          label: 'Present',
-                          count: presentCount,
-                          color: AppColors.green,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: _buildTypeBadge(
-                          label: 'Half Day',
-                          count: halfDayCount,
-                          color: Colors.amber,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: _buildTypeBadge(
-                          label: 'Leave',
-                          count: leaveCount,
-                          color: const Color(0xFFA855F7),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: _buildTypeBadge(
-                          label: 'Week Off',
-                          count: totalSundays,
-                          color: const Color(0xFF3B82F6),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: _buildTypeBadge(
-                          label: 'Absent',
-                          count: absentCount,
-                          color: AppColors.red,
-                        ),
-                      ),
-                    ],
-                  ),
+                  // const SizedBox(height: 10),
+                  // Row(
+                  //   children: [
+                  //     Expanded(
+                  //       child: _buildTypeBadge(
+                  //         label: 'Present',
+                  //         count: presentCount,
+                  //         color: AppColors.green,
+                  //       ),
+                  //     ),
+                  //     const SizedBox(width: 4),
+                  //     Expanded(
+                  //       child: _buildTypeBadge(
+                  //         label: 'Half Day',
+                  //         count: halfDayCount,
+                  //         color: Colors.amber,
+                  //       ),
+                  //     ),
+                  //     const SizedBox(width: 4),
+                  //     Expanded(
+                  //       child: _buildTypeBadge(
+                  //         label: 'Leave',
+                  //         count: leaveCount,
+                  //         color: const Color(0xFFA855F7),
+                  //       ),
+                  //     ),
+                  //     const SizedBox(width: 4),
+                  //     Expanded(
+                  //       child: _buildTypeBadge(
+                  //         label: 'Week Off',
+                  //         count: totalSundays,
+                  //         color: const Color(0xFF3B82F6),
+                  //       ),
+                  //     ),
+                  //     const SizedBox(width: 4),
+                  //     Expanded(
+                  //       child: _buildTypeBadge(
+                  //         label: 'Absent',
+                  //         count: absentCount,
+                  //         color: AppColors.red,
+                  //       ),
+                  //     ),
+                  //   ],
+                  // ),
                 ],
               ),
             );
@@ -1355,45 +1377,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildTypeBadge({
-    required String label,
-    required int count,
-    required Color color,
-  }) {
-    final colors = context.appColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.25), width: 0.8),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '$count',
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: colors.textSecondary,
-              fontSize: 7.2,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _getMonthShortName(int month) {
     const months = [
       'Jan',
@@ -1460,27 +1443,6 @@ class _HomePageState extends State<HomePage> {
       case WorkState.initial:
         return 'NOT CHECKED IN';
     }
-  }
-
-  String _buildTimeText() {
-    final liveStr = _liveClockStr.isNotEmpty ? _liveClockStr : _currentTime();
-    if (_workState == WorkState.checkedIn) {
-      final isLate = _checkInTime != null && AttendanceRules.isLateCheckIn(_checkInTime!);
-      final lateNote = isLate ? ' (Late • Half Day)' : ' (Full Day Eligible)';
-      return 'Face Verified at '
-          '${_checkInTime != null ? _formatClock(_checkInTime!) : liveStr}$lateNote • GPS ≤ 50m';
-    }
-
-    if (_workState == WorkState.onBreak) {
-      return 'On Break • Timer Paused ($liveStr)';
-    }
-
-    if (_workState == WorkState.completed) {
-      return 'Day Completed at '
-          '${_checkOutTime != null ? _formatClock(_checkOutTime!) : liveStr} • Status: $_attendanceStatus';
-    }
-
-    return 'Shift: 10:30 AM - 06:30 PM (8h standard) • Live: $liveStr';
   }
 
   String _formatClock(DateTime time) {
@@ -1713,7 +1675,7 @@ class _HomePageState extends State<HomePage> {
                     letterSpacing: .3,
                   ),
                 ),
-              ),  
+              ),
               // EDIT BUTTON
               GestureDetector(
                 onTap: () {
@@ -2074,8 +2036,9 @@ class _HomePageState extends State<HomePage> {
 
               int mins = record.effectiveWorkingDuration.inMinutes;
               if (mins == 0 && record.workingHours != '0h 0m') {
-                final match = RegExp(r'(\d+)\s*h\s*(\d+)?\s*m?')
-                    .firstMatch(record.workingHours);
+                final match = RegExp(
+                  r'(\d+)\s*h\s*(\d+)?\s*m?',
+                ).firstMatch(record.workingHours);
                 if (match != null) {
                   final h = int.tryParse(match.group(1) ?? '0') ?? 0;
                   final m = int.tryParse(match.group(2) ?? '0') ?? 0;
@@ -2100,8 +2063,10 @@ class _HomePageState extends State<HomePage> {
         int presentDays = presentDates.length;
         if (presentDays == 0 && records.isEmpty) {
           // If no Firestore attendance history for this month yet, dynamically scale according to calculated working days
-          presentDays =
-              (totalWorkingDays * 22 ~/ 26).clamp(1, totalWorkingDays);
+          presentDays = (totalWorkingDays * 22 ~/ 26).clamp(
+            1,
+            totalWorkingDays,
+          );
           totalMonthMinutes = presentDays * 8 * 60;
         }
 
