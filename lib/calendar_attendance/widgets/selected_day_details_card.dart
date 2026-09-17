@@ -1,0 +1,758 @@
+import 'package:flutter/material.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/services/attendance_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/attendance_rules.dart';
+import '../models/day_attendance_info.dart';
+import 'status_chip.dart';
+
+class SelectedDayDetailsCard extends StatelessWidget {
+  final DayAttendanceInfo info;
+  final VoidCallback onRequestLeaveTap;
+  final void Function(LeaveRequest leave) onEditLeave;
+
+  const SelectedDayDetailsCard({
+    super.key,
+    required this.info,
+    required this.onRequestLeaveTap,
+    required this.onEditLeave,
+  });
+
+  static String formatDateKey(String dateStr) {
+    try {
+      final parts = dateStr.split('-');
+      if (parts.length == 3) {
+        final year = parts[0];
+        final month = int.parse(parts[1]);
+        final day = int.parse(parts[2]);
+        const months = [
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec'
+        ];
+        return '$day ${months[month - 1]} $year';
+      }
+    } catch (_) {}
+    return dateStr;
+  }
+
+  static String formatDateTime(DateTime dt) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
+    final month = months[dt.month - 1];
+    final day = dt.day;
+    final year = dt.year;
+    final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+    final min = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$day $month $year, $hour:$min $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = context.appColors;
+    final isDark = context.isDark;
+    final status = info.status;
+    final color = CalendarAttendanceUtils.getStatusColor(status, appColors);
+    final rec = info.attendanceRecord;
+    final dayLeaves = info.leaveRequests;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: appColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.40 : 0.30),
+          width: 1.2,
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Row
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  CalendarAttendanceUtils.getStatusIcon(status),
+                  color: color,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${info.day} ${CalendarAttendanceUtils.getMonthName(info.date)} ${info.date.year} • ${CalendarAttendanceUtils.getWeekdayName(info.date)}',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Text(
+                          rec != null && rec.isCheckedIn && rec.isCompleted
+                              ? (rec.isFullDay ? 'FULL DAY' : 'HALF DAY')
+                              : CalendarAttendanceUtils.getStatusName(status)
+                                  .toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
+                            color: color,
+                          ),
+                        ),
+                        if (status == 'half_day' ||
+                            (rec != null &&
+                                rec.isCompleted &&
+                                rec.isHalfDay)) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            rec?.checkInTime != null &&
+                                    AttendanceRules.isLateCheckIn(
+                                        rec!.checkInTime!)
+                                ? '(Late Check-In > 10:40)'
+                                : (rec?.checkOutTime != null &&
+                                        AttendanceRules.isEarlyCheckOut(
+                                            rec!.checkOutTime!)
+                                    ? '(Early Out < 18:30)'
+                                    : '(Partial Day)'),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: appColors.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // Details depending on status
+          if (status == 'present' ||
+              status == 'half_day' ||
+              (rec != null && rec.isCheckedIn)) ...[
+            const SizedBox(height: 14),
+            Divider(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : appColors.borderLight,
+              height: 1,
+            ),
+            const SizedBox(height: 12),
+            // Row 1: Check-In, Check-Out, Working Time
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Check-In',
+                  time: CalendarAttendanceUtils.formatTimeOnly(
+                      rec?.checkInTime),
+                  icon: Icons.login_rounded,
+                  color: appColors.green,
+                  subtitle: rec?.checkInTime != null
+                      ? (AttendanceRules.isLateCheckIn(rec!.checkInTime!)
+                          ? 'Late Check-In'
+                          : 'On-Time')
+                      : null,
+                  subtitleColor: rec?.checkInTime != null
+                      ? (AttendanceRules.isLateCheckIn(rec!.checkInTime!)
+                          ? appColors.yellow
+                          : appColors.green)
+                      : null,
+                ),
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Check-Out',
+                  time: rec?.checkOutTime != null
+                      ? CalendarAttendanceUtils.formatTimeOnly(
+                          rec!.checkOutTime)
+                      : (rec?.isWorking == true
+                          ? 'Working...'
+                          : '-- : --'),
+                  icon: Icons.logout_rounded,
+                  color: appColors.red,
+                  subtitle: rec?.checkOutTime != null
+                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
+                          ? 'Early Check-Out'
+                          : 'Satisfied')
+                      : (rec?.isWorking == true
+                          ? 'Shift in progress'
+                          : null),
+                  subtitleColor: rec?.checkOutTime != null
+                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
+                          ? appColors.yellow
+                          : appColors.green)
+                      : null,
+                ),
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Working',
+                  time: rec?.workingHours ??
+                      (rec?.checkInTime != null
+                          ? AttendanceRules.formatDurationHoursMinutes(
+                              rec!.effectiveWorkingDuration)
+                          : '0h 0m'),
+                  icon: Icons.timer_outlined,
+                  color: appColors.primary,
+                  isHighlight: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Divider(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : appColors.borderLight,
+              height: 1,
+            ),
+            const SizedBox(height: 12),
+            // Row 2: Break Time, Standard Time, Extra Time
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Break',
+                  time: rec != null
+                      ? AttendanceRules.formatBreakDuration(
+                          rec.totalBreakDuration)
+                      : '0m',
+                  icon: Icons.coffee_outlined,
+                  color: Colors.amber,
+                  subtitle: rec != null && rec.extraBreakMinutes > 0
+                      ? '+${rec.extraBreakMinutes}m extra'
+                      : 'Max 45m',
+                  subtitleColor:
+                      rec != null && rec.extraBreakMinutes > 0
+                          ? Colors.amber
+                          : appColors.textMuted,
+                ),
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Standard',
+                  time: AttendanceRules.standardShiftFormatted,
+                  icon: Icons.schedule_rounded,
+                  color: appColors.blue,
+                  subtitle: rec?.isWorking == true
+                      ? 'Rem: ${AttendanceRules.formatDurationHoursMinutes(AttendanceRules.calculateRemainingStandardTime(rec!.effectiveWorkingDuration))}'
+                      : (rec != null &&
+                              rec.effectiveWorkingDuration.inHours >= 8
+                          ? 'Target Met'
+                          : '8h Shift'),
+                  subtitleColor: appColors.textMuted,
+                ),
+                _buildTimeColumn(
+                  context: context,
+                  label: 'Extra Time',
+                  time: rec?.formattedOvertime ?? '+00h 00m',
+                  icon: Icons.more_time_rounded,
+                  color: AppColors.orange,
+                  isHighlight: (rec?.overtimeDuration.inMinutes ?? 0) > 0,
+                  subtitle: (rec?.overtimeDuration.inMinutes ?? 0) > 0
+                      ? 'Past 06:30 PM'
+                      : 'No overtime',
+                  subtitleColor:
+                      (rec?.overtimeDuration.inMinutes ?? 0) > 0
+                          ? AppColors.orange
+                          : appColors.textMuted,
+                ),
+              ],
+            ),
+            // Extra Time / Overtime Indicator if user worked after 06:30 PM
+            if ((rec?.overtimeDuration.inMinutes ?? 0) > 0) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.orange
+                      .withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.orange.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.more_time_rounded,
+                      size: 16,
+                      color: AppColors.orange,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Extra Time / Overtime: ${rec!.formattedOvertime} worked after 06:30 PM',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ] else if (status == 'absent' && dayLeaves.isEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: appColors.red.withValues(alpha: isDark ? 0.10 : 0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: appColors.red.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded,
+                      size: 16, color: appColors.red),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'No check-in recorded for this working day.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: appColors.red,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: onRequestLeaveTap,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: appColors.primary,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Request Leave',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Leave Requests for this selected date
+          if (dayLeaves.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Divider(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : appColors.borderLight,
+              height: 1,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.event_note_rounded,
+                      size: 16,
+                      color: Color(0xFFA855F7),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Leave Request${dayLeaves.length > 1 ? 's' : ''} (${dayLeaves.length})',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                if (status != 'week_off')
+                  InkWell(
+                    onTap: onRequestLeaveTap,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_circle_outline_rounded,
+                              size: 14, color: appColors.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Add Another',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: appColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...dayLeaves.map((leave) => _buildLeaveCard(
+                  context: context,
+                  leave: leave,
+                )),
+          ] else if (status == 'leave' &&
+              (rec?.leaveReason?.isNotEmpty ?? false)) ...[
+            // Fallback for attendance collection marked as leave without leave_requests doc
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFA855F7)
+                    .withValues(alpha: isDark ? 0.12 : 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFA855F7).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Type: ${rec?.leaveType ?? 'Leave'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFA855F7),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '“${rec!.leaveReason}”',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: appColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeColumn({
+    required BuildContext context,
+    required String label,
+    required String time,
+    required IconData icon,
+    required Color color,
+    String? subtitle,
+    Color? subtitleColor,
+    bool isHighlight = false,
+  }) {
+    final appColors = context.appColors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: appColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          time,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: isHighlight ? color : appColors.textPrimary,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: subtitleColor ?? appColors.textMuted,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLeaveCard({
+    required BuildContext context,
+    required LeaveRequest leave,
+  }) {
+    final appColors = context.appColors;
+    final isDark = context.isDark;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF171F2E) : const Color(0xFFF9FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFA855F7)
+              .withValues(alpha: isDark ? 0.35 : 0.22),
+          width: 1.1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFA855F7)
+                      .withValues(alpha: isDark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.beach_access_rounded,
+                        size: 12, color: Color(0xFFA855F7)),
+                    const SizedBox(width: 4),
+                    Text(
+                      leave.leaveType,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFA855F7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusChip(status: leave.status),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Leave Date Row
+          Row(
+            children: [
+              Icon(Icons.calendar_today_rounded,
+                  size: 13, color: appColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'Leave Date: ',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: appColors.textMuted,
+                ),
+              ),
+              Text(
+                formatDateKey(leave.date),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: appColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+
+          // Submission Date & Time Row
+          Row(
+            children: [
+              Icon(Icons.schedule_rounded,
+                  size: 13, color: appColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'Submitted:',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: appColors.textMuted,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  formatDateTime(leave.appliedAt),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: appColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Message / Reason Box
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF131A26) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : appColors.borderLight,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 12,
+                      color: appColors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Reason / Message:',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: appColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  leave.reason.isNotEmpty
+                      ? leave.reason
+                      : '(No message entered)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontStyle: leave.reason.isNotEmpty
+                        ? FontStyle.normal
+                        : FontStyle.italic,
+                    color: appColors.textPrimary,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Action: Edit Button
+          Align(
+            alignment: Alignment.centerRight,
+            child: InkWell(
+              onTap: () => onEditLeave(leave),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color:
+                      appColors.primary.withValues(alpha: isDark ? 0.2 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: appColors.primary.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.edit_outlined,
+                        size: 14, color: appColors.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Edit',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: appColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

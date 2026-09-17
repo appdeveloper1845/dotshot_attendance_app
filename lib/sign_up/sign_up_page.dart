@@ -1,10 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import '../common_widget/app_date_scroll_picker.dart';
 import '../core/core.dart';
 import '../face_registration/face_registration_page.dart';
-import '../login_page/login_page.dart';
+import 'widgets/birthday_date_picker_field.dart';
+import 'widgets/joining_date_picker_field.dart';
+import 'widgets/sign_up_footer.dart';
+import 'widgets/sign_up_header.dart';
+
+export 'widgets/birthday_date_picker_field.dart';
+export 'widgets/joining_date_picker_field.dart';
+export 'widgets/sign_up_footer.dart';
+export 'widgets/sign_up_header.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -18,8 +27,11 @@ class _SignUpPageState extends State<SignUpPage> {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController mobileController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
+  final TextEditingController birthdayController = TextEditingController();
   final TextEditingController joiningDateController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+
+  DateTime? _selectedBirthday;
   DateTime? _selectedJoiningDate;
   bool _isLoading = false;
 
@@ -28,12 +40,30 @@ class _SignUpPageState extends State<SignUpPage> {
     nameController.dispose();
     mobileController.dispose();
     emailController.dispose();
-    passwordController.dispose();
+    birthdayController.dispose();
     joiningDateController.dispose();
+    passwordController.dispose();
     super.dispose();
   }
 
-  // Date Picker Dialogue Function
+  // Wheel Scroller Birthday Picker Function
+  Future<void> _selectBirthday(BuildContext context) async {
+    final DateTime? picked = await showAppDateScrollPicker(
+      context,
+      initialDate: _selectedBirthday,
+      title: 'Select Birthday',
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedBirthday = picked;
+        birthdayController.text =
+            "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+      });
+    }
+  }
+
+  // Date Picker Dialogue Function for Joining Date
   Future<void> _selectJoiningDate(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -46,7 +76,7 @@ class _SignUpPageState extends State<SignUpPage> {
       setState(() {
         _selectedJoiningDate = picked;
         joiningDateController.text =
-        "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+            "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
       });
     }
   }
@@ -72,8 +102,9 @@ class _SignUpPageState extends State<SignUpPage> {
         password: password,
       );
       final uid = userCredential.user!.uid;
-      // Firestore me Document create kar rahe hain With Joining Date
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+
+      // Firestore me Document create kar rahe hain With Joining Date & Birthday
+      final Map<String, dynamic> userData = {
         'Username': username,
         'MobileNumber': mobileNumber,
         'EmailAddress': emailAddress,
@@ -82,7 +113,13 @@ class _SignUpPageState extends State<SignUpPage> {
         'joiningDate': _selectedJoiningDate != null
             ? Timestamp.fromDate(_selectedJoiningDate!)
             : FieldValue.serverTimestamp(),
-      });
+      };
+
+      if (_selectedBirthday != null) {
+        userData['birthday'] = Timestamp.fromDate(_selectedBirthday!);
+      }
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).set(userData);
 
       if (!mounted) return;
       UIHelpers.showSuccessSnackBar(context, 'Account created successfully!');
@@ -117,7 +154,7 @@ class _SignUpPageState extends State<SignUpPage> {
         child: Center(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(
+            padding: const EdgeInsets.symmetric(
               horizontal: AppConstants.horizontalPadding,
               vertical: AppConstants.defaultPadding,
             ),
@@ -126,23 +163,7 @@ class _SignUpPageState extends State<SignUpPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    "Create Account",
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  Text(
-                    "Sign up to get started with your account",
-                    style: TextStyle(
-                      color: context.appColors.textSecondary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
+                  const SignUpHeader(),
                   const SizedBox(height: 36),
 
                   // Full Name
@@ -178,19 +199,17 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                   const SizedBox(height: 14),
 
+                  // Birthday Field (Scroll to set)
+                  BirthdayDatePickerField(
+                    controller: birthdayController,
+                    onTap: () => _selectBirthday(context),
+                  ),
+                  const SizedBox(height: 14),
+
                   // Joining Date Field
-                  GestureDetector(
+                  JoiningDatePickerField(
+                    controller: joiningDateController,
                     onTap: () => _selectJoiningDate(context),
-                    child: AbsorbPointer(
-                      child: AppTextField(
-                        controller: joiningDateController,
-                        label: "Joining Date",
-                        hintText: "Select joining date",
-                        prefixIcon: Icons.calendar_today_outlined,
-                        validator: (val) =>
-                            AppValidators.validateRequired(val, 'joining date'),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 14),
 
@@ -213,39 +232,9 @@ class _SignUpPageState extends State<SignUpPage> {
                     height: 47,
                   ),
                   const SizedBox(height: 15),
-                  Center(
-                    child: RichText(
-                      text: TextSpan(
-                        text: "Already have an account? ",
-                        style: TextStyle(
-                          color: context.appColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: "Sign in",
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () {
-                                Navigator.pushReplacement(
-                                  context,
-                                  PageRouteBuilder(
-                                    pageBuilder: (context, _, _) =>
-                                    const LoginPage(),
-                                    transitionDuration: Duration.zero,
-                                    reverseTransitionDuration: Duration.zero,
-                                  ),
-                                );
-                              },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+
+                  // Sign In Footer
+                  const SignUpFooter(),
                 ],
               ),
             ),

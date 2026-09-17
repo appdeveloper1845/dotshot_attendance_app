@@ -1,12 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import '../change_password/change_password_page.dart';
+
 import '../core/core.dart';
 import '../face_registration/face_registration_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
-import '../sign_up/sign_up_page.dart';
+import 'widgets/login_footer.dart';
+import 'widgets/login_header.dart';
+
+export 'widgets/login_footer.dart';
+export 'widgets/login_header.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -20,6 +23,8 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
+  bool _isLoading = false;
+
   @override
   void dispose() {
     emailController.dispose();
@@ -27,15 +32,13 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  bool _isLoading  = false ;
-  
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
     setState(() {
-      _isLoading  = true ;
+      _isLoading = true;
     });
 
     final email = emailController.text.trim();
@@ -43,7 +46,7 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final UserCredential userCredential =
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+          await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -99,9 +102,9 @@ class _LoginPageState extends State<LoginPage> {
         'Something went wrong',
       );
     } finally {
-      if(mounted){
+      if (mounted) {
         setState(() {
-          _isLoading  = false ;
+          _isLoading = false;
         });
       }
     }
@@ -114,8 +117,8 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            physics: BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
               horizontal: AppConstants.horizontalPadding,
               vertical: AppConstants.defaultPadding,
             ),
@@ -124,26 +127,8 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    "Welcome Back",
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-
-                  Text(
-                    "Sign in to continue to your account",
-                    style: TextStyle(
-                      color: context.appColors.textSecondary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-
-                  SizedBox(height: 36),
+                  const LoginHeader(),
+                  const SizedBox(height: 36),
 
                   // Email Field
                   AppTextField(
@@ -154,8 +139,7 @@ class _LoginPageState extends State<LoginPage> {
                     keyboardType: TextInputType.emailAddress,
                     validator: AppValidators.validateEmail,
                   ),
-
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
 
                   // Password Field
                   AppTextField(
@@ -166,36 +150,12 @@ class _LoginPageState extends State<LoginPage> {
                     isPassword: true,
                     validator: AppValidators.validatePassword,
                   ),
-
-                  SizedBox(height: 7),
+                  const SizedBox(height: 7),
 
                   // Forgot Password
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: GestureDetector(
-                      onTap: () {
-                        UIHelpers.showSuccessSnackBar(
-                          context,
-                          'Password reset link sent to your email',
-                        );
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ChangePasswordPage(),
-                          ),
-                        );
-                      },
-                      child: Text(
-                        "Forgot Password?",
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 27),
+                  const LoginForgotPasswordButton(),
+                  const SizedBox(height: 27),
+
                   // Login Button
                   AppButton(
                     onPressed: _isLoading ? null : _handleLogin,
@@ -203,40 +163,10 @@ class _LoginPageState extends State<LoginPage> {
                     height: 47,
                     isLoading: _isLoading,
                   ),
-                  SizedBox(height: 15),
-                  Center(
-                    child: RichText(
-                      text: TextSpan(
-                        text: "Don't have an account? ",
-                        style: TextStyle(
-                          color: context.appColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: "Sign up",
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () {
-                                Navigator.push(
-                                  context,
-                                  PageRouteBuilder(
-                                    pageBuilder: (context, _, _) =>
-                                        SignUpPage(),
-                                    transitionDuration: Duration.zero,
-                                    reverseTransitionDuration: Duration.zero,
-                                  ),
-                                );
-                              },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 15),
+
+                  // Sign Up Footer
+                  const LoginSignUpFooter(),
                 ],
               ),
             ),

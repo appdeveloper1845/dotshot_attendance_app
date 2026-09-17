@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dot_shot_digital_attendance/core/config/face_recognition_config.dart';
 import 'package:dot_shot_digital_attendance/core/services/location_service.dart';
 import 'package:dot_shot_digital_attendance/core/services/face_recognition_service.dart';
 import 'package:dot_shot_digital_attendance/core/services/attendance_service.dart';
@@ -40,9 +41,9 @@ void main() {
   });
 
   group('FaceRecognitionService Matching & Threshold Tests', () {
-    test('Threshold constant is 60% (0.60)', () {
-      expect(FaceRecognitionService.matchThreshold, 0.60);
-      expect(FaceRecognitionService.matchPercentageThreshold, 60.0);
+    test('Threshold constant matches FaceRecognitionConfig (0.65 / 65%)', () {
+      expect(FaceRecognitionService.matchThreshold, FaceRecognitionConfig.matchThreshold);
+      expect(FaceRecognitionService.matchPercentageThreshold, FaceRecognitionConfig.matchThreshold * 100.0);
     });
 
     test('Identical vectors yield similarity 1.0 (100% match)', () {

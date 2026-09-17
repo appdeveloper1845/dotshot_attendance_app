@@ -1,26 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import 'models/notification_model.dart';
+import 'widgets/notification_card.dart';
+import 'widgets/notification_empty_state.dart';
 
-class NotificationModel {
-  final String id;
-  final String title;
-  final String message;
-  final String time;
-  final bool isRead;
-  final IconData icon;
-  final Color iconColor;
-
-  NotificationModel({
-    required this.id,
-    required this.title,
-    required this.message,
-    required this.time,
-    this.isRead = false,
-    required this.icon,
-    required this.iconColor,
-  });
-}
+export 'models/notification_model.dart';
+export 'widgets/notification_card.dart';
+export 'widgets/notification_empty_state.dart';
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
@@ -30,46 +18,45 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  static const Color blue = AppColors.info;
   static const Color red = AppColors.error;
 
   // SAMPLE DATA
   List<NotificationModel> notifications = [
-    NotificationModel(
+    const NotificationModel(
       id: '1',
       title: 'Attendance Marked',
       message: 'Your punch-in was recorded successfully at 09:15 AM.',
       time: '2m ago',
       isRead: false,
       icon: Icons.check_circle_outline_rounded,
-      iconColor: const Color(0xFF10B981),
+      iconColor: Color(0xFF10B981),
     ),
-    NotificationModel(
+    const NotificationModel(
       id: '2',
       title: 'Leave Approved',
       message: 'Your leave application for Sep 10 has been approved by HR.',
       time: '1h ago',
       isRead: false,
       icon: Icons.event_available_rounded,
-      iconColor: const Color(0xFF3B82F6),
+      iconColor: Color(0xFF3B82F6),
     ),
-    NotificationModel(
+    const NotificationModel(
       id: '3',
       title: 'System Update',
       message: 'Scheduled maintenance will occur tonight from 12 AM to 2 AM.',
       time: '5h ago',
       isRead: true,
       icon: Icons.info_outline_rounded,
-      iconColor: const Color(0xFFF59E0B),
+      iconColor: Color(0xFFF59E0B),
     ),
-    NotificationModel(
+    const NotificationModel(
       id: '4',
       title: 'Monthly Report Ready',
       message: 'Your August attendance report is now available for download.',
       time: '1d ago',
       isRead: true,
       icon: Icons.description_outlined,
-      iconColor: const Color(0xFF8B5CF6),
+      iconColor: Color(0xFF8B5CF6),
     ),
   ];
 
@@ -77,15 +64,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   void _markAllAsRead() {
     setState(() {
       notifications = notifications.map((item) {
-        return NotificationModel(
-          id: item.id,
-          title: item.title,
-          message: item.message,
-          time: item.time,
-          isRead: true,
-          icon: item.icon,
-          iconColor: item.iconColor,
-        );
+        return item.copyWith(isRead: true);
       }).toList();
     });
   }
@@ -157,13 +136,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           ),
                         ),
                       ),
-
-                      if (unreadCount > 0) ...[const SizedBox(width: 7)],
+                      if (unreadCount > 0) const SizedBox(width: 7),
                     ],
                   ),
-
                   const SizedBox(height: 2),
-
                   Text(
                     'Stay updated with your latest activity',
                     maxLines: 1,
@@ -201,9 +177,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
           child: Container(height: 1, color: context.appColors.border),
         ),
       ),
-
       body: notifications.isEmpty
-          ? _buildEmptyState()
+          ? const NotificationEmptyState()
           : ListView.separated(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
@@ -215,11 +190,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 return Dismissible(
                   key: Key(item.id),
                   direction: DismissDirection.endToStart,
-
                   onDismissed: (direction) {
                     _removeNotification(item.id);
                   },
-
                   background: Container(
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.only(right: 20),
@@ -234,152 +207,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       size: 22,
                     ),
                   ),
-
-                  child: _buildNotificationCard(item),
+                  child: NotificationCard(item: item),
                 );
               },
             ),
-    );
-  }
-
-  // NOTIFICATION CARD
-  Widget _buildNotificationCard(NotificationModel item) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: item.isRead ? context.appColors.card : context.appColors.card2,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: context.appColors.border,
-          width: 1,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 45,
-            height: 45,
-            decoration: BoxDecoration(
-              color: item.iconColor.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: item.iconColor.withValues(alpha: 0.18)),
-            ),
-            child: Icon(item.icon, color: item.iconColor, size: 22),
-          ),
-
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.appColors.textPrimary,
-                          fontSize: 14,
-                          fontWeight: item.isRead
-                              ? FontWeight.w600
-                              : FontWeight.w800,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    Text(
-                      item.time,
-                      style: TextStyle(
-                        color: context.appColors.textMuted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  item.message,
-                  style: TextStyle(
-                    color: context.appColors.textSecondary,
-                    fontSize: 11.5,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!item.isRead) ...[
-            const SizedBox(width: 7),
-
-            Container(
-              margin: const EdgeInsets.only(top: 5),
-              width: 7,
-              height: 7,
-              decoration: const BoxDecoration(
-                color: blue,
-                shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Color(0x553B82F6), blurRadius: 6)],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // EMPTY STATE
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(30),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                color: context.appColors.card,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: context.appColors.border),
-              ),
-              child: Icon(
-                Icons.notifications_off_outlined,
-                color: context.appColors.textSecondary,
-                size: 34,
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            Text(
-              'No notifications yet',
-              style: TextStyle(
-                color: context.appColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-
-            const SizedBox(height: 7),
-
-            Text(
-              'We will notify you when something arrives.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.appColors.textSecondary, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

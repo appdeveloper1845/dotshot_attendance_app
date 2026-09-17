@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../core/core.dart';
+import 'widgets/policy_header_card.dart';
+import 'widgets/policy_section.dart';
+
+export 'widgets/policy_header_card.dart';
+export 'widgets/policy_section.dart';
 
 class PrivacyPolicyPage extends StatelessWidget {
   const PrivacyPolicyPage({super.key});
@@ -17,50 +23,7 @@ class PrivacyPolicyPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Header Card
-              AppCard(
-                borderRadius: 20,
-                child: Row(
-                  children: [
-                    Container(
-                      height: 48,
-                      width: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.shield_outlined,
-                        color: AppColors.primary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Data Security & Privacy',
-                            style: TextStyle(
-                              color: context.appColors.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Last updated: January 2026',
-                            style: TextStyle(
-                              color: context.appColors.textSecondary,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const PolicyHeaderCard(),
               const SizedBox(height: 24),
 
               // Policy Content Sections
@@ -128,48 +91,6 @@ class PrivacyPolicyPage extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class PolicySection extends StatelessWidget {
-  final String title;
-  final String content;
-
-  const PolicySection({super.key, required this.title, required this.content});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.appColors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.appColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: context.appColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            content,
-            style: TextStyle(
-              color: context.appColors.textSecondary,
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-        ],
       ),
     );
   }

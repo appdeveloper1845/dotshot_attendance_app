@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:camera/camera.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import 'package:skeletonizer/skeletonizer.dart';
-
 import '../attendance_widgets.dart';
 import '../core/config/face_recognition_config.dart';
 import '../core/services/attendance_service.dart';
@@ -16,6 +13,13 @@ import '../core/services/face_recognition_service.dart';
 import '../core/services/liveness_service.dart';
 import '../core/services/mobile_face_embedding_service.dart';
 import '../navigation_bar/navigation_bar_page.dart';
+import 'dialogs/face_registration_dialogs.dart';
+import 'widgets/face_registration_camera_view.dart';
+import 'widgets/face_registration_form.dart';
+
+export 'dialogs/face_registration_dialogs.dart';
+export 'widgets/face_registration_camera_view.dart';
+export 'widgets/face_registration_form.dart';
 
 class FaceRegistrationPage extends StatefulWidget {
   final String? initialEmployeeId;
@@ -52,10 +56,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
   /// Generates a standardized Employee ID: `DD` + `[Initials]` + `[3-digit random number]`
   /// Example: "Vikas Patel" -> "DDVP203"
-  /// - "DD": DotShot Digital company code
-  /// - Initials: First letter of first name and first letter of last name (uppercase)
-  /// - Random number: 3 digits (100–999)
-  /// Strictly derived from user's full name, never email.
   String _generateEmployeeId(String fullName, {bool forceNewRandom = false}) {
     const String companyPrefix = 'DD'; // DotShot Digital
     final clean = fullName.trim();
@@ -132,12 +132,10 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
     String fullName = '';
 
-    // 1. Check if widget already provided initial name
     if (widget.initialName != null && widget.initialName!.trim().isNotEmpty) {
       fullName = widget.initialName!.trim();
     }
 
-    // 2. Fetch full name from Cloud Firestore users/{uid} ('Username', 'name', 'fullName')
     if (fullName.isEmpty) {
       try {
         final doc = await FirebaseFirestore.instance
@@ -158,7 +156,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       }
     }
 
-    // 3. Fallback to Firebase Auth displayName only (strictly never email)
     if (fullName.isEmpty &&
         user.displayName != null &&
         user.displayName!.trim().isNotEmpty) {
@@ -172,8 +169,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
           _nameController.text = fullName;
         }
 
-        // If the account already has an employee ID that follows the DD format, keep it.
-        // Otherwise, generate the DD<Initials><Random3Digits> format strictly from Full Name.
         if (empId.isNotEmpty && empId.startsWith('DD')) {
           _empIdController.text = empId;
           _hasUserManuallyEditedEmpId = true;
@@ -187,9 +182,8 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       });
     }
 
-    // Check if the current user already has a registered face
-    final existingEmb = await AttendanceService.instance
-        .getRegisteredFaceEmbedding();
+    final existingEmb =
+        await AttendanceService.instance.getRegisteredFaceEmbedding();
     if (existingEmb != null && existingEmb.isNotEmpty && mounted) {
       _showSnackBar('Face already registered for this account.');
     }
@@ -352,7 +346,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         orElse: () => _cameras.first,
       );
 
-      // 1. Generate normalized MobileFaceNet embedding from live camera frame
       final embedding = FaceRecognitionService.instance
           .generateEmbeddingFromCamera(
             cameraImage: _lastCameraImage!,
@@ -365,21 +358,25 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       final String empId = _empIdController.text.trim();
       final String name = _nameController.text.trim();
 
-      // 2. Save user + embedding securely in Firebase Firestore bound to user.uid
       await AttendanceService.instance.registerFace(
         employeeId: empId,
         name: name,
         faceEmbedding: embedding,
       );
       if (!mounted) return;
-      _showSuccessDialog(empId, name);
+      showFaceRegistrationSuccessDialog(
+        context,
+        empId: empId,
+        name: name,
+        fromSignUp: widget.fromSignUp,
+      );
     } catch (e) {
       debugPrint('Registration error: $e');
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       if (mounted) {
         if (errorMsg.contains('already registered') ||
             errorMsg.contains('rejected')) {
-          _showDuplicateFaceDialog(errorMsg);
+          showDuplicateFaceDialog(context, message: errorMsg);
         } else {
           _showSnackBar(errorMsg, isError: true);
         }
@@ -391,138 +388,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         });
       }
     }
-  }
-
-  void _showSuccessDialog(String empId, String name) {
-    final colors = context.appColors;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: colors.card,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.green, width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.green.withValues(alpha: 0.2),
-                blurRadius: 24,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.green.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.green,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Face registered successfully.',
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Biometric face data for $name ($empId) has been saved to Firebase Firestore.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.textSecondary, fontSize: 12),
-              ),
-              const SizedBox(height: 22),
-              OrangeButton(
-                text: widget.fromSignUp ? 'Continue to App' : 'Done & Return',
-                icon: Icons.check,
-                onTap: () {
-                  Navigator.pop(context); // close dialog
-                  if (widget.fromSignUp) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const NavigationBarPage(),
-                      ),
-                      (route) => false,
-                    );
-                  } else {
-                    Navigator.pop(context, true); // return success
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showDuplicateFaceDialog(String message) {
-    final colors = context.appColors;
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        child: Container(
-          padding: EdgeInsets.all(24),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(shape: BoxShape.circle),
-                child: const Icon(
-                  Icons.gpp_bad_rounded,
-                  color: Colors.redAccent,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Registration Rejected',
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message.contains('already registered')
-                    ? 'This face is already registered with another account.'
-                    : message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 22),
-              OrangeButton(
-                text: 'Try Again',
-                icon: Icons.refresh_rounded,
-                onTap: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
@@ -600,89 +465,9 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Info Banner
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.orange.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppColors.orange.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        color: AppColors.orange,
-                        size: 20,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Register your face once. It will be used to verify your identity during Check-In & Check-Out (≥ 60% match required).',
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Account Link Banner
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.verified_user_outlined,
-                        color: AppColors.green,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Linked Account',
-                              style: TextStyle(
-                                color: colors.textSecondary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              FirebaseAuth.instance.currentUser?.email ??
-                                  FirebaseAuth.instance.currentUser?.uid ??
-                                  'Guest',
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(
-                        Icons.lock_outline,
-                        color: AppColors.orange,
-                        size: 16,
-                      ),
-                    ],
-                  ),
-                ),
-
+                const FaceRegistrationInfoBanner(),
+                const SizedBox(height: 10),
+                const FaceRegistrationLinkedAccountBanner(),
                 const SizedBox(height: 14),
 
                 // Name Field
@@ -703,167 +488,40 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                       ? 'Please enter your name'
                       : null,
                 ),
-
                 const SizedBox(height: 14),
 
-                // Employee ID Field (Format: DD + Initials + Random Number, e.g. DDVP203)
-                TextFormField(
+                // Employee ID Field
+                FaceRegistrationEmployeeIdField(
                   controller: _empIdController,
                   onChanged: (val) {
                     _hasUserManuallyEditedEmpId = val.trim().isNotEmpty;
                   },
-                  decoration: InputDecoration(
-                    labelText: 'Employee ID',
-                    // hintText: 'e.g. DDVP203',
-                    // helperText: 'DD = DotShot Digital • Initials • 3-digit number',
-                    prefixIcon: const Icon(Icons.badge_outlined),
-                    suffixIcon: Tooltip(
-                      message: 'Regenerate Employee ID',
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: AppColors.orange,
-                        ),
-                        onPressed: () {
-                          if (_nameController.text.trim().isEmpty) {
-                            _showSnackBar(
-                              'Please enter your Full Name first to generate Employee ID.',
-                              isError: true,
-                            );
-                            return;
-                          }
-                          setState(() {
-                            _hasUserManuallyEditedEmpId = false;
-                            _empIdController.text = _generateEmployeeId(
-                              _nameController.text,
-                              forceNewRandom: true,
-                            );
-                          });
-                        },
-                      ),
-                    ),
-                    filled: true,
-                    fillColor: colors.card,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: colors.border),
-                    ),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Please enter Full Name to generate Employee ID'
-                      : null,
+                  onRegenerate: () {
+                    if (_nameController.text.trim().isEmpty) {
+                      _showSnackBar(
+                        'Please enter your Full Name first to generate Employee ID.',
+                        isError: true,
+                      );
+                      return;
+                    }
+                    setState(() {
+                      _hasUserManuallyEditedEmpId = false;
+                      _empIdController.text = _generateEmployeeId(
+                        _nameController.text,
+                        forceNewRandom: true,
+                      );
+                    });
+                  },
                 ),
-
                 const SizedBox(height: 22),
 
-                // Camera Viewfinder Box
-                Center(
-                  child: Container(
-                    width: 260,
-                    height: 260,
-                    decoration: BoxDecoration(
-                      color: Colors.black,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _faceDetected
-                            ? AppColors.green
-                            : AppColors.orange,
-                        width: 3.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              (_faceDetected
-                                      ? AppColors.green
-                                      : AppColors.orange)
-                                  .withValues(alpha: 0.25),
-                          blurRadius: 20,
-                        ),
-                      ],
-                    ),
-                    child: ClipOval(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          if (_isCameraReady && _cameraController != null)
-                            SizedBox.expand(
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                child: SizedBox(
-                                  width:
-                                      _cameraController!
-                                          .value
-                                          .previewSize
-                                          ?.height ??
-                                      260,
-                                  height:
-                                      _cameraController!
-                                          .value
-                                          .previewSize
-                                          ?.width ??
-                                      260,
-                                  child: CameraPreview(_cameraController!),
-                                ),
-                              ),
-                            )
-                          else
-                            Skeletonizer(
-                              enabled: true,
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.black45,
-                                ),
-                              ),
-                            ),
-
-                          // Target Overlay lines
-                          Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                width: 1.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                // Camera Viewfinder Box & Status
+                FaceRegistrationCameraView(
+                  cameraController: _cameraController,
+                  isCameraReady: _isCameraReady,
+                  faceDetected: _faceDetected,
+                  detectionStatus: _detectionStatus,
                 ),
-
-                const SizedBox(height: 16),
-
-                // Status Message
-                Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _faceDetected
-                            ? Icons.check_circle_rounded
-                            : Icons.center_focus_weak,
-                        color: _faceDetected
-                            ? AppColors.green
-                            : AppColors.orange,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _detectionStatus,
-                        style: TextStyle(
-                          color: _faceDetected
-                              ? AppColors.green
-                              : colors.textSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
                 const SizedBox(height: 26),
 
                 // Action Button
@@ -875,7 +533,6 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   isLoading: _isRegistering,
                   onTap: _captureAndRegisterFace,
                 ),
-
                 const SizedBox(height: 20),
               ],
             ),

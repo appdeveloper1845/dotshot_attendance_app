@@ -1,0 +1,270 @@
+import 'package:flutter/material.dart';
+import '../../core/services/attendance_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/attendance_rules.dart';
+
+/// Models the calculated attendance evaluation for a specific day in the calendar
+class DayAttendanceInfo {
+  final int day;
+  final DateTime date;
+  final String status;
+  final AttendanceRecord? attendanceRecord;
+  final List<LeaveRequest> leaveRequests;
+
+  const DayAttendanceInfo({
+    required this.day,
+    required this.date,
+    required this.status,
+    this.attendanceRecord,
+    this.leaveRequests = const [],
+  });
+
+  /// Primary leave request for backwards compatibility
+  LeaveRequest? get leaveRequest =>
+      leaveRequests.isNotEmpty ? leaveRequests.first : null;
+
+  /// Whether this day is a week off (e.g. Sunday)
+  bool get isWeekOff => status == 'week_off' || date.weekday == DateTime.sunday;
+}
+
+/// Helper methods for date, label, and status mapping in Calendar Attendance
+class CalendarAttendanceUtils {
+  CalendarAttendanceUtils._();
+
+  static const List<String> monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  static const List<String> weekdayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  static String getMonthName(DateTime date) {
+    return monthNames[date.month - 1];
+  }
+
+  static String getWeekdayName(DateTime date) {
+    return weekdayNames[date.weekday - 1];
+  }
+
+  static int getDaysInMonth(DateTime date) {
+    return DateTime(date.year, date.month + 1, 0).day;
+  }
+
+  static int getFirstDayOffset(DateTime date) {
+    return DateTime(date.year, date.month, 1).weekday - 1;
+  }
+
+  static String formatTimeOnly(DateTime? dt) {
+    if (dt == null) return '-- : --';
+    final hour = dt.hour > 12
+        ? dt.hour - 12
+        : (dt.hour == 0 ? 12 : dt.hour);
+    final min = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$min $period';
+  }
+
+  static Color getStatusColor(String? status, AppThemeColors appColors) {
+    switch (status) {
+      case 'present':
+        return appColors.green;
+      case 'half_day':
+        return appColors.yellow;
+      case 'absent':
+        return appColors.red;
+      case 'week_off':
+        return appColors.blue;
+      case 'leave':
+        return const Color(0xFFA855F7);
+      case 'upcoming':
+      default:
+        return appColors.textMuted;
+    }
+  }
+
+  static String getStatusName(String? status) {
+    switch (status) {
+      case 'present':
+        return 'Present';
+      case 'half_day':
+        return 'Half Day';
+      case 'absent':
+        return 'Absent';
+      case 'week_off':
+        return 'Week Off';
+      case 'leave':
+        return 'Leave';
+      case 'upcoming':
+        return 'Upcoming';
+      default:
+        return 'No Record';
+    }
+  }
+
+  static IconData getStatusIcon(String? status) {
+    switch (status) {
+      case 'present':
+        return Icons.check_circle_rounded;
+      case 'half_day':
+        return Icons.timelapse_rounded;
+      case 'absent':
+        return Icons.cancel_rounded;
+      case 'week_off':
+        return Icons.weekend_rounded;
+      case 'leave':
+        return Icons.event_busy_rounded;
+      case 'upcoming':
+        return Icons.event_available_rounded;
+      default:
+        return Icons.help_outline_rounded;
+    }
+  }
+
+  /// Calculates the attendance status map for all days of the selected month
+  static Map<int, DayAttendanceInfo> buildMonthAttendance({
+    required DateTime selectedMonth,
+    required List<AttendanceRecord> attendanceRecords,
+    required List<LeaveRequest> leaveRequests,
+  }) {
+    final Map<int, DayAttendanceInfo> result = {};
+    final days = getDaysInMonth(selectedMonth);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    // Fast lookup maps
+    final Map<String, AttendanceRecord> attendanceMap = {
+      for (final rec in attendanceRecords) rec.date: rec
+    };
+    final Map<String, List<LeaveRequest>> leaveMap = {};
+    for (final req in leaveRequests) {
+      leaveMap.putIfAbsent(req.date, () => []).add(req);
+    }
+
+    for (int d = 1; d <= days; d++) {
+      final date = DateTime(selectedMonth.year, selectedMonth.month, d);
+      final dateKey = AttendanceService.formatDateKey(date);
+      final rec = attendanceMap[dateKey];
+      final dayLeaves = leaveMap[dateKey] ?? [];
+
+      // Sort newest submission first
+      dayLeaves.sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
+
+      // 1. Sunday check: Every Sunday automatically marked as Week Off
+      if (date.weekday == DateTime.sunday) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'week_off',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+        continue;
+      }
+
+      // 2. Explicit Leave check (either from leave_requests or attendance marked as Leave)
+      if ((rec != null && rec.isLeave) || dayLeaves.isNotEmpty) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'leave',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+        continue;
+      }
+
+      // 3. Attendance punch check
+      if (rec != null && rec.isCheckedIn) {
+        if (rec.isCompleted) {
+          // Completed workday: Check-In <= 10:50 AM AND Check-Out >= 06:30 PM -> FULL DAY
+          final finalStatus = rec.checkInTime != null && rec.checkOutTime != null
+              ? AttendanceRules.calculateFinalStatus(
+                  checkInTime: rec.checkInTime!,
+                  checkOutTime: rec.checkOutTime,
+                )
+              : (rec.isFullDay
+                  ? AttendanceRules.statusFullDay
+                  : AttendanceRules.statusHalfDay);
+          final isFull = finalStatus == AttendanceRules.statusFullDay;
+          result[d] = DayAttendanceInfo(
+            day: d,
+            date: date,
+            status: isFull ? 'present' : 'half_day',
+            attendanceRecord: rec,
+            leaveRequests: dayLeaves,
+          );
+        } else {
+          // Currently checked in today
+          final isCurrentDay = date.year == today.year &&
+              date.month == today.month &&
+              date.day == today.day;
+          final isLate = rec.checkInTime != null &&
+              AttendanceRules.isLateCheckIn(rec.checkInTime!);
+          result[d] = DayAttendanceInfo(
+            day: d,
+            date: date,
+            status: (isCurrentDay && !isLate) ? 'present' : 'half_day',
+            attendanceRecord: rec,
+            leaveRequests: dayLeaves,
+          );
+        }
+        continue;
+      }
+
+      // 4. No check-in on working day
+      if (date.isBefore(today)) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'absent',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+      } else if (date.year == today.year &&
+          date.month == today.month &&
+          date.day == today.day) {
+        // Today with no check-in -> Absent / Pending
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'absent',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+      } else {
+        // Future date -> Upcoming
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'upcoming',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+      }
+    }
+
+    return result;
+  }
+
+  static int countStatus(String status, Map<int, DayAttendanceInfo> data) {
+    return data.values.where((info) => info.status == status).length;
+  }
+}

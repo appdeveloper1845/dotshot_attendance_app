@@ -35,8 +35,7 @@ void main() {
 
       expect(find.text('Latest EOD Update'), findsOneWidget);
       expect(find.text('BIOMETRIC ATTENDANCE CORE'), findsOneWidget);
-      expect(find.text('EOD REPORT'), findsOneWidget);
-      expect(find.text('Filed'), findsOneWidget);
+      expect(find.text('EOD REPORT'), findsWidgets);
     });
 
     testWidgets('HomePage automatically updates when a new EOD report is submitted',

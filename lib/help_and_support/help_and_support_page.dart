@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../core/core.dart';
+import 'widgets/contact_option_card.dart';
+import 'widgets/faq_tile.dart';
+
+export 'widgets/contact_option_card.dart';
+export 'widgets/faq_tile.dart';
 
 class HelpAndSupportPage extends StatefulWidget {
   const HelpAndSupportPage({super.key});
@@ -20,7 +26,10 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
   void _handleSubmitTicket() {
     if (_messageController.text.trim().isNotEmpty) {
       _messageController.clear();
-      UIHelpers.showSuccessSnackBar(context, 'Support ticket submitted successfully!');
+      UIHelpers.showSuccessSnackBar(
+        context,
+        'Support ticket submitted successfully!',
+      );
     } else {
       UIHelpers.showErrorSnackBar(context, 'Please enter your query first.');
     }
@@ -47,9 +56,12 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                     child: ContactOptionCard(
                       icon: Icons.headset_mic_rounded,
                       title: 'Support Call',
-                      subtitle: '+91 1800-123-456',
+                      subtitle: '+91 9201423898',
                       onTap: () {
-                        UIHelpers.showSuccessSnackBar(context, 'Calling support helpline...');
+                        UIHelpers.showSuccessSnackBar(
+                          context,
+                          'Calling support helpline...',
+                        );
                       },
                     ),
                   ),
@@ -58,9 +70,12 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                     child: ContactOptionCard(
                       icon: Icons.email_outlined,
                       title: 'Email Us',
-                      subtitle: 'support@dotshot.com',
+                      subtitle: 'info@dotshot.com',
                       onTap: () {
-                        UIHelpers.showSuccessSnackBar(context, 'Opening email to support@dotshot.com');
+                        UIHelpers.showSuccessSnackBar(
+                          context,
+                          'Opening email to info@dotshot.com',
+                        );
                       },
                     ),
                   ),
@@ -118,124 +133,6 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
               const SizedBox(height: 30),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class ContactOptionCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const ContactOptionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      borderRadius: 18,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 40,
-            width: 40,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: AppColors.primary, size: 20),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: TextStyle(
-              color: context.appColors.textPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: TextStyle(color: context.appColors.textSecondary, fontSize: 10.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FaqTile extends StatefulWidget {
-  final String question;
-  final String answer;
-
-  const FaqTile({super.key, required this.question, required this.answer});
-
-  @override
-  State<FaqTile> createState() => _FaqTileState();
-}
-
-class _FaqTileState extends State<FaqTile> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => setState(() => _expanded = !_expanded),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: context.appColors.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.appColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.question,
-                    style: TextStyle(
-                      color: context.appColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Icon(
-                  _expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  color: context.appColors.textSecondary,
-                  size: 20,
-                ),
-              ],
-            ),
-            if (_expanded) ...[
-              const SizedBox(height: 8),
-              Text(
-                widget.answer,
-                style: TextStyle(
-                  color: context.appColors.textSecondary,
-                  fontSize: 11.5,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ],
         ),
       ),
     );

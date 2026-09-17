@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/face_recognition_config.dart';
@@ -485,8 +486,8 @@ class AttendanceService {
 
   static final AttendanceService instance = AttendanceService._();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
 
   // Working duration requirement: 8 hours for full-day Present
   static const int fullDayRequiredHours = 8;
@@ -506,6 +507,7 @@ class AttendanceService {
 
   /// Get current employee ID, strictly resolved from users/{uid}
   Future<String> resolveCurrentEmployeeId() async {
+    if (Firebase.apps.isEmpty) return 'EMP001';
     final user = _auth.currentUser;
     if (user == null) return 'EMP001';
 
@@ -608,6 +610,7 @@ class AttendanceService {
     String? employeeId,
     bool allowLegacy = false,
   ]) async {
+    if (Firebase.apps.isEmpty) return null;
     final currentUid = _auth.currentUser?.uid;
     if (currentUid == null) return null;
 
@@ -641,6 +644,7 @@ class AttendanceService {
 
   /// Get the model version of the registered face embedding for the current user.
   Future<String?> getRegisteredFaceModelVersion([String? employeeId]) async {
+    if (Firebase.apps.isEmpty) return null;
     final currentUid = _auth.currentUser?.uid;
     if (currentUid == null) return null;
 
@@ -659,6 +663,7 @@ class AttendanceService {
   /// Stream of today's attendance record for the authenticated employee.
   /// Uses primary UID + Date query so it is immune to employeeId formatting changes or race conditions.
   Stream<AttendanceRecord?> watchTodayAttendance([String? employeeId]) {
+    if (Firebase.apps.isEmpty) return const Stream.empty();
     final user = _auth.currentUser;
     final today = formatDateKey(DateTime.now());
 
@@ -1359,6 +1364,7 @@ class AttendanceService {
 
   /// Stream date-wise attendance records for history
   Stream<List<AttendanceRecord>> watchAttendanceHistory([String? employeeId]) {
+    if (Firebase.apps.isEmpty) return const Stream.empty();
     final user = _auth.currentUser;
     final cleanEmpId = employeeId?.trim() ?? '';
 
@@ -1523,6 +1529,7 @@ class AttendanceService {
 
   /// Watch employee's leave requests stream
   Stream<List<LeaveRequest>> watchLeaveRequests(String employeeId) {
+    if (Firebase.apps.isEmpty) return const Stream.empty();
     final cleanEmpId = employeeId.trim();
     return _firestore
         .collection('leave_requests')

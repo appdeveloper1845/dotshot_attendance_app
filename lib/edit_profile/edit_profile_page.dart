@@ -7,10 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import '../common_widget/app_avatar.dart';
+
+import '../common_widget/app_date_scroll_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/app_button.dart';
+import 'sheets/image_source_bottom_sheet.dart';
+import 'widgets/profile_avatar_selector.dart';
+import 'widgets/profile_form_fields.dart';
+
+export 'sheets/image_source_bottom_sheet.dart';
+export 'widgets/profile_avatar_selector.dart';
+export 'widgets/profile_form_fields.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -21,20 +29,21 @@ class EditProfilePage extends StatefulWidget {
 
 class _EditProfilePageState extends State<EditProfilePage> {
   final User? user = FirebaseAuth.instance.currentUser;
-
   final _formKey = GlobalKey<FormState>();
 
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _phoneController;
 
-  String _selectedDepartment = 'Development';
-  String _selectedDesignation = 'Flutter Developer';
+  String? _selectedDepartment;
+  String? _selectedDesignation;
 
   File? _selectedImage;
   String? _currentPhotoUrl;
   final ImagePicker _picker = ImagePicker();
   DateTime _joiningDate = DateTime(2026, 9, 7);
+  DateTime? _birthdayDate;
+  bool _isBirthdayLocked = false;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -120,15 +129,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Department
-        final String firestoreDepartment = data['Department']?.toString() ?? '';
-        if (_departments.contains(firestoreDepartment)) {
+        final String firestoreDepartment =
+            data['Department']?.toString().trim() ?? '';
+        if (firestoreDepartment.isNotEmpty) {
+          if (!_departments.contains(firestoreDepartment)) {
+            _departments.add(firestoreDepartment);
+          }
           _selectedDepartment = firestoreDepartment;
         }
 
         // Designation
         final String firestoreDesignation =
-            data['Designation']?.toString() ?? '';
-        if (_designations.contains(firestoreDesignation)) {
+            data['Designation']?.toString().trim() ?? '';
+        if (firestoreDesignation.isNotEmpty) {
+          if (!_designations.contains(firestoreDesignation)) {
+            _designations.add(firestoreDesignation);
+          }
           _selectedDesignation = firestoreDesignation;
         }
 
@@ -142,6 +158,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
             final parsedDate = DateTime.tryParse(rawJoiningDate);
             if (parsedDate != null) {
               _joiningDate = parsedDate;
+            }
+          }
+        }
+
+        // Birthday Load Logic
+        final dynamic rawBirthday = data['birthday'] ??
+            data['Birthday'] ??
+            data['dateOfBirth'] ??
+            data['dob'];
+        if (rawBirthday != null) {
+          if (rawBirthday is Timestamp) {
+            _birthdayDate = rawBirthday.toDate();
+            _isBirthdayLocked = true;
+          } else if (rawBirthday is String) {
+            final parsedDate = DateTime.tryParse(rawBirthday);
+            if (parsedDate != null) {
+              _birthdayDate = parsedDate;
+              _isBirthdayLocked = true;
             }
           }
         }
@@ -197,7 +231,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       if (_selectedImage != null) {
         bool uploadedToStorage = false;
 
-        // 1. Koshish: Configured bucket 'dotshot-digital-attendance.firebasestorage.app'
+        // 1. Koshish: Configured bucket
         try {
           final storage = FirebaseStorage.instanceFor(
             bucket: 'dotshot-digital-attendance.firebasestorage.app',
@@ -242,8 +276,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           }
         }
 
-        // 3. Fallback: Agar Firebase Storage activate nahi hai ya object-not-found aata hai,
-        // to image ko Firestore me Base64 string ke roop me save karein!
+        // 3. Fallback: Base64 string in Firestore
         if (!uploadedToStorage) {
           debugPrint('Falling back to Firestore Base64 image storage...');
           final bytes = await _selectedImage!.readAsBytes();
@@ -257,12 +290,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
         'Username': name,
         'EmailAddress': email,
         'MobileNumber': mobile,
-        'Department': _selectedDepartment,
-        'Designation': _selectedDesignation,
-        // Joining Date Timestamp ke roop me save karein
+        'Department': _selectedDepartment ?? '',
+        'Designation': _selectedDesignation ?? '',
         'joiningDate': Timestamp.fromDate(_joiningDate),
         'updatedAt': FieldValue.serverTimestamp(),
       };
+
+      if (_birthdayDate != null) {
+        updateData['birthday'] = Timestamp.fromDate(_birthdayDate!);
+        _isBirthdayLocked = true;
+      }
 
       if (photoUrlToSave != null && photoUrlToSave.isNotEmpty) {
         updateData['photoUrl'] = photoUrlToSave;
@@ -287,7 +324,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-
       debugPrint('[EditProfile Error] Failed to update profile: $e');
     } finally {
       if (mounted) {
@@ -351,223 +387,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
   }
 
-  void _showImageSourceBottomSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: context.appColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.appColors.border,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Update Profile Photo',
-                  style: TextStyle(
-                    color: context.appColors.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ImageSourceButton(
-                        icon: Icons.photo_library_outlined,
-                        title: 'Gallery',
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          _pickImage(ImageSource.gallery);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _ImageSourceButton(
-                        icon: Icons.camera_alt_outlined,
-                        title: 'Camera',
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          _pickImage(ImageSource.camera);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // DD/MM/YYYY Format function
-  String _formatDate(DateTime date) {
-    final String day = date.day.toString().padLeft(2, '0');
-    final String month = date.month.toString().padLeft(2, '0');
-    final String year = date.year.toString();
-
-    return '$day/$month/$year';
-  }
-
-  Widget _buildDropdown({
-    required String label,
-    required String value,
-    required IconData icon,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: context.appColors.textPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: context.appColors.inputFill,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: context.appColors.border),
-            ),
-            child: DropdownButtonFormField<String>(
-              initialValue: value,
-              isExpanded: true,
-              dropdownColor: context.appColors.card,
-              borderRadius: BorderRadius.circular(16),
-              menuMaxHeight: 300,
-              elevation: 6,
-              itemHeight: 52.0,
-              style: TextStyle(
-                color: context.appColors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-              icon: Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: context.appColors.textSecondary,
-              ),
-              selectedItemBuilder: (BuildContext context) {
-                return items.map<Widget>((String item) {
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      item,
-                      style: TextStyle(
-                        color: context.appColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList();
-              },
-              decoration: InputDecoration(
-                prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
-                filled: true,
-                fillColor: Colors.transparent,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(
-                    color: AppColors.orange,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-              items: items.map((String item) {
-                final isSelected = item == value;
-                return DropdownMenuItem<String>(
-                  value: item,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.orange.withValues(alpha: 0.12)
-                          : context.appColors.card2.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.orange.withValues(alpha: 0.45)
-                            : context.appColors.border.withValues(alpha: 0.35),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? AppColors.orange
-                                  : context.appColors.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isSelected)
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            size: 18,
-                            color: AppColors.orange,
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-              onChanged: onChanged,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -616,62 +435,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Stack(
-                      alignment: Alignment.bottomRight,
-                      children: [
-                        Container(
-                          height: 110,
-                          width: 110,
-                          padding: const EdgeInsets.all(1),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [AppColors.orange, AppColors.orangeLight],
-                            ),
-                          ),
-                          child: Container(
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: context.appColors.card,
-                            ),
-                            child: _buildProfileAvatar(),
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: _showImageSourceBottomSheet,
-                          child: Container(
-                            height: 34,
-                            width: 34,
-                            decoration: BoxDecoration(
-                              color: AppColors.orange,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Theme.of(
-                                  context,
-                                ).scaffoldBackgroundColor,
-                                width: 1,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x55000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.camera_alt_rounded,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  ProfileAvatarSelector(
+                    selectedImage: _selectedImage,
+                    currentPhotoUrl: _currentPhotoUrl,
+                    onCameraTap: () {
+                      showImageSourceBottomSheet(
+                        context: context,
+                        onSelectSource: _pickImage,
+                      );
+                    },
                   ),
                   const SizedBox(height: 25),
                   Text(
@@ -737,7 +509,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  _buildDropdown(
+                  ProfileDropdown(
                     label: 'Department',
                     value: _selectedDepartment,
                     icon: Icons.work_outline_rounded,
@@ -750,7 +522,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       }
                     },
                   ),
-                  _buildDropdown(
+                  ProfileDropdown(
                     label: 'Designation',
                     value: _selectedDesignation,
                     icon: Icons.badge_outlined,
@@ -763,90 +535,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       }
                     },
                   ),
-                  Text(
-                    'Joining Date',
-                    style: TextStyle(
-                      color: context.appColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  ProfileBirthdayField(
+                    birthday: _birthdayDate,
+                    isLocked: _isBirthdayLocked,
+                    onTap: () async {
+                      final picked = await showAppDateScrollPicker(
+                        context,
+                        initialDate: _birthdayDate,
+                        title: 'Select Birthday',
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          _birthdayDate = picked;
+                        });
+                      }
+                    },
                   ),
-                  const SizedBox(height: 8),
-                  Container(
-                    height: 64,
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 15),
-                    decoration: BoxDecoration(
-                      color: context.appColors.inputFill,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: context.appColors.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: context.isDark ? 0.2 : 0.04,
-                          ),
-                          blurRadius: 12,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          height: 40,
-                          width: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.orange.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.calendar_month_rounded,
-                            color: AppColors.orange,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Joining Date',
-                                style: TextStyle(
-                                  color: context.appColors.textSecondary,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                _formatDate(_joiningDate),
-                                style: TextStyle(
-                                  color: context.appColors.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          height: 32,
-                          width: 32,
-                          decoration: BoxDecoration(
-                            color: context.appColors.card2,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.lock_outline_rounded,
-                            color: context.appColors.textSecondary,
-                            size: 15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: 12),
+                  ProfileJoiningDateField(joiningDate: _joiningDate),
                   const SizedBox(height: 36),
                   AppButton(
                     onPressed: _saveProfile,
@@ -860,130 +566,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildProfileAvatar() {
-    return AppAvatar(
-      file: _selectedImage,
-      imageUrl: _currentPhotoUrl,
-      size: 110,
-      iconColor: AppColors.orange,
-      iconSize: 58,
-    );
-  }
-}
-
-class _ImageSourceButton extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  const _ImageSourceButton({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: context.appColors.card2,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.appColors.border),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: AppColors.orange, size: 27),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: TextStyle(
-                color: context.appColors.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class CustomInputField extends StatelessWidget {
-  final String label;
-  final String hint;
-  final IconData icon;
-  final TextEditingController controller;
-  final TextInputType keyboardType;
-  final String? Function(String?)? validator;
-
-  const CustomInputField({
-    super.key,
-    required this.label,
-    required this.hint,
-    required this.icon,
-    required this.controller,
-    this.keyboardType = TextInputType.text,
-    this.validator,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: context.appColors.textPrimary,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          validator: validator,
-          style: TextStyle(color: context.appColors.textPrimary, fontSize: 14),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(
-              color: context.appColors.textMuted,
-              fontSize: 13,
-            ),
-            prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
-            filled: true,
-            fillColor: context.appColors.inputFill,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 15,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: context.appColors.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: AppColors.orange, width: 1.5),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Colors.redAccent),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Colors.redAccent),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -80,52 +80,55 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
           decoration: BoxDecoration(
             color: appColors.navColor,
             borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(23),
-              topRight: Radius.circular(23),
+              topLeft: Radius.circular(24),
+              topRight: Radius.circular(24),
             ),
             border: Border(
               top: BorderSide(color: appColors.navBorder, width: 1),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                blurRadius: 15,
-                offset: const Offset(0, -5),
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.07),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
               ),
             ],
           ),
           child: SafeArea(
             top: false,
             child: SizedBox(
-              height: 72,
-              child: Row(
-                children: [
-                  _buildNavItem(
-                    index: 0,
-                    icon: Icons.home_rounded,
-                    label: 'Home',
-                  ),
-                  _buildNavItem(
-                    index: 1,
-                    icon: Icons.playlist_add_check_rounded,
-                    label: 'Update',
-                  ),
-                  _buildNavItem(
-                    index: 2,
-                    icon: Icons.task_alt,
-                    label: 'Tasks',
-                  ),
-                  _buildNavItem(
-                    index: 3,
-                    icon: Icons.calendar_month_rounded,
-                    label: 'Attendance',
-                  ),
-                  _buildNavItem(
-                    index: 4,
-                    icon: Icons.person_rounded,
-                    label: 'Profile',
-                  ),
-                ],
+              height: 68,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    _buildNavItem(
+                      index: 0,
+                      icon: Icons.home_rounded,
+                      label: 'Home',
+                    ),
+                    _buildNavItem(
+                      index: 1,
+                      icon: Icons.playlist_add_check_rounded,
+                      label: 'Update',
+                    ),
+                    _buildNavItem(
+                      index: 2,
+                      icon: Icons.task_alt,
+                      label: 'Tasks',
+                    ),
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.calendar_month_rounded,
+                      label: 'Attendance',
+                    ),
+                    _buildNavItem(
+                      index: 4,
+                      icon: Icons.person_rounded,
+                      label: 'Profile',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -150,6 +153,7 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (currentIndex == index) return;
+          HapticFeedback.selectionClick();
           setState(() {
             currentIndex = index;
           });
@@ -157,41 +161,49 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+          margin: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 2),
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppColors.primary.withValues(alpha: isDark ? 0.12 : 0.10)
+                ? AppColors.primary.withValues(alpha: isDark ? 0.14 : 0.10)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             border: isSelected
                 ? Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.20),
+                    color: AppColors.primary.withValues(alpha: 0.22),
                     width: 1,
                   )
                 : null,
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: isSelected ? 1.08 : 1.0,
+                scale: isSelected ? 1.06 : 1.0,
                 duration: const Duration(milliseconds: 200),
                 child: Icon(
                   icon,
-                  size: 23,
+                  size: 22,
                   color: isSelected ? AppColors.primary : unselectedColor,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 200),
                 style: TextStyle(
                   color: isSelected ? AppColors.primary : unselectedColor,
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   letterSpacing: 0.1,
                 ),
-                child: Text(label),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                  ),
+                ),
               ),
             ],
           ),
