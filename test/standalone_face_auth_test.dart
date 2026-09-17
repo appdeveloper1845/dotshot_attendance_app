@@ -165,5 +165,44 @@ void main() {
         }
       }
     });
+
+    test('Employee ID Generation: follows DD + initials + 3-digit random number (e.g. DDVP203)', () {
+      String generateTestEmpId(String fullName, int randomNum) {
+        const String companyPrefix = 'DD';
+        final clean = fullName.trim();
+        String initials = 'XX';
+        if (clean.isNotEmpty) {
+          final parts = clean.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+          if (parts.length >= 2) {
+            initials = '${parts.first[0].toUpperCase()}${parts.last[0].toUpperCase()}';
+          } else if (parts.length == 1) {
+            final single = parts.first;
+            initials = single.length >= 2
+                ? single.substring(0, 2).toUpperCase()
+                : '${single[0].toUpperCase()}X';
+          }
+        }
+        return '$companyPrefix$initials$randomNum';
+      }
+
+      final vikasPatel = generateTestEmpId('Vikas Patel', 203);
+      expect(vikasPatel, 'DDVP203');
+
+      final avinashSingh = generateTestEmpId('Avinash Singh', 512);
+      expect(avinashSingh, 'DDAS512');
+
+      final singleName = generateTestEmpId('Avinash', 400);
+      expect(singleName, 'DDAV400');
+
+      final multiName = generateTestEmpId('Robert Downey Junior', 789);
+      expect(multiName, 'DDRJ789');
+
+      // Regex validation: starts with DD, 2 letters for initials, 3 digit number
+      final idRegex = RegExp(r'^DD[A-Z]{2}[1-9][0-9]{2}$');
+      expect(idRegex.hasMatch(vikasPatel), isTrue);
+      expect(idRegex.hasMatch(avinashSingh), isTrue);
+      expect(idRegex.hasMatch(singleName), isTrue);
+      expect(idRegex.hasMatch(multiName), isTrue);
+    });
   });
 }

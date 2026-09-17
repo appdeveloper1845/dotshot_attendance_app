@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:camera/camera.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
 import '../attendance_widgets.dart';
 import '../core/config/face_recognition_config.dart';
 import '../core/services/attendance_service.dart';
@@ -11,7 +16,6 @@ import '../core/services/face_recognition_service.dart';
 import '../core/services/liveness_service.dart';
 import '../core/services/mobile_face_embedding_service.dart';
 import '../navigation_bar/navigation_bar_page.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 class FaceRegistrationPage extends StatefulWidget {
   final String? initialEmployeeId;
@@ -43,11 +47,71 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   Face? _lastDetectedFace;
   CameraImage? _lastCameraImage;
 
+  int? _randomIdSuffix;
+  bool _hasUserManuallyEditedEmpId = false;
+
+  /// Generates a standardized Employee ID: `DD` + `[Initials]` + `[3-digit random number]`
+  /// Example: "Vikas Patel" -> "DDVP203"
+  /// - "DD": DotShot Digital company code
+  /// - Initials: First letter of first name and first letter of last name (uppercase)
+  /// - Random number: 3 digits (100–999)
+  /// Strictly derived from user's full name, never email.
+  String _generateEmployeeId(String fullName, {bool forceNewRandom = false}) {
+    const String companyPrefix = 'DD'; // DotShot Digital
+    final clean = fullName.trim();
+    if (clean.isEmpty) {
+      return '';
+    }
+
+    String initials = '';
+    final parts = clean
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      final firstChar = parts.first[0].toUpperCase();
+      final lastChar = parts.last[0].toUpperCase();
+      initials = '$firstChar$lastChar';
+    } else if (parts.length == 1) {
+      final single = parts.first;
+      if (single.length >= 2) {
+        initials = single.substring(0, 2).toUpperCase();
+      } else {
+        initials = '${single[0].toUpperCase()}X';
+      }
+    }
+
+    if (forceNewRandom || _randomIdSuffix == null) {
+      _randomIdSuffix = math.Random().nextInt(900) + 100; // 100 to 999
+    }
+
+    return '$companyPrefix$initials$_randomIdSuffix';
+  }
+
+  void _onNameChanged() {
+    if (!_hasUserManuallyEditedEmpId) {
+      final generated = _generateEmployeeId(_nameController.text);
+      if (_empIdController.text != generated) {
+        _empIdController.text = generated;
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _empIdController = TextEditingController(text: widget.initialEmployeeId ?? '');
+    _empIdController = TextEditingController(
+      text: widget.initialEmployeeId ?? '',
+    );
     _nameController = TextEditingController(text: widget.initialName ?? '');
+
+    if (widget.initialEmployeeId != null &&
+        widget.initialEmployeeId!.trim().isNotEmpty &&
+        !widget.initialEmployeeId!.startsWith('EMP-')) {
+      _hasUserManuallyEditedEmpId = true;
+    }
+
+    _nameController.addListener(_onNameChanged);
 
     FaceRecognitionService.instance.initializeModel();
     _prefillUserInfo();
@@ -58,27 +122,74 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       if (mounted) {
-        _showSnackBar('You must be logged in to register face biometrics.', isError: true);
+        _showSnackBar(
+          'You must be logged in to register face biometrics.',
+          isError: true,
+        );
       }
       return;
+    }
+
+    String fullName = '';
+
+    // 1. Check if widget already provided initial name
+    if (widget.initialName != null && widget.initialName!.trim().isNotEmpty) {
+      fullName = widget.initialName!.trim();
+    }
+
+    // 2. Fetch full name from Cloud Firestore users/{uid} ('Username', 'name', 'fullName')
+    if (fullName.isEmpty) {
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        if (doc.exists) {
+          final data = doc.data();
+          final storedName =
+              (data?['Username'] ?? data?['name'] ?? data?['fullName'])
+                  as String?;
+          if (storedName != null && storedName.trim().isNotEmpty) {
+            fullName = storedName.trim();
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching user full name from Firestore: $e');
+      }
+    }
+
+    // 3. Fallback to Firebase Auth displayName only (strictly never email)
+    if (fullName.isEmpty &&
+        user.displayName != null &&
+        user.displayName!.trim().isNotEmpty) {
+      fullName = user.displayName!.trim();
     }
 
     final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
     if (mounted) {
       setState(() {
-        _empIdController.text = empId;
-        if (_nameController.text.isEmpty) {
-          if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
-            _nameController.text = user.displayName!.trim();
-          } else if (user.email != null) {
-            _nameController.text = user.email!.split('@').first;
+        if (fullName.isNotEmpty) {
+          _nameController.text = fullName;
+        }
+
+        // If the account already has an employee ID that follows the DD format, keep it.
+        // Otherwise, generate the DD<Initials><Random3Digits> format strictly from Full Name.
+        if (empId.isNotEmpty && empId.startsWith('DD')) {
+          _empIdController.text = empId;
+          _hasUserManuallyEditedEmpId = true;
+        } else if (!_hasUserManuallyEditedEmpId) {
+          if (_nameController.text.trim().isNotEmpty) {
+            _empIdController.text = _generateEmployeeId(_nameController.text);
+          } else {
+            _empIdController.text = '';
           }
         }
       });
     }
 
     // Check if the current user already has a registered face
-    final existingEmb = await AttendanceService.instance.getRegisteredFaceEmbedding();
+    final existingEmb = await AttendanceService.instance
+        .getRegisteredFaceEmbedding();
     if (existingEmb != null && existingEmb.isNotEmpty && mounted) {
       _showSnackBar('Face already registered for this account.');
     }
@@ -136,11 +247,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
       final InputImageRotation rotation =
           InputImageRotationValue.fromRawValue(frontCamera.sensorOrientation) ??
-              InputImageRotation.rotation0deg;
+          InputImageRotation.rotation0deg;
 
       final InputImageFormat format =
           InputImageFormatValue.fromRawValue(image.format.raw) ??
-              InputImageFormat.nv21;
+          InputImageFormat.nv21;
 
       final inputImage = InputImage.fromBytes(
         bytes: bytes,
@@ -203,7 +314,9 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     if (!_formKey.currentState!.validate()) return;
     if (_isRegistering) return;
 
-    if (!_faceDetected || _lastDetectedFace == null || _lastCameraImage == null) {
+    if (!_faceDetected ||
+        _lastDetectedFace == null ||
+        _lastCameraImage == null) {
       _showSnackBar(
         'Please position your face clearly in the circle before capturing.',
         isError: true,
@@ -222,7 +335,10 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showSnackBar('Authentication required. Please log in first.', isError: true);
+      _showSnackBar(
+        'Authentication required. Please log in first.',
+        isError: true,
+      );
       return;
     }
 
@@ -237,12 +353,14 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       );
 
       // 1. Generate normalized MobileFaceNet embedding from live camera frame
-      final embedding = FaceRecognitionService.instance.generateEmbeddingFromCamera(
-        cameraImage: _lastCameraImage!,
-        face: _lastDetectedFace!,
-        sensorOrientation: frontCamera.sensorOrientation,
-        isFrontCamera: frontCamera.lensDirection == CameraLensDirection.front,
-      );
+      final embedding = FaceRecognitionService.instance
+          .generateEmbeddingFromCamera(
+            cameraImage: _lastCameraImage!,
+            face: _lastDetectedFace!,
+            sensorOrientation: frontCamera.sensorOrientation,
+            isFrontCamera:
+                frontCamera.lensDirection == CameraLensDirection.front,
+          );
 
       final String empId = _empIdController.text.trim();
       final String name = _nameController.text.trim();
@@ -259,7 +377,8 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       debugPrint('Registration error: $e');
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       if (mounted) {
-        if (errorMsg.contains('already registered') || errorMsg.contains('rejected')) {
+        if (errorMsg.contains('already registered') ||
+            errorMsg.contains('rejected')) {
           _showDuplicateFaceDialog(errorMsg);
         } else {
           _showSnackBar(errorMsg, isError: true);
@@ -323,10 +442,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
               Text(
                 'Biometric face data for $name ($empId) has been saved to Firebase Firestore.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: colors.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 22),
               OrangeButton(
@@ -337,7 +453,9 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   if (widget.fromSignUp) {
                     Navigator.pushAndRemoveUntil(
                       context,
-                      MaterialPageRoute(builder: (_) => const NavigationBarPage()),
+                      MaterialPageRoute(
+                        builder: (_) => const NavigationBarPage(),
+                      ),
                       (route) => false,
                     );
                   } else {
@@ -358,20 +476,15 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       context: context,
       builder: (_) => Dialog(
         child: Container(
-          padding:  EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-           
-          ),
+          padding: EdgeInsets.all(24),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(shape: BoxShape.circle),
                 child: const Icon(
                   Icons.gpp_bad_rounded,
                   color: Colors.redAccent,
@@ -427,6 +540,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
   @override
   void dispose() {
+    _nameController.removeListener(_onNameChanged);
     _empIdController.dispose();
     _nameController.dispose();
     final controller = _cameraController;
@@ -498,8 +612,12 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   ),
                   child: Row(
                     children: [
-                       Icon(Icons.info_outline, color: AppColors.orange, size: 20),
-                       SizedBox(width: 10),
+                      Icon(
+                        Icons.info_outline,
+                        color: AppColors.orange,
+                        size: 20,
+                      ),
+                      SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Register your face once. It will be used to verify your identity during Check-In & Check-Out (≥ 60% match required).',
@@ -524,7 +642,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.verified_user_outlined, color: AppColors.green, size: 20),
+                      const Icon(
+                        Icons.verified_user_outlined,
+                        color: AppColors.green,
+                        size: 20,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -552,7 +674,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                           ],
                         ),
                       ),
-                      const Icon(Icons.lock_outline, color: AppColors.orange, size: 16),
+                      const Icon(
+                        Icons.lock_outline,
+                        color: AppColors.orange,
+                        size: 16,
+                      ),
                     ],
                   ),
                 ),
@@ -564,7 +690,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                   controller: _nameController,
                   decoration: InputDecoration(
                     labelText: 'Full Name',
-                    hintText: 'Enter your name',
+                    hintText: 'Enter your name (e.g. Vikas Patel)',
                     prefixIcon: const Icon(Icons.person_outline),
                     filled: true,
                     fillColor: colors.card,
@@ -573,27 +699,59 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                       borderSide: BorderSide(color: colors.border),
                     ),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Please enter your name'
+                      : null,
+                ),
 
                 const SizedBox(height: 14),
 
-                // Employee ID Field (Locked to current account)
+                // Employee ID Field (Format: DD + Initials + Random Number, e.g. DDVP203)
                 TextFormField(
                   controller: _empIdController,
-                  readOnly: true,
+                  onChanged: (val) {
+                    _hasUserManuallyEditedEmpId = val.trim().isNotEmpty;
+                  },
                   decoration: InputDecoration(
-                    labelText: 'Employee ID (Locked to Account)',
+                    labelText: 'Employee ID',
+                    // hintText: 'e.g. DDVP203',
+                    // helperText: 'DD = DotShot Digital • Initials • 3-digit number',
                     prefixIcon: const Icon(Icons.badge_outlined),
-                    suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                    suffixIcon: Tooltip(
+                      message: 'Regenerate Employee ID',
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: AppColors.orange,
+                        ),
+                        onPressed: () {
+                          if (_nameController.text.trim().isEmpty) {
+                            _showSnackBar(
+                              'Please enter your Full Name first to generate Employee ID.',
+                              isError: true,
+                            );
+                            return;
+                          }
+                          setState(() {
+                            _hasUserManuallyEditedEmpId = false;
+                            _empIdController.text = _generateEmployeeId(
+                              _nameController.text,
+                              forceNewRandom: true,
+                            );
+                          });
+                        },
+                      ),
+                    ),
                     filled: true,
-                    fillColor: colors.card.withValues(alpha: 0.7),
+                    fillColor: colors.card,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(color: colors.border),
                     ),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Please enter Employee ID' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Please enter Full Name to generate Employee ID'
+                      : null,
                 ),
 
                 const SizedBox(height: 22),
@@ -607,13 +765,18 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                       color: Colors.black,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: _faceDetected ? AppColors.green : AppColors.orange,
+                        color: _faceDetected
+                            ? AppColors.green
+                            : AppColors.orange,
                         width: 3.5,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: (_faceDetected ? AppColors.green : AppColors.orange)
-                              .withValues(alpha: 0.25),
+                          color:
+                              (_faceDetected
+                                      ? AppColors.green
+                                      : AppColors.orange)
+                                  .withValues(alpha: 0.25),
                           blurRadius: 20,
                         ),
                       ],
@@ -627,9 +790,17 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                               child: FittedBox(
                                 fit: BoxFit.cover,
                                 child: SizedBox(
-                                  width: _cameraController!.value.previewSize?.height ??
+                                  width:
+                                      _cameraController!
+                                          .value
+                                          .previewSize
+                                          ?.height ??
                                       260,
-                                  height: _cameraController!.value.previewSize?.width ??
+                                  height:
+                                      _cameraController!
+                                          .value
+                                          .previewSize
+                                          ?.width ??
                                       260,
                                   child: CameraPreview(_cameraController!),
                                 ),
@@ -673,14 +844,18 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
                         _faceDetected
                             ? Icons.check_circle_rounded
                             : Icons.center_focus_weak,
-                        color: _faceDetected ? AppColors.green : AppColors.orange,
+                        color: _faceDetected
+                            ? AppColors.green
+                            : AppColors.orange,
                         size: 16,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         _detectionStatus,
                         style: TextStyle(
-                          color: _faceDetected ? AppColors.green : colors.textSecondary,
+                          color: _faceDetected
+                              ? AppColors.green
+                              : colors.textSecondary,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -710,4 +885,3 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     );
   }
 }
-

@@ -1,10 +1,12 @@
 import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+
 import '../attendance_widgets.dart';
 import '../common_widget/app_avatar.dart';
 import '../core/config/face_recognition_config.dart';
@@ -297,9 +299,12 @@ class _HomePageState extends State<HomePage> {
 
       if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
         if (!mounted) return;
-        final version = await AttendanceService.instance.getRegisteredFaceModelVersion(empId);
+        final version = await AttendanceService.instance
+            .getRegisteredFaceModelVersion(empId);
         if (!mounted) return;
-        final bool isLegacy = version != null && version != FaceRecognitionConfig.currentModelVersion;
+        final bool isLegacy =
+            version != null &&
+            version != FaceRecognitionConfig.currentModelVersion;
 
         final bool? goToEnroll = await showDialog<bool>(
           context: context,
@@ -307,7 +312,11 @@ class _HomePageState extends State<HomePage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
-            title: Text(isLegacy ? 'Face Re-Registration Required' : 'Face Registration Required'),
+            title: Text(
+              isLegacy
+                  ? 'Face Re-Registration Required'
+                  : 'Face Registration Required',
+            ),
             content: Text(
               isLegacy
                   ? 'Your biometric face profile was registered with an older format. Please re-register your face using the upgraded MobileFaceNet scanner.'
@@ -324,7 +333,9 @@ class _HomePageState extends State<HomePage> {
                   backgroundColor: AppColors.orange,
                   foregroundColor: Colors.white,
                 ),
-                child: Text(isLegacy ? 'Re-Register Face' : 'Register Face Now'),
+                child: Text(
+                  isLegacy ? 'Re-Register Face' : 'Register Face Now',
+                ),
               ),
             ],
           ),
@@ -484,9 +495,13 @@ class _HomePageState extends State<HomePage> {
           .getRegisteredFaceEmbedding(empId);
 
       if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
-        final version = await AttendanceService.instance.getRegisteredFaceModelVersion(empId);
-        if (version != null && version != FaceRecognitionConfig.currentModelVersion) {
-          _showMessage('Face biometric was registered with an older format. Please re-register your face.');
+        final version = await AttendanceService.instance
+            .getRegisteredFaceModelVersion(empId);
+        if (version != null &&
+            version != FaceRecognitionConfig.currentModelVersion) {
+          _showMessage(
+            'Face biometric was registered with an older format. Please re-register your face.',
+          );
         } else {
           _showMessage('Please register your face before checking attendance.');
         }
