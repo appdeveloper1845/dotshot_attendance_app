@@ -12,6 +12,7 @@ import '../common_widget/app_date_scroll_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/app_button.dart';
+import '../services/notification_service.dart';
 import 'sheets/image_source_bottom_sheet.dart';
 import 'widgets/profile_avatar_selector.dart';
 import 'widgets/profile_form_fields.dart';
@@ -53,13 +54,50 @@ class _EditProfilePageState extends State<EditProfilePage> {
     'Design',
     'Marketing',
     'Management',
+    'Human Resources',
+    'Finance',
+    'Sales',
+    'IT Support',
+    'Quality Assurance',
+    'Operations',
+    'Customer Support',
+    'Administration',
+    'Research & Development',
+    'Business Development',
+    'Creative & Media',
+    'Video Production',
   ];
 
   final List<String> _designations = [
     'Flutter Developer',
-    'UI/UX Designer',
+    'Android Developer',
+    'iOS Developer',
     'Web Developer',
+    'Backend Developer',
+    'Full Stack Developer',
+    'Software Engineer',
+    'UI/UX Designer',
+    'Graphic Designer',
+    'Product Designer',
+    'Video Editor',
+    'Video Editor & Motion Graphics Designer',
+    'Motion Graphics Designer',
+    'Videographer',
+    'Content Creator',
     'Marketing Executive',
+    'Digital Marketing Executive',
+    'HR Executive',
+    'HR Manager',
+    'Finance Executive',
+    'Accountant',
+    'Sales Executive',
+    'Business Development Executive',
+    'Project Manager',
+    'Team Lead',
+    'QA Engineer',
+    'Customer Support Executive',
+    'Operations Manager',
+    'IT Support Executive',
   ];
 
   @override
@@ -163,7 +201,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Birthday Load Logic
-        final dynamic rawBirthday = data['birthday'] ??
+        final dynamic rawBirthday =
+            data['birthday'] ??
             data['Birthday'] ??
             data['dateOfBirth'] ??
             data['dob'];
@@ -319,6 +358,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
 
       if (!mounted) return;
+
+      // Trigger profile update notification
+      NotificationService.instance.showProfileUpdatedNotification();
 
       debugPrint('[EditProfile] Profile updated successfully!');
       Navigator.pop(context);
@@ -514,6 +556,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     value: _selectedDepartment,
                     icon: Icons.work_outline_rounded,
                     items: _departments,
+                    hintText: 'Select Department',
+                    searchHintText: 'Search Department',
+                    emptyMessage: 'No departments found',
                     onChanged: (newValue) {
                       if (newValue != null) {
                         setState(() {
@@ -527,6 +572,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     value: _selectedDesignation,
                     icon: Icons.badge_outlined,
                     items: _designations,
+                    hintText: 'Select Designation',
+                    searchHintText: 'Search Designation',
+                    emptyMessage: 'No designations found',
                     onChanged: (newValue) {
                       if (newValue != null) {
                         setState(() {

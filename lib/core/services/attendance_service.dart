@@ -231,12 +231,17 @@ class AttendanceRecord {
         (data['breakMinutes'] as num?)?.toInt() ??
         computedBreakMinutes;
 
-    final DateTime? checkIn = parseTimestamp(data['checkInTime']) ?? parseTimestamp(data['checkIn']);
-    final DateTime? checkOut = parseTimestamp(data['checkOutTime']) ?? parseTimestamp(data['checkOut']);
+    final DateTime? checkIn =
+        parseTimestamp(data['checkInTime']) ?? parseTimestamp(data['checkIn']);
+    final DateTime? checkOut =
+        parseTimestamp(data['checkOutTime']) ??
+        parseTimestamp(data['checkOut']);
 
-    final double? inLat = (data['checkInLatitude'] as num?)?.toDouble() ??
+    final double? inLat =
+        (data['checkInLatitude'] as num?)?.toDouble() ??
         (data['latitude'] as num?)?.toDouble();
-    final double? inLon = (data['checkInLongitude'] as num?)?.toDouble() ??
+    final double? inLon =
+        (data['checkInLongitude'] as num?)?.toDouble() ??
         (data['longitude'] as num?)?.toDouble();
     final double? outLat = (data['checkOutLatitude'] as num?)?.toDouble();
     final double? outLon = (data['checkOutLongitude'] as num?)?.toDouble();
@@ -267,9 +272,8 @@ class AttendanceRecord {
       resolvedStatus = AttendanceRules.normalizeStatus(rawStatus);
     }
 
-    final String empIdVal = data['employeeId']?.toString() ??
-        data['empId']?.toString() ??
-        '';
+    final String empIdVal =
+        data['employeeId']?.toString() ?? data['empId']?.toString() ?? '';
 
     return AttendanceRecord(
       id: doc.id,
@@ -278,7 +282,8 @@ class AttendanceRecord {
       date: data['date']?.toString() ?? '',
       checkInTime: checkIn,
       checkOutTime: checkOut,
-      workingHours: data['workingHours']?.toString() ??
+      workingHours:
+          data['workingHours']?.toString() ??
           data['workingMinutes']?.toString() ??
           '0h 0m',
       status: resolvedStatus,
@@ -622,7 +627,8 @@ class AttendanceService {
         final version = data?['faceModelVersion'] as String?;
 
         // Guard against cross-space comparison between legacy landmark and MobileFaceNet embeddings
-        if (!allowLegacy && version != FaceRecognitionConfig.currentModelVersion) {
+        if (!allowLegacy &&
+            version != FaceRecognitionConfig.currentModelVersion) {
           debugPrint(
             '[AttendanceService] User has legacy or unverified face model version ($version). Re-registration required.',
           );
@@ -765,7 +771,8 @@ class AttendanceService {
         );
       }
       return AttendanceActionResult.fail(
-        message: 'Face is not registered for this account. Please register your face first.',
+        message:
+            'Face is not registered for this account. Please register your face first.',
       );
     }
 
@@ -777,7 +784,8 @@ class AttendanceService {
 
     if (!match.isMatch) {
       return AttendanceActionResult.fail(
-        message: 'Face verification failed. Face does not match the registered account.',
+        message:
+            'Face verification failed. Face does not match the registered account.',
         matchPercentage: match.matchPercentage,
       );
     }
@@ -950,7 +958,8 @@ class AttendanceService {
         );
       }
       return AttendanceActionResult.fail(
-        message: 'Face is not registered for this account. Please register your face first.',
+        message:
+            'Face is not registered for this account. Please register your face first.',
       );
     }
 
@@ -961,7 +970,8 @@ class AttendanceService {
 
     if (!match.isMatch) {
       return AttendanceActionResult.fail(
-        message: 'Face verification failed. Face does not match the registered account.',
+        message:
+            'Face verification failed. Face does not match the registered account.',
         matchPercentage: match.matchPercentage,
       );
     }
@@ -1153,7 +1163,9 @@ class AttendanceService {
     final String attendanceId = getAttendanceId(cleanEmpId, today);
 
     try {
-      DocumentReference docRef = _firestore.collection('attendance').doc(attendanceId);
+      DocumentReference docRef = _firestore
+          .collection('attendance')
+          .doc(attendanceId);
       DocumentSnapshot doc = await docRef.get();
       if (!doc.exists) {
         final query = await _firestore
@@ -1175,7 +1187,8 @@ class AttendanceService {
       final record = AttendanceRecord.fromFirestore(doc);
       if (record.uid != null && record.uid != user.uid) {
         return AttendanceActionResult.fail(
-          message: 'Unauthorized: This attendance record belongs to another user.',
+          message:
+              'Unauthorized: This attendance record belongs to another user.',
         );
       }
 
@@ -1252,7 +1265,9 @@ class AttendanceService {
     final String attendanceId = getAttendanceId(cleanEmpId, today);
 
     try {
-      DocumentReference docRef = _firestore.collection('attendance').doc(attendanceId);
+      DocumentReference docRef = _firestore
+          .collection('attendance')
+          .doc(attendanceId);
       DocumentSnapshot doc = await docRef.get();
       if (!doc.exists) {
         final query = await _firestore
@@ -1274,7 +1289,8 @@ class AttendanceService {
       final record = AttendanceRecord.fromFirestore(doc);
       if (record.uid != null && record.uid != user.uid) {
         return AttendanceActionResult.fail(
-          message: 'Unauthorized: This attendance record belongs to another user.',
+          message:
+              'Unauthorized: This attendance record belongs to another user.',
         );
       }
 

@@ -38,6 +38,8 @@ dependencies:
   # TensorFlow Lite & Image Processing
   tflite_flutter:
   image: ^4.10.1
+  flutter_local_notifications: ^22.3.1
+  firebase_messaging: ^16.7.0
 
 dev_dependencies:
   flutter_test:
@@ -84,6 +86,7 @@ flutter:
 
   assets:
     - all/images/dot_shot_logo.png
+    - all/images/black_logo.jpeg
     - all/images/dot_shot_digital_image.png
     - assets/models/
     - assets/models/mobile_face_net.tflite

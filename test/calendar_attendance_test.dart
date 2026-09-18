@@ -13,6 +13,8 @@ void main() {
       expect(CalendarAttendanceUtils.getMonthName(sept2026), 'September');
       expect(CalendarAttendanceUtils.getDaysInMonth(sept2026), 30);
       expect(CalendarAttendanceUtils.getWeekdayName(sept2026), 'Tuesday');
+      expect(CalendarAttendanceUtils.formatFullDate(DateTime(2026, 9, 25)), '25 September 2026');
+      expect(CalendarAttendanceUtils.formatFullDateString('2026-09-25'), '25 September 2026');
     });
 
     test('buildMonthAttendance correctly identifies Sundays as week_off', () {

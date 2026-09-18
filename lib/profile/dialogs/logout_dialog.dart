@@ -1,14 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-
 import '../../core/controllers/eod_controller.dart';
 import '../../login_page/login_page.dart';
+import '../../services/notification_service.dart';
 
 void showLogoutDialog(BuildContext context) {
-  showDialog(
-    context: context,
-    builder: (context) => const LogoutDialog(),
-  );
+  showDialog(context: context, builder: (context) => LogoutDialog());
 }
 
 class LogoutDialog extends StatelessWidget {
@@ -16,81 +13,73 @@ class LogoutDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+      insetPadding: EdgeInsets.symmetric(horizontal: 24),
       child: Container(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: theme.cardColor,
+          color: colorScheme.surface,
           borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: colorScheme.outline.withValues(alpha: 0.08),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: theme.shadowColor.withValues(alpha: 0.4),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              height: 64,
-              width: 64,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
+                color: colorScheme.error.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
-                color: const Color(0xFFFF3B30).withValues(alpha: 0.12),
-                border: Border.all(
-                  color: const Color(0xFFFF3B30).withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFFF3B30).withValues(alpha: 0.20),
-                    blurRadius: 18,
-                    spreadRadius: 2,
-                  ),
-                ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.logout_rounded,
-                color: Color(0xFFFF453A),
+                color: colorScheme.error,
                 size: 28,
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 20),
             Text(
-              'Logout',
+              'Sign Out',
               style: TextStyle(
                 color: colorScheme.onSurface,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
               ),
             ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                'Are you sure you want to log out? You will need to sign back in to access your profile.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
-                  fontSize: 13,
-                  height: 1.4,
-                  fontWeight: FontWeight.w400,
-                ),
+            SizedBox(height: 10),
+            Text(
+              'Are you sure you want to sign out? You will need to log in again to mark attendance.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 14,
+                height: 1.4,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 28),
             Row(
               children: [
                 Expanded(
                   child: SizedBox(
                     height: 48,
-                    child: OutlinedButton(
+                    child: TextButton(
                       onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorScheme.onSurface,
-                        side: BorderSide(
-                          color: colorScheme.outline.withValues(alpha: 0.9),
-                        ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onSurfaceVariant,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -111,6 +100,7 @@ class LogoutDialog extends StatelessWidget {
                     height: 48,
                     child: ElevatedButton(
                       onPressed: () async {
+                        await NotificationService.instance.onUserLogout();
                         await FirebaseAuth.instance.signOut();
                         EodController.instance.resetReports(defaultReports: []);
                         if (!context.mounted) return;
@@ -121,8 +111,8 @@ class LogoutDialog extends StatelessWidget {
                         );
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF453A),
-                        foregroundColor: Colors.white,
+                        backgroundColor: colorScheme.error,
+                        foregroundColor: colorScheme.onError,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),

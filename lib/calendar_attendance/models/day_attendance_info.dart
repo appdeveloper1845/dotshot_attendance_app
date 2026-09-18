@@ -60,6 +60,20 @@ class CalendarAttendanceUtils {
     return monthNames[date.month - 1];
   }
 
+  /// Format date as full human-readable string: e.g. "25 September 2026"
+  static String formatFullDate(DateTime date) {
+    return '${date.day} ${getMonthName(date)} ${date.year}';
+  }
+
+  /// Format date string (YYYY-MM-DD) into full human-readable string: e.g. "25 September 2026"
+  static String formatFullDateString(String dateStr) {
+    final parsed = DateTime.tryParse(dateStr);
+    if (parsed != null) {
+      return formatFullDate(parsed);
+    }
+    return dateStr;
+  }
+
   static String getWeekdayName(DateTime date) {
     return weekdayNames[date.weekday - 1];
   }

@@ -135,9 +135,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     final Color loaderBackground = isDark
         ? const Color(0xFF0F172A)
         : const Color(0xFFE2E8F0);
-    final Color footerText = isDark
-        ? const Color(0xFF475569)
-        : const Color(0xFF94A3B8);
     final Color blueGlow = isDark
         ? const Color(0xFF3B82F6).withValues(alpha: 0.08)
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
@@ -332,16 +329,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                           orange,
                         ),
                       ),
-                    ),
-                  ),
-                  SizedBox(height: 14),
-                  Text(
-                    'SECURE ENTERPRISE EDITION',
-                    style: TextStyle(
-                      color: footerText,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
                     ),
                   ),
                 ],

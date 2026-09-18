@@ -4,29 +4,25 @@ import '../models/day_attendance_info.dart';
 
 class LeaveRequestSection extends StatelessWidget {
   final DateTime selectedMonth;
-  final int? selectedDay;
+  final Set<int> selectedDays;
   final String selectedLeaveType;
   final List<String> leaveTypes;
-  final List<String> quickMessages;
   final TextEditingController reasonController;
   final FocusNode reasonFocusNode;
   final bool isSubmitting;
   final ValueChanged<String> onLeaveTypeChanged;
-  final ValueChanged<String> onQuickMessageSelected;
   final VoidCallback onSubmit;
 
   const LeaveRequestSection({
     super.key,
     required this.selectedMonth,
-    required this.selectedDay,
+    required this.selectedDays,
     required this.selectedLeaveType,
     required this.leaveTypes,
-    required this.quickMessages,
     required this.reasonController,
     required this.reasonFocusNode,
     required this.isSubmitting,
     required this.onLeaveTypeChanged,
-    required this.onQuickMessageSelected,
     required this.onSubmit,
   });
 
@@ -35,9 +31,10 @@ class LeaveRequestSection extends StatelessWidget {
     final appColors = context.appColors;
     final isDark = context.isDark;
 
-    final targetDayText = selectedDay != null
-        ? '$selectedDay ${CalendarAttendanceUtils.getMonthName(selectedMonth)} ${selectedMonth.year}'
-        : 'Select date';
+    final sortedDays = selectedDays.toList()..sort();
+    final targetDayText = sortedDays.isEmpty
+        ? 'Select dates'
+        : '${sortedDays.length} date${sortedDays.length == 1 ? '' : 's'} selected';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -75,8 +72,10 @@ class LeaveRequestSection extends StatelessWidget {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: appColors.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
@@ -96,6 +95,23 @@ class LeaveRequestSection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+
+          if (sortedDays.isNotEmpty) ...[
+            Text(
+              sortedDays
+                  .map(
+                    (day) =>
+                        '$day ${CalendarAttendanceUtils.getMonthName(selectedMonth)}',
+                  )
+                  .join(', '),
+              style: TextStyle(
+                fontSize: 12,
+                color: appColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
 
           // Leave Type Selector
           Text(
@@ -121,13 +137,15 @@ class LeaveRequestSection extends StatelessWidget {
                   }
                 },
                 selectedColor: appColors.primary.withValues(alpha: 0.18),
-                backgroundColor:
-                    isDark ? const Color(0xFF1B2333) : appColors.card2,
+                backgroundColor: isDark
+                    ? const Color(0xFF1B2333)
+                    : appColors.card2,
                 labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color:
-                      isSelected ? appColors.primary : appColors.textSecondary,
+                  color: isSelected
+                      ? appColors.primary
+                      : appColors.textSecondary,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -142,62 +160,6 @@ class LeaveRequestSection extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Quick Message Template Chips
-          Text(
-            'Quick Message Templates',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: appColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...quickMessages.map(
-            (msg) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
-                onTap: () => onQuickMessageSelected(msg),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color:
-                        isDark ? const Color(0xFF161E2E) : appColors.card2,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.transparent
-                          : appColors.borderLight,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 14,
-                        color: appColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          msg,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: appColors.textPrimary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
           // Free-form Message / Notice TextField
           TextField(
             controller: reasonController,
@@ -206,10 +168,7 @@ class LeaveRequestSection extends StatelessWidget {
             style: TextStyle(color: appColors.textPrimary, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'Write your leave message or reason here...',
-              hintStyle: TextStyle(
-                color: appColors.textMuted,
-                fontSize: 13,
-              ),
+              hintStyle: TextStyle(color: appColors.textMuted, fontSize: 13),
               filled: true,
               fillColor: appColors.inputFill,
               contentPadding: const EdgeInsets.all(14),
@@ -227,8 +186,7 @@ class LeaveRequestSection extends StatelessWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide:
-                    BorderSide(color: appColors.primary, width: 1.2),
+                borderSide: BorderSide(color: appColors.primary, width: 1.2),
               ),
             ),
           ),
@@ -260,8 +218,10 @@ class LeaveRequestSection extends StatelessWidget {
                   : const Icon(Icons.send_rounded, size: 18),
               label: Text(
                 isSubmitting ? 'Submitting...' : 'Submit Leave Request',
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

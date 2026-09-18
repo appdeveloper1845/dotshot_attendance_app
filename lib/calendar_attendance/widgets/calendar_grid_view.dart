@@ -6,6 +6,7 @@ import 'calendar_day_cell.dart';
 class CalendarGridView extends StatelessWidget {
   final DateTime selectedMonth;
   final int? selectedDay;
+  final Set<int>? selectedDays;
   final Map<int, DayAttendanceInfo> monthData;
   final ValueChanged<int> onDaySelected;
   final ValueChanged<int> onChangeMonth;
@@ -13,11 +14,15 @@ class CalendarGridView extends StatelessWidget {
   const CalendarGridView({
     super.key,
     required this.selectedMonth,
-    required this.selectedDay,
+    this.selectedDay,
+    this.selectedDays,
     required this.monthData,
     required this.onDaySelected,
     required this.onChangeMonth,
   });
+
+  Set<int> get _effectiveSelectedDays =>
+      selectedDays ?? (selectedDay == null ? <int>{} : {selectedDay!});
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +54,6 @@ class CalendarGridView extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Month Navigation Header
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -79,8 +83,6 @@ class CalendarGridView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-
-          // Week Headers: M, T, W, T, F, S, S (Sunday is rightmost)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -121,7 +123,7 @@ class CalendarGridView extends StatelessWidget {
               return CalendarDayCell(
                 day: day,
                 info: dayInfo,
-                isSelected: selectedDay == day,
+                isSelected: _effectiveSelectedDays.contains(day),
                 onTap: () => onDaySelected(day),
               );
             },

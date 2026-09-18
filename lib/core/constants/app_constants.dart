@@ -7,6 +7,8 @@ class AppConstants {
 
   // Assets
   static const String logoImage = 'all/images/dot_shot_logo.png';
+  static const String lightLogoImage = 'all/images/dot_shot_logo.png';
+  static const String darkLogoImage = 'all/images/black_logo.jpeg';
   static const String digitalImage = 'all/images/dot_shot_digital_image.png';
 
   // Dimensions

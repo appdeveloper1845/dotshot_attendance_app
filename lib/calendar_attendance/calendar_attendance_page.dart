@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-
 import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
+import '../services/notification_service.dart';
 import 'models/day_attendance_info.dart';
 import 'sheets/edit_leave_bottom_sheet.dart';
 import 'widgets/calendar_grid_view.dart';
 import 'widgets/calendar_stats_section.dart';
 import 'widgets/leave_request_section.dart';
 import 'widgets/selected_day_details_card.dart';
-
 export 'models/day_attendance_info.dart';
 
 class CalendarAttendancePage extends StatefulWidget {
@@ -26,6 +25,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
 
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   int? _selectedDay = DateTime.now().day;
+  final Set<int> _selectedDays = {DateTime.now().day};
 
   late AnimationController _calendarController;
 
@@ -39,12 +39,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     'Sick Leave',
     'Emergency Leave',
     'Half Day Leave',
-  ];
-
-  final List<String> _quickMessages = [
-    'I will not be able to come to the office today.',
-    'I would like to take leave today.',
-    'I am unable to attend the office today due to a personal reason.',
   ];
 
   @override
@@ -83,12 +77,8 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         _selectedMonth.year,
         _selectedMonth.month + value,
       );
-      final daysInNewMonth = CalendarAttendanceUtils.getDaysInMonth(
-        _selectedMonth,
-      );
-      if (_selectedDay != null && _selectedDay! > daysInNewMonth) {
-        _selectedDay = daysInNewMonth;
-      }
+      _selectedDays.clear();
+      _selectedDay = null;
       _calendarController.reset();
       _calendarController.forward();
     });
@@ -100,9 +90,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       _reasonFocusNode.requestFocus();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'Please enter or select a message for your leave request.',
-          ),
+          content: const Text('Please enter a message for your leave request.'),
           backgroundColor: Colors.redAccent,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
@@ -113,7 +101,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       return;
     }
 
-    if (_selectedDay == null) {
+    if (_selectedDays.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text(
@@ -129,13 +117,18 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       return;
     }
 
-    final targetDate = DateTime(
-      _selectedMonth.year,
-      _selectedMonth.month,
-      _selectedDay!,
+    final selectedDates =
+        _selectedDays
+            .map(
+              (day) => DateTime(_selectedMonth.year, _selectedMonth.month, day),
+            )
+            .toList()
+          ..sort();
+    final sundaySelected = selectedDates.any(
+      (date) => date.weekday == DateTime.sunday,
     );
 
-    if (targetDate.weekday == DateTime.sunday) {
+    if (sundaySelected) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text(
@@ -151,22 +144,38 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       return;
     }
 
-    final dateKey = AttendanceService.formatDateKey(targetDate);
-
     setState(() => _isSubmittingLeave = true);
 
-    final result = await AttendanceService.instance.submitLeaveRequest(
-      employeeId: _employeeId,
-      date: dateKey,
-      leaveType: _selectedLeaveType,
-      reason: reason,
+    AttendanceActionResult result = AttendanceActionResult.ok(
+      message: 'Leave requests submitted successfully!',
     );
+    for (final date in selectedDates) {
+      final dateResult = await AttendanceService.instance.submitLeaveRequest(
+        employeeId: _employeeId,
+        date: AttendanceService.formatDateKey(date),
+        leaveType: _selectedLeaveType,
+        reason: reason,
+      );
+      if (!dateResult.success) {
+        result = AttendanceActionResult.fail(message: dateResult.message);
+        break;
+      }
+    }
 
     if (mounted) {
       setState(() => _isSubmittingLeave = false);
       if (result.success) {
         _reasonController.clear();
+        _selectedDays.clear();
+        _selectedDay = null;
         FocusScope.of(context).unfocus();
+
+        final formattedLeaveDate = selectedDates
+            .map(CalendarAttendanceUtils.formatFullDate)
+            .join(', ');
+        NotificationService.instance.showLeaveRequestSubmittedNotification(
+          formattedDate: formattedLeaveDate,
+        );
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -182,7 +191,9 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  result.message,
+                    result.success && selectedDates.length > 1
+                      ? 'Leave request submitted for ${selectedDates.length} dates!'
+                      : result.message,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -227,7 +238,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       leave: leave,
       employeeId: _employeeId,
       leaveTypes: _leaveTypes,
-      quickMessages: _quickMessages,
       formatDateKey: SelectedDayDetailsCard.formatDateKey,
     );
   }
@@ -296,10 +306,21 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                       // Interactive Calendar Grid
                       CalendarGridView(
                         selectedMonth: _selectedMonth,
-                        selectedDay: _selectedDay,
+                        selectedDays: _selectedDays,
                         monthData: monthData,
                         onDaySelected: (day) {
-                          setState(() => _selectedDay = day);
+                          if (monthData[day]?.isWeekOff == true) return;
+                          setState(() {
+                            if (_selectedDays.contains(day)) {
+                              _selectedDays.remove(day);
+                              _selectedDay = _selectedDays.isEmpty
+                                  ? null
+                                  : (_selectedDays.toList()..sort()).first;
+                            } else {
+                              _selectedDays.add(day);
+                              _selectedDay = day;
+                            }
+                          });
                         },
                         onChangeMonth: _changeMonth,
                       ),
@@ -319,26 +340,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                       if (!isWeekOff)
                         LeaveRequestSection(
                           selectedMonth: _selectedMonth,
-                          selectedDay: _selectedDay,
+                          selectedDays: _selectedDays,
                           selectedLeaveType: _selectedLeaveType,
                           leaveTypes: _leaveTypes,
-                          quickMessages: _quickMessages,
                           reasonController: _reasonController,
                           reasonFocusNode: _reasonFocusNode,
                           isSubmitting: _isSubmittingLeave,
                           onLeaveTypeChanged: (type) {
                             setState(() => _selectedLeaveType = type);
-                          },
-                          onQuickMessageSelected: (msg) {
-                            setState(() {
-                              _reasonController.text = msg;
-                              _reasonController.selection =
-                                  TextSelection.fromPosition(
-                                    TextPosition(
-                                      offset: _reasonController.text.length,
-                                    ),
-                                  );
-                            });
                           },
                           onSubmit: _submitLeave,
                         ),

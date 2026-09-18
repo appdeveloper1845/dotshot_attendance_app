@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -59,11 +58,11 @@ class CustomInputField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: AppColors.orange, width: 1.5),
+              borderSide:  BorderSide(color: AppColors.orange, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Colors.redAccent),
+              borderSide:  BorderSide(color: Colors.redAccent),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
@@ -83,6 +82,8 @@ class ProfileDropdown extends StatelessWidget {
   final List<String> items;
   final ValueChanged<String?> onChanged;
   final String? hintText;
+  final String searchHintText;
+  final String emptyMessage;
 
   const ProfileDropdown({
     super.key,
@@ -92,7 +93,30 @@ class ProfileDropdown extends StatelessWidget {
     required this.items,
     required this.onChanged,
     this.hintText,
+    required this.searchHintText,
+    required this.emptyMessage,
   });
+
+  Future<void> _showSearchPicker(BuildContext context) async {
+    final selectedValue = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return _ProfileSearchPicker(
+          items: items,
+          selectedValue: value,
+          searchHintText: searchHintText,
+          emptyMessage: emptyMessage,
+        );
+      },
+    );
+
+    if (selectedValue != null) {
+      onChanged(selectedValue);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,129 +143,221 @@ class ProfileDropdown extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: context.appColors.border),
             ),
-            child: DropdownButtonFormField<String>(
-              key: ValueKey('$label-${hasValidValue ? value : "none"}'),
-              initialValue: hasValidValue ? value : null,
-              isExpanded: true,
-              hint: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  defaultHint,
-                  style: TextStyle(
-                    color: context.appColors.textMuted,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              dropdownColor: context.appColors.card,
+            child: InkWell(
+              onTap: () => _showSearchPicker(context),
               borderRadius: BorderRadius.circular(16),
-              menuMaxHeight: 300,
-              elevation: 6,
-              itemHeight: 52.0,
-              style: TextStyle(
-                color: context.appColors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-              icon: Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: context.appColors.textSecondary,
-              ),
-              selectedItemBuilder: (BuildContext context) {
-                return items.map<Widget>((String item) {
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      item,
-                      style: TextStyle(
-                        color: context.appColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
+                  filled: true,
+                  fillColor: Colors.transparent,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 15,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(
+                      color: AppColors.orange,
+                      width: 1.5,
                     ),
-                  );
-                }).toList();
-              },
-              decoration: InputDecoration(
-                prefixIcon: Icon(icon, color: AppColors.orange, size: 20),
-                filled: true,
-                fillColor: Colors.transparent,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(
-                    color: AppColors.orange,
-                    width: 1.5,
                   ),
                 ),
-              ),
-              items: items.map((String item) {
-                final isSelected = item == value;
-                return DropdownMenuItem<String>(
-                  value: item,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.orange.withValues(alpha: 0.12)
-                          : context.appColors.card2.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.orange.withValues(alpha: 0.45)
-                            : context.appColors.border.withValues(alpha: 0.35),
-                        width: 1,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        hasValidValue ? value! : defaultHint,
+                        style: TextStyle(
+                          color: hasValidValue
+                              ? context.appColors.textPrimary
+                              : context.appColors.textMuted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item,
-                            style: TextStyle(
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: context.appColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileSearchPicker extends StatefulWidget {
+  final List<String> items;
+  final String? selectedValue;
+  final String searchHintText;
+  final String emptyMessage;
+
+  const _ProfileSearchPicker({
+    required this.items,
+    required this.selectedValue,
+    required this.searchHintText,
+    required this.emptyMessage,
+  });
+
+  @override
+  State<_ProfileSearchPicker> createState() => _ProfileSearchPickerState();
+}
+
+class _ProfileSearchPickerState extends State<_ProfileSearchPicker> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appColors = context.appColors;
+    final query = _searchController.text.trim().toLowerCase();
+    final filteredItems = widget.items
+        .where((item) => item.toLowerCase().contains(query))
+        .toList();
+
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 560),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        12,
+        18,
+        18 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      decoration: BoxDecoration(
+        color: appColors.card,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border.all(color: appColors.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: appColors.textMuted.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _searchController,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            style: TextStyle(color: appColors.textPrimary, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: widget.searchHintText,
+              hintStyle: TextStyle(color: appColors.textMuted, fontSize: 14),
+              prefixIcon: Icon(Icons.search_rounded, color: appColors.primary),
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {});
+                      },
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: appColors.textSecondary,
+                      ),
+                    ),
+              filled: true,
+              fillColor: appColors.inputFill,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: filteredItems.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Text(
+                        widget.emptyMessage,
+                        style: TextStyle(color: appColors.textMuted),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: filteredItems.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final item = filteredItems[index];
+                      final isSelected = item == widget.selectedValue;
+                      return InkWell(
+                        onTap: () => Navigator.pop(context, item),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.orange.withValues(alpha: 0.12)
+                                : appColors.card2.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
                               color: isSelected
-                                  ? AppColors.orange
-                                  : context.appColors.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                                  ? AppColors.orange.withValues(alpha: 0.45)
+                                  : appColors.border.withValues(alpha: 0.35),
                             ),
-                            overflow: TextOverflow.ellipsis,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: TextStyle(
+                                    color: isSelected
+                                        ? AppColors.orange
+                                        : appColors.textPrimary,
+                                    fontSize: 13.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 18,
+                                  color: AppColors.orange,
+                                ),
+                            ],
                           ),
                         ),
-                        if (isSelected)
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            size: 18,
-                            color: AppColors.orange,
-                          ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              }).toList(),
-              onChanged: onChanged,
-            ),
           ),
         ],
       ),
@@ -252,10 +368,7 @@ class ProfileDropdown extends StatelessWidget {
 class ProfileJoiningDateField extends StatelessWidget {
   final DateTime joiningDate;
 
-  const ProfileJoiningDateField({
-    super.key,
-    required this.joiningDate,
-  });
+  const ProfileJoiningDateField({super.key, required this.joiningDate});
 
   String _formatDate(DateTime date) {
     final String day = date.day.toString().padLeft(2, '0');
@@ -434,9 +547,7 @@ class ProfileBirthdayField extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(
-                    alpha: isDark ? 0.2 : 0.04,
-                  ),
+                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
                   blurRadius: 12,
                   offset: const Offset(0, 5),
                 ),
@@ -552,4 +663,3 @@ class ProfileBirthdayField extends StatelessWidget {
     );
   }
 }
-

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../notifications/notifications_page.dart';
@@ -15,65 +14,96 @@ class PunchAppBar extends StatelessWidget implements PreferredSizeWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final appColors = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final logoPath = isDark
+        ? AppConstants.lightLogoImage
+        : AppConstants.darkLogoImage;
 
     return AppBar(
       automaticallyImplyLeading: false,
-      backgroundColor:
-          theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+
+      backgroundColor: theme.appBarTheme.backgroundColor ??
+          theme.scaffoldBackgroundColor,
+
       elevation: 0,
       scrolledUnderElevation: 0,
+
       centerTitle: false,
       titleSpacing: 16,
-      title: Image.asset(
-        AppConstants.logoImage,
-        height: 36,
-        fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) {
-          return Text(
-            'Dot Shot Digital',
-            style: TextStyle(
+      title: Container(
+        height: 44,
+        width: 110,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: appColors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: appColors.border,
+            width: 1,
+          ),
+        ),
+        child: Image.asset(
+          logoPath,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            return Icon(
+              Icons.camera_rounded,
+              size: 24,
               color: colorScheme.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.5,
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
+      
       actions: [
         Container(
-          height: 40,
-          width: 40,
-          margin: const EdgeInsets.only(right: 12),
+          height: 42,
+          width: 42,
+          margin: const EdgeInsets.only(right: 16),
           decoration: BoxDecoration(
             color: appColors.card,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: appColors.border, width: 1),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: appColors.border,
+              width: 1,
+            ),
           ),
           child: IconButton(
+            padding: EdgeInsets.zero,
             icon: Icon(
               Icons.notifications_none_rounded,
               color: colorScheme.onSurface,
-              size: 20,
+              size: 21,
             ),
             onPressed: () {
               Navigator.push(
                 context,
                 PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                      const NotificationsPage(),
+                  pageBuilder: (
+                      context,
+                      animation,
+                      secondaryAnimation,
+                      ) =>
+                  const NotificationsPage(),
+
                   transitionDuration: Duration.zero,
                   reverseTransitionDuration: Duration.zero,
                 ),
               );
             },
+
             tooltip: 'Notifications',
           ),
         ),
       ],
       bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1.5),
-        child: Divider(color: colorScheme.outline, height: 1.5, thickness: 1.5),
+        preferredSize: const Size.fromHeight(1),
+        child: Divider(
+          color: appColors.border,
+          height: 1,
+          thickness: 1,
+        ),
       ),
     );
   }

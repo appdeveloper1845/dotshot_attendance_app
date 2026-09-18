@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../core/services/attendance_service.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../models/day_attendance_info.dart';
 
 class EditLeaveBottomSheet extends StatefulWidget {
   final LeaveRequest leave;
   final String employeeId;
   final List<String> leaveTypes;
-  final List<String> quickMessages;
   final String Function(String) formatDateKey;
 
   const EditLeaveBottomSheet({
@@ -14,7 +15,6 @@ class EditLeaveBottomSheet extends StatefulWidget {
     required this.leave,
     required this.employeeId,
     required this.leaveTypes,
-    required this.quickMessages,
     required this.formatDateKey,
   });
 
@@ -23,7 +23,6 @@ class EditLeaveBottomSheet extends StatefulWidget {
     required LeaveRequest leave,
     required String employeeId,
     required List<String> leaveTypes,
-    required List<String> quickMessages,
     required String Function(String) formatDateKey,
   }) {
     return showModalBottomSheet(
@@ -36,7 +35,6 @@ class EditLeaveBottomSheet extends StatefulWidget {
           leave: leave,
           employeeId: employeeId,
           leaveTypes: leaveTypes,
-          quickMessages: quickMessages,
           formatDateKey: formatDateKey,
         );
       },
@@ -73,8 +71,9 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
           content: const Text('Leave message / reason cannot be empty.'),
           backgroundColor: Colors.redAccent,
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
       return;
@@ -93,12 +92,25 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
     if (mounted) {
       setState(() => _isSaving = false);
       Navigator.pop(context);
+      if (result.success) {
+        final formattedLeaveDate = CalendarAttendanceUtils.formatFullDateString(
+          widget.leave.date,
+        );
+        NotificationService.instance.showLeaveRequestUpdatedNotification(
+          formattedDate: formattedLeaveDate,
+        );
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded,
-                  color: Colors.white, size: 20),
+              Icon(
+                result.success
+                    ? Icons.check_circle_rounded
+                    : Icons.cancel_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -108,11 +120,13 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
               ),
             ],
           ),
-          backgroundColor:
-              result.success ? const Color(0xFF10B981) : Colors.redAccent,
+          backgroundColor: result.success
+              ? const Color(0xFF10B981)
+              : Colors.redAccent,
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -165,8 +179,11 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                         color: appColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(Icons.edit_note_rounded,
-                          color: appColors.primary, size: 20),
+                      child: Icon(
+                        Icons.edit_note_rounded,
+                        color: appColors.primary,
+                        size: 20,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Text(
@@ -180,11 +197,14 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                   ],
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFA855F7)
-                        .withValues(alpha: isDark ? 0.18 : 0.10),
+                    color: const Color(
+                      0xFFA855F7,
+                    ).withValues(alpha: isDark ? 0.18 : 0.10),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: const Color(0xFFA855F7).withValues(alpha: 0.3),
@@ -227,8 +247,9 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                     }
                   },
                   selectedColor: appColors.primary.withValues(alpha: 0.18),
-                  backgroundColor:
-                      isDark ? const Color(0xFF1B2333) : appColors.card2,
+                  backgroundColor: isDark
+                      ? const Color(0xFF1B2333)
+                      : appColors.card2,
                   labelStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
@@ -242,77 +263,14 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                       color: isSelected
                           ? appColors.primary
                           : (isDark
-                              ? Colors.transparent
-                              : appColors.borderLight),
+                                ? Colors.transparent
+                                : appColors.borderLight),
                     ),
                   ),
                 );
               }).toList(),
             ),
             const SizedBox(height: 14),
-
-            // Quick Message Templates
-            Text(
-              'Quick Message Templates',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: appColors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ...widget.quickMessages.map(
-              (msg) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: InkWell(
-                  onTap: () {
-                    setState(() {
-                      _reasonController.text = msg;
-                      _reasonController.selection = TextSelection.fromPosition(
-                        TextPosition(offset: _reasonController.text.length),
-                      );
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color:
-                          isDark ? const Color(0xFF161E2E) : appColors.card2,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.transparent
-                            : appColors.borderLight,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 13,
-                          color: appColors.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            msg,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: appColors.textPrimary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
 
             // Message TextField
             Text(
@@ -348,8 +306,7 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide:
-                      BorderSide(color: appColors.primary, width: 1.2),
+                  borderSide: BorderSide(color: appColors.primary, width: 1.2),
                 ),
               ),
             ),
@@ -406,10 +363,7 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(
-                            Icons.save_outlined,
-                            size: 18,
-                          ),
+                        : const Icon(Icons.save_outlined, size: 18),
                     label: Text(
                       _isSaving ? 'Saving...' : 'Save Changes',
                       style: const TextStyle(

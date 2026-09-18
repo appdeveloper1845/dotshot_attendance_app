@@ -7,7 +7,6 @@ class CalendarDayCell extends StatelessWidget {
   final DayAttendanceInfo? info;
   final bool isSelected;
   final VoidCallback onTap;
-
   const CalendarDayCell({
     super.key,
     required this.day,
@@ -26,7 +25,7 @@ class CalendarDayCell extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 200),          
         decoration: BoxDecoration(
           color: isSelected
               ? appColors.primary
