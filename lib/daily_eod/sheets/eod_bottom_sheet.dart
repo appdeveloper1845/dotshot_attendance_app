@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/controllers/eod_controller.dart';
 import '../../core/theme/app_theme.dart';
+import '../../services/notification_service.dart';
 import '../services/eod_service.dart';
 
 void showEodBottomSheet(
@@ -178,6 +179,13 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
         }
       } else {
         EodController.instance.addReport(reportData);
+      }
+
+      // Safe notification trigger only after successful write
+      if (_isEdit) {
+        NotificationService.instance.showEodUpdatedNotification();
+      } else {
+        NotificationService.instance.showEodSentNotification();
       }
 
       if (mounted) {

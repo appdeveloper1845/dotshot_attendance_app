@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/constants/app_colors.dart';
+import '../core/services/notification_service.dart';
 import '../core/theme/app_theme.dart';
 import '../daily_eod/daily_eod.dart';
 import '../face_punch/face_punch_page.dart';
@@ -38,7 +39,8 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
   @override
   void initState() {
     super.initState();
-    currentIndex = widget.initialIndex;
+    final pending = NotificationService.instance.consumePendingNavigation();
+    currentIndex = pending ?? widget.initialIndex;
   }
 
   void setIndex(int index) {

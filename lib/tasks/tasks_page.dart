@@ -2,13 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import 'sheets/add_task_bottom_sheet.dart';
 import 'sheets/task_details_bottom_sheet.dart';
 import 'widgets/task_card.dart';
 import 'widgets/task_empty_state.dart';
 import 'widgets/task_filter_chip.dart';
 import 'widgets/task_skeleton_list.dart';
 
+export 'sheets/add_task_bottom_sheet.dart';
 export 'sheets/task_details_bottom_sheet.dart';
 export 'widgets/task_card.dart';
 export 'widgets/task_empty_state.dart';
@@ -50,6 +53,27 @@ class _TasksPageState extends State<TasksPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: IconButton(
+              tooltip: 'Add Task',
+              icon: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              onPressed: () => showAddTaskBottomSheet(context),
+            ),
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.5),
           child: Divider(

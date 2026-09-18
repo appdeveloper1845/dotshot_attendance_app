@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/core.dart';
 import '../face_registration/face_registration_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
+import '../services/notification_service.dart';
 import 'widgets/login_footer.dart';
 import 'widgets/login_header.dart';
 
@@ -54,6 +55,9 @@ class _LoginPageState extends State<LoginPage> {
       final User? firebaseUser = userCredential.user;
       if (!mounted) return;
       if (firebaseUser != null) {
+        // Sync FCM token with Firestore user document
+        NotificationService.instance.updateTokenForCurrentUser();
+
         // Check whether this UID already has a registered face
         final userDoc = await FirebaseFirestore.instance
             .collection('users')

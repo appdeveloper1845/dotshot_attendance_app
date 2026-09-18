@@ -334,16 +334,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                       ),
                     ),
                   ),
-                  SizedBox(height: 14),
-                  Text(
-                    'SECURE ENTERPRISE EDITION',
-                    style: TextStyle(
-                      color: footerText,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
                 ],
               ),
             ),

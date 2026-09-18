@@ -8,6 +8,7 @@ import '../core/config/face_recognition_config.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/attendance_service.dart';
 import '../core/services/location_service.dart';
+import '../core/services/notification_service.dart';
 import '../core/utils/attendance_rules.dart';
 import '../face_registration/face_registration_page.dart';
 import '../face_scanner_page.dart';
@@ -322,6 +323,7 @@ class _HomePageState extends State<HomePage> {
         });
         _startTimer();
         _showMessage(actionResult.message);
+        NotificationService.instance.showCheckInNotification();
       } else {
         _showMessage(actionResult.message);
       }
@@ -497,6 +499,8 @@ class _HomePageState extends State<HomePage> {
               rec?.effectiveWorkingDuration.inSeconds ?? _workSeconds;
         });
 
+        NotificationService.instance.showCheckOutNotification();
+
         if (!mounted) return;
         showCheckOutSuccessDialog(
           context,
@@ -619,6 +623,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+
               PunchCard(
                 workState: _workState,
                 todayRecord: _todayRecord,

@@ -12,6 +12,7 @@ import '../common_widget/app_date_scroll_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/app_button.dart';
+import '../services/notification_service.dart';
 import 'sheets/image_source_bottom_sheet.dart';
 import 'widgets/profile_avatar_selector.dart';
 import 'widgets/profile_form_fields.dart';
@@ -319,6 +320,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
 
       if (!mounted) return;
+
+      // Trigger profile update notification
+      NotificationService.instance.showProfileUpdatedNotification();
 
       debugPrint('[EditProfile] Profile updated successfully!');
       Navigator.pop(context);
