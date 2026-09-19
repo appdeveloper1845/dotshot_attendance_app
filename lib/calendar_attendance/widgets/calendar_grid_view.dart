@@ -10,6 +10,8 @@ class CalendarGridView extends StatelessWidget {
   final Map<int, DayAttendanceInfo> monthData;
   final ValueChanged<int> onDaySelected;
   final ValueChanged<int> onChangeMonth;
+  final bool Function(int day)? isDaySelectable;
+  final bool isLeaveMode;
 
   const CalendarGridView({
     super.key,
@@ -19,6 +21,8 @@ class CalendarGridView extends StatelessWidget {
     required this.monthData,
     required this.onDaySelected,
     required this.onChangeMonth,
+    this.isDaySelectable,
+    this.isLeaveMode = false,
   });
 
   Set<int> get _effectiveSelectedDays =>
@@ -120,10 +124,13 @@ class CalendarGridView extends StatelessWidget {
               if (index < offset) return const SizedBox();
               final day = index - offset + 1;
               final dayInfo = monthData[day];
+              final selectable = isDaySelectable?.call(day) ?? true;
               return CalendarDayCell(
                 day: day,
                 info: dayInfo,
                 isSelected: _effectiveSelectedDays.contains(day),
+                isSelectable: selectable,
+                isLeaveMode: isLeaveMode,
                 onTap: () => onDaySelected(day),
               );
             },

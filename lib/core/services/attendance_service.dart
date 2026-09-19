@@ -363,8 +363,11 @@ class AttendanceRecord {
 /// Represents an employee leave request linked to a date
 class LeaveRequest {
   final String id;
+  final String? userId;
   final String employeeId;
-  final String date; // YYYY-MM-DD
+  final String date; // YYYY-MM-DD (primary or first date)
+  final List<String> selectedDates; // All selected dates in YYYY-MM-DD
+  final int totalDays;
   final String
   leaveType; // 'Casual Leave', 'Sick Leave', 'Emergency Leave', 'Half Day Leave'
   final String reason;
@@ -374,14 +377,21 @@ class LeaveRequest {
 
   const LeaveRequest({
     required this.id,
+    this.userId,
     required this.employeeId,
     required this.date,
+    this.selectedDates = const [],
+    this.totalDays = 1,
     required this.leaveType,
     required this.reason,
     required this.status,
     required this.appliedAt,
     this.updatedAt,
   });
+
+  /// All dates covered by this leave request
+  List<String> get dates =>
+      selectedDates.isNotEmpty ? selectedDates : (date.isNotEmpty ? [date] : const []);
 
   factory LeaveRequest.fromFirestore(DocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
@@ -393,12 +403,31 @@ class LeaveRequest {
       return DateTime.now();
     }
 
+    final rawDates = data['selectedDates'] ?? data['dates'];
+    List<String> selectedDates = [];
+    if (rawDates is List) {
+      selectedDates = rawDates.map((e) => e.toString()).toList();
+    } else if (data['date'] != null && data['date'].toString().isNotEmpty) {
+      selectedDates = [data['date'].toString()];
+    }
+
+    final totalDays = data['totalDays'] is int
+        ? data['totalDays'] as int
+        : (int.tryParse(data['totalDays']?.toString() ?? '') ??
+            (selectedDates.isNotEmpty ? selectedDates.length : 1));
+
+    final primaryDate = data['date']?.toString() ??
+        (selectedDates.isNotEmpty ? selectedDates.first : '');
+
     return LeaveRequest(
       id: doc.id,
+      userId: data['userId']?.toString(),
       employeeId: data['employeeId']?.toString() ?? '',
-      date: data['date']?.toString() ?? '',
+      date: primaryDate,
+      selectedDates: selectedDates,
+      totalDays: totalDays,
       leaveType: data['leaveType']?.toString() ?? 'Casual Leave',
-      reason: data['reason']?.toString() ?? '',
+      reason: data['reason']?.toString() ?? (data['message']?.toString() ?? ''),
       status: data['status']?.toString() ?? 'Pending',
       appliedAt: parseTimestamp(data['appliedAt'] ?? data['createdAt']),
       updatedAt: data['updatedAt'] != null
@@ -409,8 +438,11 @@ class LeaveRequest {
 
   LeaveRequest copyWith({
     String? id,
+    String? userId,
     String? employeeId,
     String? date,
+    List<String>? selectedDates,
+    int? totalDays,
     String? leaveType,
     String? reason,
     String? status,
@@ -419,8 +451,11 @@ class LeaveRequest {
   }) {
     return LeaveRequest(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       employeeId: employeeId ?? this.employeeId,
       date: date ?? this.date,
+      selectedDates: selectedDates ?? this.selectedDates,
+      totalDays: totalDays ?? this.totalDays,
       leaveType: leaveType ?? this.leaveType,
       reason: reason ?? this.reason,
       status: status ?? this.status,
@@ -430,13 +465,20 @@ class LeaveRequest {
   }
 
   Map<String, dynamic> toMap() {
+    final effectiveDates = selectedDates.isNotEmpty ? selectedDates : [date];
     return {
+      if (userId != null) 'userId': userId,
       'employeeId': employeeId,
       'date': date,
+      'selectedDates': effectiveDates,
+      'dates': effectiveDates,
+      'totalDays': totalDays > 0 ? totalDays : effectiveDates.length,
       'leaveType': leaveType,
       'reason': reason,
+      'message': reason,
       'status': status,
       'appliedAt': Timestamp.fromDate(appliedAt),
+      'createdAt': Timestamp.fromDate(appliedAt),
       if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
     };
   }
@@ -1406,6 +1448,153 @@ class AttendanceService {
 
       return records;
     });
+  }
+
+  /// Submit a multi-date leave request for an employee.
+  /// Prevents duplicate leave requests for the same date.
+  /// Saves to 'leave_requests' and registers in 'attendance' for each date.
+  Future<AttendanceActionResult> submitMultiDateLeaveRequest({
+    required String employeeId,
+    required List<String> selectedDates, // List of YYYY-MM-DD
+    required String leaveType,
+    required String reason,
+  }) async {
+    final cleanEmpId = employeeId.trim();
+    final cleanReason = reason.trim();
+
+    if (cleanEmpId.isEmpty) {
+      return AttendanceActionResult.fail(message: 'Employee ID is required.');
+    }
+    if (selectedDates.isEmpty) {
+      return AttendanceActionResult.fail(
+        message: 'Please select at least one date for your leave request.',
+      );
+    }
+    if (cleanReason.isEmpty) {
+      return AttendanceActionResult.fail(
+        message: 'Please enter a reason or message for your leave request.',
+      );
+    }
+
+    // Sort dates chronologically
+    final sortedDates = List<String>.from(selectedDates)..sort();
+
+    // Enforce that leave cannot be requested for past dates
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (final dateKey in sortedDates) {
+      final parsed = DateTime.tryParse(dateKey);
+      if (parsed != null) {
+        final dateOnly = DateTime(parsed.year, parsed.month, parsed.day);
+        if (dateOnly.isBefore(today)) {
+          return AttendanceActionResult.fail(
+            message:
+                'Leave requests cannot be submitted for past dates. $dateKey is a past date.',
+          );
+        }
+      }
+    }
+
+    try {
+      final user = _auth.currentUser;
+
+      // 1. Check for existing leave requests to prevent duplicates
+      final existingLeavesSnapshot = await _firestore
+          .collection('leave_requests')
+          .where('employeeId', isEqualTo: cleanEmpId)
+          .get();
+
+      for (final doc in existingLeavesSnapshot.docs) {
+        final data = doc.data();
+        final status = (data['status']?.toString() ?? 'Pending').toLowerCase();
+        // Ignore rejected requests
+        if (status == 'rejected') continue;
+
+        final rawDates = data['selectedDates'] ?? data['dates'];
+        final List<String> docDates = [];
+        if (rawDates is List) {
+          docDates.addAll(rawDates.map((e) => e.toString()));
+        }
+        if (data['date'] != null && data['date'].toString().isNotEmpty) {
+          docDates.add(data['date'].toString());
+        }
+
+        for (final date in sortedDates) {
+          if (docDates.contains(date)) {
+            final formattedDate = date;
+            return AttendanceActionResult.fail(
+              message:
+                  'A leave request already exists for $formattedDate (${data['status'] ?? "Pending"}). Please unselect it.',
+            );
+          }
+        }
+      }
+
+      // 2. Create the unified leave request document in 'leave_requests'
+      final docRef = _firestore.collection('leave_requests').doc();
+      final nowTimestamp = FieldValue.serverTimestamp();
+
+      await docRef.set({
+        'id': docRef.id,
+        'userId': user?.uid ?? '',
+        'employeeId': cleanEmpId,
+        'selectedDates': sortedDates,
+        'dates': sortedDates,
+        'date': sortedDates.first,
+        'totalDays': sortedDates.length,
+        'leaveType': leaveType,
+        'reason': cleanReason,
+        'message': cleanReason,
+        'status': 'Pending',
+        'createdAt': nowTimestamp,
+        'appliedAt': nowTimestamp,
+        'timestamp': nowTimestamp,
+      });
+
+      // 3. Register each date in 'attendance' collection
+      for (final date in sortedDates) {
+        final attendanceId = getAttendanceId(cleanEmpId, date);
+        final attendanceDoc =
+            await _firestore.collection('attendance').doc(attendanceId).get();
+
+        if (!attendanceDoc.exists) {
+          await _firestore.collection('attendance').doc(attendanceId).set({
+            'employeeId': cleanEmpId,
+            'date': date,
+            'status': 'Leave',
+            'leaveType': leaveType,
+            'leaveReason': cleanReason,
+            'leaveStatus': 'Pending',
+            'workingHours': '0h 0m',
+            'createdAt': nowTimestamp,
+          }, SetOptions(merge: true));
+        } else {
+          final currentStatus = attendanceDoc
+              .data()?['status']
+              ?.toString()
+              .toLowerCase();
+          if (currentStatus != 'present') {
+            await _firestore.collection('attendance').doc(attendanceId).set({
+              'status': 'Leave',
+              'leaveType': leaveType,
+              'leaveReason': cleanReason,
+              'leaveStatus': 'Pending',
+              'updatedAt': nowTimestamp,
+            }, SetOptions(merge: true));
+          }
+        }
+      }
+
+      return AttendanceActionResult.ok(
+        message:
+            'Leave request for ${sortedDates.length} ${sortedDates.length == 1 ? "day" : "days"} submitted successfully!',
+      );
+    } catch (e) {
+      debugPrint('Error submitting multi-date leave request: $e');
+      return AttendanceActionResult.fail(
+        message: 'Failed to submit leave request: $e',
+      );
+    }
   }
 
   /// Submit a leave request for a specific date and employee.

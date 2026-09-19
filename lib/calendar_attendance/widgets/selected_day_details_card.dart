@@ -77,6 +77,10 @@ class SelectedDayDetailsCard extends StatelessWidget {
     final color = CalendarAttendanceUtils.getStatusColor(status, appColors);
     final rec = info.attendanceRecord;
     final dayLeaves = info.leaveRequests;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final cardDate = DateTime(info.date.year, info.date.month, info.date.day);
+    final isSelectableForLeave = !cardDate.isBefore(today);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -368,6 +372,57 @@ class SelectedDayDetailsCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (isSelectableForLeave && !info.isWeekOff)
+                    InkWell(
+                      onTap: onRequestLeaveTap,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: appColors.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Request Leave',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ] else if (status == 'upcoming' && dayLeaves.isEmpty && !info.isWeekOff) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: appColors.primary.withValues(alpha: isDark ? 0.12 : 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: appColors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.event_available_rounded,
+                      size: 16, color: appColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Upcoming working day.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: appColors.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
                   InkWell(
                     onTap: onRequestLeaveTap,
                     borderRadius: BorderRadius.circular(8),
@@ -424,7 +479,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (status != 'week_off')
+                if (status != 'week_off' && isSelectableForLeave)
                   InkWell(
                     onTap: onRequestLeaveTap,
                     borderRadius: BorderRadius.circular(8),

@@ -169,7 +169,9 @@ class CalendarAttendanceUtils {
     };
     final Map<String, List<LeaveRequest>> leaveMap = {};
     for (final req in leaveRequests) {
-      leaveMap.putIfAbsent(req.date, () => []).add(req);
+      for (final dateKey in req.dates) {
+        leaveMap.putIfAbsent(dateKey, () => []).add(req);
+      }
     }
 
     for (int d = 1; d <= days; d++) {
