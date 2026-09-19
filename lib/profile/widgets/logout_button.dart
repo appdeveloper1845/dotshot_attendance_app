@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 
 class LogoutButton extends StatelessWidget {
   final VoidCallback onTap;
+  final bool isLoading;
 
-  const LogoutButton({super.key, required this.onTap});
+  const LogoutButton({
+    super.key,
+    required this.onTap,
+    this.isLoading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       child: Container(
         width: double.infinity,
         height: 54,
@@ -17,14 +22,24 @@ class LogoutButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(17),
           border: Border.all(color: Colors.redAccent.withValues(alpha: 0.20)),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 20),
-            SizedBox(width: 9),
+            if (isLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.redAccent,
+                ),
+              )
+            else
+              const Icon(Icons.logout_rounded, color: Colors.redAccent, size: 20),
+            const SizedBox(width: 9),
             Text(
-              'Logout',
-              style: TextStyle(
+              isLoading ? 'Logging out...' : 'Logout',
+              style: const TextStyle(
                 color: Colors.redAccent,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

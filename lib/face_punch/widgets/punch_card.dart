@@ -392,7 +392,11 @@ class PunchCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: BreakButton(isOnBreak: true, onTap: onToggleBreak),
+                    child: BreakButton(
+                      isOnBreak: true,
+                      isLoading: isActionLoading,
+                      onTap: onToggleBreak,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -407,7 +411,12 @@ class PunchCard extends StatelessWidget {
             else if (workState == WorkState.checkedIn)
               Row(
                 children: [
-                  Expanded(child: BreakButton(onTap: onToggleBreak)),
+                  Expanded(
+                    child: BreakButton(
+                      isLoading: isActionLoading,
+                      onTap: onToggleBreak,
+                    ),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: RedButton(

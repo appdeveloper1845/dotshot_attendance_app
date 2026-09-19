@@ -607,6 +607,55 @@ class AttendanceService {
     return canonicalId;
   }
 
+  /// Get current employee display name, resolved from FirebaseAuth or users/{uid}
+  Future<String> resolveCurrentEmployeeName() async {
+    final user = _auth.currentUser;
+    if (user == null) return 'Employee';
+
+    if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
+      return user.displayName!.trim();
+    }
+
+    try {
+      final doc = await _firestore.collection('users').doc(user.uid).get();
+      if (doc.exists) {
+        final data = doc.data();
+        final name = data?['Username'] ??
+            data?['name'] ??
+            data?['displayName'] ??
+            data?['fullName'];
+        if (name != null && name.toString().trim().isNotEmpty) {
+          return name.toString().trim();
+        }
+      }
+
+      final query = await _firestore
+          .collection('users')
+          .where('uid', isEqualTo: user.uid)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        final data = query.docs.first.data();
+        final name = data['Username'] ??
+            data['name'] ??
+            data['displayName'] ??
+            data['fullName'];
+        if (name != null && name.toString().trim().isNotEmpty) {
+          return name.toString().trim();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error resolving employee name: $e');
+    }
+
+    if (user.email != null && user.email!.isNotEmpty) {
+      final prefix = user.email!.split('@').first;
+      if (prefix.isNotEmpty) return prefix;
+    }
+
+    return 'Employee';
+  }
+
   /// Register or update user face embedding in Firestore, securely locked to currentUser.uid.
   /// Biometric data is saved ONLY inside users/{currentUser.uid}.
   Future<void> registerFace({

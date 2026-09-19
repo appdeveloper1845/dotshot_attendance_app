@@ -5,21 +5,58 @@ import '../../login_page/login_page.dart';
 import '../../services/notification_service.dart';
 
 void showLogoutDialog(BuildContext context) {
-  showDialog(context: context, builder: (context) => LogoutDialog());
+  showDialog(context: context, builder: (context) => const LogoutDialog());
 }
 
-class LogoutDialog extends StatelessWidget {
+class LogoutDialog extends StatefulWidget {
   const LogoutDialog({super.key});
+
+  @override
+  State<LogoutDialog> createState() => _LogoutDialogState();
+}
+
+class _LogoutDialogState extends State<LogoutDialog> {
+  bool _isLoading = false;
+  Future<void> _handleConfirmLogout() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    try {
+      EodController.instance.resetReports(defaultReports: []);
+      EodController.instance.syncWithUser(null);
+      NotificationService.instance.consumePendingNavigation();
+    } catch (e) {
+      debugPrint('Error clearing local session data: $e');
+    }
+
+    try {
+      await NotificationService.instance.onUserLogout().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      );
+    } catch (e) {
+      debugPrint('Error cleaning up user notification token: $e');
+    }
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      debugPrint('Error signing out from FirebaseAuth: $e');
+    }
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+      (_) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-
     return Dialog(
-      insetPadding: EdgeInsets.symmetric(horizontal: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
       child: Container(
-        padding: EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: colorScheme.surface,
           borderRadius: BorderRadius.circular(28),
@@ -50,7 +87,7 @@ class LogoutDialog extends StatelessWidget {
                 size: 28,
               ),
             ),
-            SizedBox(height: 20),
+            const SizedBox(height: 20),
             Text(
               'Sign Out',
               style: TextStyle(
@@ -77,7 +114,7 @@ class LogoutDialog extends StatelessWidget {
                   child: SizedBox(
                     height: 48,
                     child: TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _isLoading ? null : () => Navigator.pop(context),
                       style: TextButton.styleFrom(
                         foregroundColor: colorScheme.onSurfaceVariant,
                         shape: RoundedRectangleBorder(
@@ -99,17 +136,7 @@ class LogoutDialog extends StatelessWidget {
                   child: SizedBox(
                     height: 48,
                     child: ElevatedButton(
-                      onPressed: () async {
-                        await NotificationService.instance.onUserLogout();
-                        await FirebaseAuth.instance.signOut();
-                        EodController.instance.resetReports(defaultReports: []);
-                        if (!context.mounted) return;
-                        Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(builder: (_) => const LoginPage()),
-                          (_) => false,
-                        );
-                      },
+                      onPressed: _isLoading ? null : _handleConfirmLogout,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: colorScheme.error,
                         foregroundColor: colorScheme.onError,
@@ -118,13 +145,22 @@ class LogoutDialog extends StatelessWidget {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text(
-                        'Logout',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: _isLoading
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colorScheme.onError,
+                              ),
+                            )
+                          : const Text(
+                              'Logout',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                 ),

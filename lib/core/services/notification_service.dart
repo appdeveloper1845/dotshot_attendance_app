@@ -423,6 +423,73 @@ class NotificationService {
     );
   }
 
+  /// 16. BREAK STARTED NOTIFICATION
+  Future<void> showBreakStartedNotification({String? employeeName}) async {
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+
+    await showNotification(
+      title: 'Break Started',
+      body: '$name has started a break.',
+      payload: jsonEncode({
+        'type': 'break_started',
+        'employeeName': name,
+      }),
+    );
+  }
+
+  /// 17. WORK RESUMED NOTIFICATION
+  Future<void> showWorkResumedNotification({String? employeeName}) async {
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+
+    await showNotification(
+      title: 'Work Resumed',
+      body: '$name has resumed work.',
+      payload: jsonEncode({
+        'type': 'work_resumed',
+        'employeeName': name,
+      }),
+    );
+  }
+
+  /// Helper to resolve current employee display name
+  Future<String> _resolveCurrentEmployeeName() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return 'Employee';
+
+      if (user.displayName != null && user.displayName!.trim().isNotEmpty) {
+        return user.displayName!.trim();
+      }
+
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      if (doc.exists) {
+        final data = doc.data();
+        final name = data?['Username'] ??
+            data?['name'] ??
+            data?['displayName'] ??
+            data?['fullName'];
+        if (name != null && name.toString().trim().isNotEmpty) {
+          return name.toString().trim();
+        }
+      }
+
+      if (user.email != null && user.email!.isNotEmpty) {
+        final prefix = user.email!.split('@').first;
+        if (prefix.isNotEmpty) return prefix;
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] Error resolving employee name: $e');
+    }
+    return 'Employee';
+  }
+
   // ===========================================================================
   // NOTIFICATION TAP & NAVIGATION ROUTING
   // ===========================================================================
@@ -450,6 +517,8 @@ class NotificationService {
     switch (type) {
       case 'check_in':
       case 'check_out':
+      case 'break_started':
+      case 'work_resumed':
         targetIndex = 0; // Home / Attendance screen
         break;
       case 'eod_updated':

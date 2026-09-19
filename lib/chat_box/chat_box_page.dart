@@ -158,6 +158,8 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
     final colorScheme = theme.colorScheme;
     final appColors = context.appColors;
 
+    // Channel Avatar with Online Green Badge
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
@@ -190,49 +192,7 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-
-            // Channel Avatar with Online Green Badge
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.orange, AppColors.orangeLight],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.forum_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                Positioned(
-                  right: -1,
-                  bottom: -1,
-                  child: Container(
-                    width: 11,
-                    height: 11,
-                    decoration: BoxDecoration(
-                      color: AppColors.green,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: theme.scaffoldBackgroundColor,
-                        width: 1.8,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 12),
-
+            const SizedBox(width: 8),
             // Title & Subtitle
             Expanded(
               child: Column(

@@ -59,6 +59,7 @@ class _HomePageState extends State<HomePage> {
   bool _cameraLoading = true;
   bool _isActionLoading = false;
   String _currentEmployeeId = 'EMP001';
+  String _currentEmployeeName = 'Employee';
   String _attendanceStatus = 'Not Checked In';
   String _recordedWorkingHours = '0h 0m';
   bool _hasRegisteredFace = false;
@@ -96,7 +97,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _initAttendanceSync() async {
     try {
       final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+      final empName =
+          await AttendanceService.instance.resolveCurrentEmployeeName();
       _currentEmployeeId = empId;
+      _currentEmployeeName = empName;
 
       final embedding = await AttendanceService.instance
           .getRegisteredFaceEmbedding(empId);
@@ -357,6 +361,9 @@ class _HomePageState extends State<HomePage> {
             }
           });
           _showMessage(res.message);
+          NotificationService.instance.showBreakStartedNotification(
+            employeeName: _currentEmployeeName,
+          );
         } else {
           _showMessage(res.message);
           _startTimer();
@@ -375,6 +382,9 @@ class _HomePageState extends State<HomePage> {
           });
           _startTimer();
           _showMessage(res.message);
+          NotificationService.instance.showWorkResumedNotification(
+            employeeName: _currentEmployeeName,
+          );
         } else {
           _showMessage(res.message);
         }

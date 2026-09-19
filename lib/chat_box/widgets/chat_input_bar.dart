@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -8,7 +7,6 @@ class ChatInputBar extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final bool isSending;
-
   const ChatInputBar({
     super.key,
     required this.controller,
@@ -19,9 +17,8 @@ class ChatInputBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appColors = context.appColors;
-
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      padding:  EdgeInsets.fromLTRB(14, 8, 14, 12),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
         border: Border(
@@ -41,13 +38,13 @@ class ChatInputBar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Icon(
                       Icons.chat_bubble_outline_rounded,
                       color: appColors.textMuted,
                       size: 20,
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Expanded(
                       child: TextField(
                         controller: controller,
@@ -66,7 +63,7 @@ class ChatInputBar extends StatelessWidget {
                           ),
                           border: InputBorder.none,
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
+                          contentPadding:  EdgeInsets.symmetric(
                             vertical: 11,
                           ),
                         ),
@@ -100,13 +97,13 @@ class ChatInputBar extends StatelessWidget {
                     BoxShadow(
                       color: AppColors.orange.withValues(alpha: 0.35),
                       blurRadius: 10,
-                      offset: const Offset(0, 3),
+                      offset:  Offset(0, 3),
                     ),
                   ],
                 ),
                 child: Center(
                   child: isSending
-                      ? const SizedBox(
+                      ?  SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
@@ -114,7 +111,7 @@ class ChatInputBar extends StatelessWidget {
                             valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.send_rounded,
                           color: Colors.white,
                           size: 19,

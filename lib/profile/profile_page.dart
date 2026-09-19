@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../chat_box/chat_box_page.dart';
+import '../core/controllers/eod_controller.dart';
 import '../core/controllers/theme_controller.dart';
 import '../edit_profile/edit_profile_page.dart';
 import '../help_and_support/help_and_support_page.dart';
+import '../login_page/login_page.dart';
 import '../privacy_policy/privacy_policy_page.dart';
+import '../services/notification_service.dart';
 import 'dialogs/logout_dialog.dart';
 import 'models/user_profile_data.dart';
 import 'widgets/logout_button.dart';
@@ -261,7 +264,9 @@ class _ProfilePageState extends State<ProfilePage> {
             onTap: () => _navigateInstant(context, const PrivacyPolicyPage()),
           ),
           const SizedBox(height: 14),
-          LogoutButton(onTap: () => showLogoutDialog(context)),
+          LogoutButton(
+            onTap: () => showLogoutDialog(context),
+          ),
         ],
       ),
     );
