@@ -58,7 +58,7 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "all/images/img_logo_app.png"
+  image_path: "all/images/image_logo_dotshot.png"
 
 
 # --------------------------------------------------
@@ -86,6 +86,7 @@ flutter:
 
   assets:
     - all/images/dot_shot_logo.png
+    - all/images/image_logo_dotshot.png
     - all/images/black_logo.jpeg
     - all/images/dot_shot_digital_image.png
     - assets/models/

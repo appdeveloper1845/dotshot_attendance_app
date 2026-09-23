@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../common_widget/app_date_scroll_picker.dart';
 import '../core/core.dart';
+import '../core/services/notification_service.dart';
 import '../face_registration/face_registration_page.dart';
 import 'widgets/birthday_date_picker_field.dart';
 import 'widgets/joining_date_picker_field.dart';
@@ -120,6 +121,10 @@ class _SignUpPageState extends State<SignUpPage> {
       }
 
       await FirebaseFirestore.instance.collection('users').doc(uid).set(userData);
+
+      // Sync token and trigger signup notification
+      NotificationService.instance.updateTokenForCurrentUser();
+      NotificationService.instance.showSignUpSuccessNotification(targetUid: uid);
 
       if (!mounted) return;
       UIHelpers.showSuccessSnackBar(context, 'Account created successfully!');

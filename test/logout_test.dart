@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dot_shot_digital_attendance/core/controllers/eod_controller.dart';
 import 'package:dot_shot_digital_attendance/core/services/notification_service.dart';
 import 'package:dot_shot_digital_attendance/core/theme/app_theme.dart';
-import 'package:dot_shot_digital_attendance/profile/widgets/logout_button.dart';
-import 'package:dot_shot_digital_attendance/profile/dialogs/logout_dialog.dart';
 import 'package:dot_shot_digital_attendance/profile/profile_page.dart';
 
 void main() {

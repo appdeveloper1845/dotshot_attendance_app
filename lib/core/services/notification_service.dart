@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../navigation_bar/navigation_bar_page.dart';
+import '../../notifications/models/notification_model.dart';
 
 /// Top-level background message handler for Firebase Cloud Messaging.
 /// Must be an entry point without UI operations.
@@ -276,23 +277,99 @@ class NotificationService {
     }
   }
 
+  /// Persist notification to current user's Firestore notifications sub-collection
+  Future<void> saveNotificationToFirestore({
+    required String title,
+    required String message,
+    required String type,
+    Map<String, dynamic>? extraData,
+    String? customId,
+    String? targetUid,
+  }) async {
+    try {
+      if (Firebase.apps.isEmpty) {
+        debugPrint('[NotificationService] Firebase not initialized, skipping notification write');
+        return;
+      }
+      final uid = targetUid ?? FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) {
+        debugPrint('[NotificationService] No authenticated user, skipping Firestore notification write');
+        return;
+      }
+
+      final notificationsCollection = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('notifications');
+
+      final docRef = customId != null
+          ? notificationsCollection.doc(customId)
+          : notificationsCollection.doc();
+
+      await docRef.set({
+        'id': docRef.id,
+        'title': title,
+        'message': message,
+        'type': type,
+        'isRead': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'data': ?extraData,
+      });
+
+      debugPrint('[NotificationService] Saved notification to Firestore: ${docRef.id} ($type)');
+    } catch (e) {
+      debugPrint('[NotificationService] Error saving notification to Firestore: $e');
+    }
+  }
+
   /// Show a local notification reliably using the high-importance channel
+  /// and automatically persist it to Firestore history for the current user.
   Future<void> showNotification({
     required String title,
     required String body,
     String? payload,
     int? notificationId,
+    bool saveToHistory = true,
+    String? type,
+    Map<String, dynamic>? extraData,
+    String? targetUid,
   }) async {
+    // 1. Check deduplication
+    final dedupeKey = '${title}_${body}_$payload';
+    if (_isDuplicate(dedupeKey)) return;
+
+    // 2. Persist to Firestore history
+    if (saveToHistory) {
+      String resolvedType = type ?? 'general';
+      Map<String, dynamic>? parsedData;
+      if (payload != null && payload.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(payload);
+          if (decoded is Map<String, dynamic>) {
+            parsedData = decoded;
+            if (type == null && decoded['type'] != null) {
+              resolvedType = decoded['type'].toString();
+            }
+          }
+        } catch (_) {}
+      }
+      unawaited(
+        saveNotificationToFirestore(
+          title: title,
+          message: body,
+          type: resolvedType,
+          extraData: extraData ?? parsedData,
+          targetUid: targetUid,
+        ),
+      );
+    }
+
     if (!_isInitialized) {
       debugPrint('[NotificationService] Service not initialized yet, skipping display');
       return;
     }
 
     try {
-      // Check deduplication
-      final dedupeKey = '${title}_${body}_$payload';
-      if (_isDuplicate(dedupeKey)) return;
-
       final id = notificationId ?? _getNextId();
 
       const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
@@ -359,6 +436,27 @@ class NotificationService {
       payload: jsonEncode({
         'type': 'task_added',
         if (cleanTitle != null && cleanTitle.isNotEmpty) 'taskTitle': cleanTitle,
+      }),
+    );
+  }
+
+  /// 10b. UPDATE TASK NOTIFICATION
+  Future<void> showTaskUpdatedNotification({
+    required String taskTitle,
+    required String status,
+  }) async {
+    final cleanTitle = taskTitle.trim();
+    final bodyText = cleanTitle.isNotEmpty
+        ? 'Task "$cleanTitle" status updated to $status.'
+        : 'Task status updated to $status.';
+
+    await showNotification(
+      title: 'Task Updated',
+      body: bodyText,
+      payload: jsonEncode({
+        'type': 'task_updated',
+        'taskTitle': cleanTitle,
+        'status': status,
       }),
     );
   }
@@ -455,6 +553,50 @@ class NotificationService {
     );
   }
 
+  /// 18. LOGIN SUCCESSFUL NOTIFICATION
+  Future<void> showLoginSuccessNotification({String? targetUid}) async {
+    await showNotification(
+      title: 'Login Successful',
+      body: 'You have successfully logged in.',
+      payload: jsonEncode({'type': 'login'}),
+      type: 'login',
+      targetUid: targetUid,
+    );
+  }
+
+  /// 19. SIGNUP SUCCESSFUL NOTIFICATION
+  Future<void> showSignUpSuccessNotification({String? targetUid}) async {
+    await showNotification(
+      title: 'Account Created Successfully',
+      body: 'Your account has been created successfully.',
+      payload: jsonEncode({'type': 'signup'}),
+      type: 'signup',
+      targetUid: targetUid,
+    );
+  }
+
+  /// 20. FACE REGISTRATION NOTIFICATION
+  Future<void> showFaceRegisteredNotification({String? targetUid}) async {
+    await showNotification(
+      title: 'Face Registered Successfully',
+      body: 'Your face has been successfully registered to your account.',
+      payload: jsonEncode({'type': 'face_registration'}),
+      type: 'face_registration',
+      targetUid: targetUid,
+    );
+  }
+
+  /// 21. LOGOUT NOTIFICATION
+  Future<void> showLogoutNotification({String? targetUid}) async {
+    await showNotification(
+      title: 'Logout Successful',
+      body: 'You have been logged out successfully.',
+      payload: jsonEncode({'type': 'logout'}),
+      type: 'logout',
+      targetUid: targetUid,
+    );
+  }
+
   /// Helper to resolve current employee display name
   Future<String> _resolveCurrentEmployeeName() async {
     try {
@@ -519,13 +661,18 @@ class NotificationService {
       case 'check_out':
       case 'break_started':
       case 'work_resumed':
+      case 'login':
+      case 'signup':
+      case 'face_registration':
         targetIndex = 0; // Home / Attendance screen
         break;
+      case 'eod':
       case 'eod_updated':
       case 'eod_sent':
         targetIndex = 1; // UpdatePage (EOD screen)
         break;
       case 'task_added':
+      case 'task_updated':
         targetIndex = 2; // Tasks screen
         break;
       case 'leave_request':
@@ -567,5 +714,152 @@ class NotificationService {
   void dispose() {
     _authSubscription?.cancel();
     _tokenRefreshSubscription?.cancel();
+  }
+
+  // ===========================================================================
+  // FIRESTORE NOTIFICATION STREAMS & MANAGEMENT
+  // ===========================================================================
+
+  /// Reactive stream of notifications for current logged-in user, ordered latest first.
+  /// Automatically listens to authStateChanges() so that whenever a user logs in,
+  /// their notifications from Firestore (users/{uid}/notifications) are streamed automatically.
+  Stream<List<NotificationModel>> getNotificationsStream({int limit = 100}) async* {
+    if (Firebase.apps.isEmpty) {
+      yield [];
+      return;
+    }
+
+    await for (final user in FirebaseAuth.instance.authStateChanges()) {
+      if (user == null) {
+        yield [];
+      } else {
+        yield* FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('notifications')
+            .orderBy('createdAt', descending: true)
+            .limit(limit)
+            .snapshots()
+            .map((snapshot) {
+          return snapshot.docs
+              .map((doc) => NotificationModel.fromFirestore(doc))
+              .toList();
+        });
+      }
+    }
+  }
+
+  /// Reactive stream of unread notification count for the current user.
+  /// Automatically updates across logins, logouts, and real-time Firestore mutations.
+  Stream<int> getUnreadCountStream() async* {
+    if (Firebase.apps.isEmpty) {
+      yield 0;
+      return;
+    }
+
+    await for (final user in FirebaseAuth.instance.authStateChanges()) {
+      if (user == null) {
+        yield 0;
+      } else {
+        yield* FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('notifications')
+            .where('isRead', isEqualTo: false)
+            .snapshots()
+            .map((snapshot) => snapshot.docs.length);
+      }
+    }
+  }
+
+  /// Mark single notification as read in Firestore
+  Future<void> markAsRead(String notificationId) async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .doc(notificationId)
+          .update({'isRead': true});
+      debugPrint('[NotificationService] Marked as read: $notificationId');
+    } catch (e) {
+      debugPrint('[NotificationService] Error marking notification as read: $e');
+    }
+  }
+
+  /// Mark all unread notifications as read in Firestore using batch write
+  Future<void> markAllAsRead() async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .where('isRead', isEqualTo: false)
+          .get();
+
+      if (snapshot.docs.isEmpty) return;
+
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in snapshot.docs) {
+        batch.update(doc.reference, {'isRead': true});
+      }
+      await batch.commit();
+      debugPrint('[NotificationService] Marked ${snapshot.docs.length} notifications as read');
+    } catch (e) {
+      debugPrint('[NotificationService] Error marking all as read: $e');
+    }
+  }
+
+  /// Delete single notification from user's history
+  Future<void> deleteNotification(String notificationId) async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .doc(notificationId)
+          .delete();
+      debugPrint('[NotificationService] Deleted notification: $notificationId');
+    } catch (e) {
+      debugPrint('[NotificationService] Error deleting notification: $e');
+    }
+  }
+
+  /// Clear all notifications for current user
+  Future<void> clearAllNotifications() async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .get();
+
+      if (snapshot.docs.isEmpty) return;
+
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in snapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+      debugPrint('[NotificationService] Cleared all notifications');
+    } catch (e) {
+      debugPrint('[NotificationService] Error clearing all notifications: $e');
+    }
   }
 }

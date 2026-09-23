@@ -4,8 +4,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_constants.dart';
+import '../core/theme/app_theme.dart';
 import '../login_page/login_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
+
 
 class SplashScreenPage extends StatefulWidget {
   const  SplashScreenPage({super.key});
@@ -117,15 +119,14 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     final Size size = MediaQuery.of(context).size;
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
+    final appColors = context.appColors;
+    final bool isDark = context.isDark;
     final Color backgroundColor =
         theme.scaffoldBackgroundColor;
     final Color primaryText =
         colorScheme.onSurface;
     final Color secondaryText = colorScheme.onSurfaceVariant;
-    final Color logoBorder = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFE2E8F0);
+    final Color logoBorder = appColors.border;
     final Color taglineBackground = isDark
         ? const Color(0xFF0F172A).withValues(alpha: 0.80)
         : Colors.white.withValues(alpha: 0.90);
@@ -139,6 +140,15 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         ? const Color(0xFF3B82F6).withValues(alpha: 0.08)
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
     final Color orange = AppColors.primary;
+
+    // Matches Home Page logo asset selection logic exactly
+    final String logoPath = isDark
+        ? AppConstants.lightLogoImage
+        : AppConstants.darkLogoImage;
+
+    // Responsive dimensions maintaining the exact proportions (70 / 45) of Home Page logo
+    final double logoWidth = (size.width * 0.44).clamp(140.0, 180.0);
+    final double logoHeight = logoWidth / (70 / 45);
     return Scaffold(
       backgroundColor: backgroundColor,
       body: Stack(
@@ -209,61 +219,75 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                       animation: _pulseAnimation,
                       builder: (context, child) {
                         return Container(
-                          width: 140,
-                          height: 140,
-                          padding: const EdgeInsets.all(2),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Colors.black,
-                              borderRadius:
-                              BorderRadius.circular(34),
-                              border: Border.all(
-                                color: logoBorder,
-                                width: 1,
+                          width: logoWidth,
+                          height: logoHeight,
+                          decoration: BoxDecoration(
+                            color: appColors.card,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: logoBorder,
+                              width: 1.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.35 : 0.08,
+                                ),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
                               ),
-                            ),
-                            padding:
-                             EdgeInsets.all(22),
-                            child: Image.asset(
-                              AppConstants.logoImage,
-                              fit: BoxFit.contain,
-                              errorBuilder:
-                                  (context, error, stackTrace) {
-                                return Icon(
-                                  Icons.camera_rounded,
-                                  color: orange,
-                                  size: 48,
-                                );
-                              },
-                            ),
+                              BoxShadow(
+                                color: orange.withValues(
+                                  alpha: isDark ? 0.12 : 0.06,
+                                ),
+                                blurRadius: _pulseAnimation.value,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: logoWidth * 0.20,
+                            vertical: logoHeight * 0.20,
+                          ),
+                          child: Image.asset(
+                            logoPath,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Icon(
+                                Icons.camera_rounded,
+                                color: colorScheme.onSurface,
+                                size: 44,
+                              );
+                            },
                           ),
                         );
                       },
                     ),
-                    const SizedBox(height: 36),
-                    RichText(
-                      text: TextSpan(
+                    const SizedBox(height: 28),
+                    Text.rich(
+                      TextSpan(
                         children: [
                           TextSpan(
-                            text: 'DOT ',
+                            text: 'Dot Shot ',
                             style: TextStyle(
                               color: primaryText,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 4,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2,
                             ),
                           ),
                           TextSpan(
-                            text: 'SHOT',
+                            text: 'Digital',
                             style: TextStyle(
                               color: orange,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 4,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2,
                             ),
                           ),
                         ],
                       ),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
                     Container(

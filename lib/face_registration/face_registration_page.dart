@@ -12,6 +12,7 @@ import '../core/services/attendance_service.dart';
 import '../core/services/face_recognition_service.dart';
 import '../core/services/liveness_service.dart';
 import '../core/services/mobile_face_embedding_service.dart';
+import '../core/services/notification_service.dart';
 import '../navigation_bar/navigation_bar_page.dart';
 import 'dialogs/face_registration_dialogs.dart';
 import 'widgets/face_registration_camera_view.dart';
@@ -363,6 +364,12 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         name: name,
         faceEmbedding: embedding,
       );
+
+      // Trigger Face Registered notification
+      NotificationService.instance.showFaceRegisteredNotification(
+        targetUid: user.uid,
+      );
+
       if (!mounted) return;
       showFaceRegistrationSuccessDialog(
         context,

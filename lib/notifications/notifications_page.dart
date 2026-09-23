@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/services/notification_service.dart';
 import '../core/theme/app_theme.dart';
 import 'models/notification_model.dart';
 import 'widgets/notification_card.dart';
+import 'widgets/notification_detail_sheet.dart';
 import 'widgets/notification_empty_state.dart';
+import 'widgets/notification_skeleton_list.dart';
 
 export 'models/notification_model.dart';
 export 'widgets/notification_card.dart';
+export 'widgets/notification_detail_sheet.dart';
 export 'widgets/notification_empty_state.dart';
+export 'widgets/notification_skeleton_list.dart';
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
@@ -18,73 +24,119 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  static const Color red = AppColors.error;
+  String _selectedFilter = 'All';
+  bool _isMarkingAllRead = false;
 
-  // SAMPLE DATA
-  List<NotificationModel> notifications = [
-    const NotificationModel(
-      id: '1',
-      title: 'Attendance Marked',
-      message: 'Your punch-in was recorded successfully at 09:15 AM.',
-      time: '2m ago',
-      isRead: false,
-      icon: Icons.check_circle_outline_rounded,
-      iconColor: Color(0xFF10B981),
-    ),
-    const NotificationModel(
-      id: '2',
-      title: 'Leave Approved',
-      message: 'Your leave application for Sep 10 has been approved by HR.',
-      time: '1h ago',
-      isRead: false,
-      icon: Icons.event_available_rounded,
-      iconColor: Color(0xFF3B82F6),
-    ),
-    const NotificationModel(
-      id: '3',
-      title: 'System Update',
-      message: 'Scheduled maintenance will occur tonight from 12 AM to 2 AM.',
-      time: '5h ago',
-      isRead: true,
-      icon: Icons.info_outline_rounded,
-      iconColor: Color(0xFFF59E0B),
-    ),
-    const NotificationModel(
-      id: '4',
-      title: 'Monthly Report Ready',
-      message: 'Your August attendance report is now available for download.',
-      time: '1d ago',
-      isRead: true,
-      icon: Icons.description_outlined,
-      iconColor: Color(0xFF8B5CF6),
-    ),
+  final List<String> _filters = const [
+    'All',
+    'Unread',
+    'Attendance',
+    'Tasks',
+    'Leaves',
+    'EOD',
   ];
 
-  // MARK ALL AS READ
-  void _markAllAsRead() {
-    setState(() {
-      notifications = notifications.map((item) {
-        return item.copyWith(isRead: true);
-      }).toList();
-    });
+  Future<void> _markAllAsRead() async {
+    if (_isMarkingAllRead) return;
+    setState(() => _isMarkingAllRead = true);
+    try {
+      await NotificationService.instance.markAllAsRead();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('All notifications marked as read'),
+            backgroundColor: AppColors.primary,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to mark all as read: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isMarkingAllRead = false);
+      }
+    }
   }
 
-  // REMOVE NOTIFICATION
-  void _removeNotification(String id) {
-    setState(() {
-      notifications.removeWhere((item) => item.id == id);
-    });
+  List<NotificationModel> _filterNotifications(List<NotificationModel> list) {
+    switch (_selectedFilter) {
+      case 'Unread':
+        return list.where((item) => !item.isRead).toList();
+      case 'Attendance':
+        return list.where((item) => item.isAttendance).toList();
+      case 'Tasks':
+        return list.where((item) => item.isTasks).toList();
+      case 'Leaves':
+        return list.where((item) => item.isLeaves).toList();
+      case 'EOD':
+        return list.where((item) => item.isEod).toList();
+      case 'All':
+      default:
+        return list;
+    }
   }
 
-  // BUILD
+  (String, String, IconData) _resolveEmptyStateInfo() {
+    switch (_selectedFilter) {
+      case 'Unread':
+        return (
+          'No unread notifications',
+          'You\'re all caught up! All notifications have been read.',
+          Icons.mark_email_read_outlined,
+        );
+      case 'Attendance':
+        return (
+          'No attendance notifications',
+          'Punch in, punch out, and break activities will appear here.',
+          Icons.access_time_rounded,
+        );
+      case 'Tasks':
+        return (
+          'No task notifications',
+          'Task creations, status updates, and deadlines will appear here.',
+          Icons.assignment_outlined,
+        );
+      case 'Leaves':
+        return (
+          'No leave notifications',
+          'Leave requests and approval updates will appear here.',
+          Icons.event_note_outlined,
+        );
+      case 'EOD':
+        return (
+          'No EOD notifications',
+          'Daily End-of-Day report updates and submissions will appear here.',
+          Icons.send_rounded,
+        );
+      case 'All':
+      default:
+        return (
+          'No notifications yet',
+          'Stay updated! We will notify you about attendance, tasks, leaves, and EOD reports.',
+          Icons.notifications_off_outlined,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final int unreadCount = notifications.where((item) => !item.isRead).length;
+    final theme = Theme.of(context);
+    final appColors = context.appColors;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
+        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
@@ -103,41 +155,34 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: context.appColors.card2,
+                    color: appColors.card2,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: context.appColors.border, width: 1),
+                    border: Border.all(color: appColors.border, width: 1),
                   ),
                   child: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: theme.colorScheme.onSurface,
                     size: 17,
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Notifications',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ),
-                      if (unreadCount > 0) const SizedBox(width: 7),
-                    ],
+                  Text(
+                    'Notifications',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -145,7 +190,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.appColors.textSecondary,
+                      color: appColors.textSecondary,
                       fontSize: 9.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -156,61 +201,258 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ],
         ),
         actions: [
-          if (unreadCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: TextButton(
-                onPressed: _markAllAsRead,
-                child: const Text(
-                  'Mark all read',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
+          StreamBuilder<int>(
+            stream: NotificationService.instance.getUnreadCountStream(),
+            builder: (context, snapshot) {
+              final unreadCount = snapshot.data ?? 0;
+              if (unreadCount <= 0) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: _isMarkingAllRead
+                    ? const Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      )
+                    : TextButton(
+                        onPressed: _markAllAsRead,
+                        child: const Text(
+                          'Mark all read',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+              );
+            },
+          ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: context.appColors.border),
+          child: Container(height: 1, color: appColors.border),
         ),
       ),
-      body: notifications.isEmpty
-          ? const NotificationEmptyState()
-          : ListView.separated(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
-              itemCount: notifications.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final item = notifications[index];
+      body: StreamBuilder<List<NotificationModel>>(
+        stream: NotificationService.instance.getNotificationsStream(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const NotificationSkeletonList();
+          }
 
-                return Dismissible(
-                  key: Key(item.id),
-                  direction: DismissDirection.endToStart,
-                  onDismissed: (direction) {
-                    _removeNotification(item.id);
-                  },
-                  background: Container(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    decoration: BoxDecoration(
-                      color: red.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: red.withValues(alpha: 0.5)),
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: AppColors.error,
+                      size: 40,
                     ),
-                    child: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: red,
-                      size: 22,
+                    const SizedBox(height: 12),
+                    Text(
+                      'Failed to load notifications',
+                      style: TextStyle(
+                        color: appColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: appColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final allNotifications = snapshot.data ?? [];
+          final filteredList = _filterNotifications(allNotifications);
+
+          // Calculate counts for each filter category
+          final totalCount = allNotifications.length;
+          final unreadCount = allNotifications.where((n) => !n.isRead).length;
+          final attendanceCount = allNotifications.where((n) => n.isAttendance).length;
+          final tasksCount = allNotifications.where((n) => n.isTasks).length;
+          final leavesCount = allNotifications.where((n) => n.isLeaves).length;
+          final eodCount = allNotifications.where((n) => n.isEod).length;
+
+          int? countForFilter(String filter) {
+            switch (filter) {
+              case 'All':
+                return totalCount;
+              case 'Unread':
+                return unreadCount;
+              case 'Attendance':
+                return attendanceCount;
+              case 'Tasks':
+                return tasksCount;
+              case 'Leaves':
+                return leavesCount;
+              case 'EOD':
+                return eodCount;
+              default:
+                return null;
+            }
+          }
+
+          final emptyInfo = _resolveEmptyStateInfo();
+
+          return Column(
+            children: [
+              // Filter Chips / Tabs Bar
+              Container(
+                height: 52,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: _filters.length,
+                  itemBuilder: (context, index) {
+                    final filter = _filters[index];
+                    final count = countForFilter(filter);
+                    return _buildFilterChip(filter, count);
+                  },
+                ),
+              ),
+              Divider(color: appColors.border.withValues(alpha: 0.5), height: 1),
+
+              // Notification List
+              Expanded(
+                child: filteredList.isEmpty
+                    ? NotificationEmptyState(
+                        title: emptyInfo.$1,
+                        subtitle: emptyInfo.$2,
+                        icon: emptyInfo.$3,
+                      )
+                    : ListView.separated(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+                        itemCount: filteredList.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final item = filteredList[index];
+                          return NotificationCard(
+                            item: item,
+                            onTap: () {
+                              if (!item.isRead) {
+                                NotificationService.instance.markAsRead(item.id);
+                              }
+                              showNotificationDetailSheet(context, item);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String label, int? count) {
+    final isSelected = _selectedFilter == label;
+    final appColors = context.appColors;
+    final isDark = context.isDark;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() {
+            _selectedFilter = label;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.primary
+                : (isDark
+                    ? appColors.card2
+                    : appColors.card),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.primary
+                  : appColors.border,
+              width: 1,
+            ),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.28),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : appColors.textPrimary,
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              if (count != null && count > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withValues(alpha: 0.25)
+                        : (label == 'Unread'
+                            ? AppColors.primary.withValues(alpha: 0.15)
+                            : appColors.textSecondary.withValues(alpha: 0.12)),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    count > 99 ? '99+' : count.toString(),
+                    style: TextStyle(
+                      color: isSelected
+                          ? Colors.white
+                          : (label == 'Unread'
+                              ? AppColors.primary
+                              : appColors.textSecondary),
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  child: NotificationCard(item: item),
-                );
-              },
-            ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

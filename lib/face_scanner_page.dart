@@ -1,11 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'core/config/face_recognition_config.dart';
-import 'core/constants/app_colors.dart';
 import 'core/services/attendance_service.dart';
 import 'core/services/face_recognition_service.dart';
 import 'core/services/liveness_service.dart';
@@ -46,9 +46,11 @@ class FaceScannerPage extends StatefulWidget {
   State<FaceScannerPage> createState() => _FaceScannerPageState();
 }
 
-class _FaceScannerPageState extends State<FaceScannerPage> {
+class _FaceScannerPageState extends State<FaceScannerPage>
+    with SingleTickerProviderStateMixin {
   CameraController? _cameraController;
   late final FaceDetector _faceDetector;
+  late final AnimationController _scannerAnimationController;
 
   final AttendanceService _attendanceService = AttendanceService.instance;
 
@@ -73,6 +75,11 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
   @override
   void initState() {
     super.initState();
+
+    _scannerAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    )..repeat();
 
     _faceDetector = FaceDetector(
       options: FaceDetectorOptions(
@@ -538,6 +545,8 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
     _progressTimer?.cancel();
     _progressTimer = null;
 
+    _scannerAnimationController.dispose();
+
     final controller = _cameraController;
     _cameraController = null;
 
@@ -567,412 +576,978 @@ class _FaceScannerPageState extends State<FaceScannerPage> {
   }
 
   // ===========================================================================
-  // BUILD UI
+  // BUILD UI - REDESIGNED BIOMETRIC SCANNER (MATCHING REFERENCE DESIGN)
   // ===========================================================================
 
   @override
   Widget build(BuildContext context) {
+    final Color statusColor = _getStatusColor();
+
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            // CAMERA PREVIEW
-            if (_cameraReady && _cameraController != null)
-              Positioned.fill(child: CameraPreview(_cameraController!)),
-
-            // DARK OVERLAY
-            Positioned.fill(
-              child: Container(
-                color: Colors.black.withValues(alpha: _verified ? 0.58 : 0.45),
+      backgroundColor: const Color(0xFF05080C),
+      body: Stack(
+        children: [
+          // 1. TOP-RIGHT AMBIENT NEON ORANGE FLARE
+          Positioned(
+            top: -40,
+            right: -40,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFFFF6A00).withValues(alpha: 0.20),
+                    Colors.transparent,
+                  ],
+                ),
               ),
             ),
+          ),
 
-            // HEADER
-            Positioned(
-              top: 24,
-              left: 24,
-              right: 20,
-              child: Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      color: AppColors.orange,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    widget.isCheckIn
-                        ? 'CHECK-IN VERIFICATION'
-                        : 'CHECK-OUT VERIFICATION',
-                    style: const TextStyle(
-                      color: AppColors.orange,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () {
-                      if (_returningResult) return;
-                      Navigator.pop(context, null);
-                    },
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF172338),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.close,
-                        color: Colors.white70,
-                        size: 19,
-                      ),
-                    ),
-                  ),
-                ],
+          // 2. BOTTOM-LEFT AMBIENT NEON ORANGE FLARE
+          Positioned(
+            bottom: -50,
+            left: -50,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFFFF6A00).withValues(alpha: 0.14),
+                    Colors.transparent,
+                  ],
+                ),
               ),
             ),
+          ),
 
-            // LOADING
-            if (_loadingRegisteredFace)
-              const Center(
-                child: CircularProgressIndicator(color: AppColors.orange),
-              ),
+          // 3. MAIN FOREGROUND INTERFACE
+          SafeArea(
+            child: Column(
+              children: [
+                // 1. TOP HEADER
+                _buildHeader(context),
 
-            // SCANNER FRAME
-            if (!_loadingRegisteredFace)
-              Center(
-                child: _verified
-                    ? VerifiedFaceCard(matchScore: _currentMatchScore)
-                    : FaceScannerFrame(statusColor: _getStatusColor()),
-              ),
+                const Spacer(flex: 1),
 
-            // BOTTOM FEEDBACK & PROGRESS
-            Positioned(
-              left: 24,
-              right: 24,
-              bottom: 28,
-              child: Column(
-                children: [
-                  Text(
-                    _verified
-                        ? 'Face Match Verified'
-                        : 'Analyzing Facial Biometric Landmarks...',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _verified
-                        ? '${_currentMatchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)'
-                        : _matchFeedback,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _getStatusColor(),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // PROGRESS BAR
-                  Container(
-                    height: 7,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF263249),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: _progress,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: _verified
-                                ? [AppColors.green, const Color(0xFF00E676)]
-                                : _currentMatchScore >= 60.0
-                                    ? [AppColors.green, const Color(0xFF00E676)]
-                                    : _currentMatchScore > 0
-                                        ? [Colors.redAccent, Colors.red]
-                                        : [AppColors.orange, AppColors.orange2],
-                          ),
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(20),
-                          ),
+                // 2. SCANNING FRAME WITH CIRCULAR APERTURE
+                if (!_loadingRegisteredFace)
+                  _verified
+                      ? VerifiedFaceCard(
+                          matchScore: _currentMatchScore,
+                          cameraController: _cameraController,
+                          cameraReady: _cameraReady,
+                        )
+                      : FaceScannerFrame(
+                          cameraController: _cameraController,
+                          cameraReady: _cameraReady,
+                          statusColor: statusColor,
+                          animation: _scannerAnimationController,
                         ),
-                      ),
-                    ),
-                  ),
 
-                  const SizedBox(height: 12),
+                const SizedBox(height: 14),
 
-                  Text(
-                    _verified
-                        ? 'Biometric identity match verified'
-                        : 'Keep face centered. Match must be ≥ 60% for 3 consecutive frames.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.grey,
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
+                // 3. BIOMETRIC STATUS PILL
+                _buildBiometricPill(statusColor),
+
+                const SizedBox(height: 16),
+
+                // 4. THREE SCANNING FEATURE INDICATORS (Secure, Accurate, Fast)
+                _buildFeatureIndicators(),
+
+                const Spacer(flex: 2),
+
+                // 5. STATUS / INSTRUCTION CARD
+                _buildStatusCard(statusColor),
+
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+
+          // LOADING REGISTERED FACE INDICATOR
+          if (_loadingRegisteredFace)
+            const Center(
+              child: CircularProgressIndicator(color: Color(0xFFFF6A00)),
             ),
 
-            // SKELETON LOADER
-            if (!_cameraReady && !_loadingRegisteredFace)
-              Skeletonizer(
-                enabled: true,
-                child: Center(
-                  child: Container(
-                    width: 200,
-                    height: 200,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.grey.shade900,
-                    ),
+          // SKELETON LOADER BEFORE CAMERA IS READY
+          if (!_cameraReady && !_loadingRegisteredFace)
+            Skeletonizer(
+              enabled: true,
+              child: Center(
+                child: Container(
+                  width: 200,
+                  height: 200,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.grey.shade900,
                   ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // HEADER
+  // ---------------------------------------------------------------------------
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        children: [
+          // Back button at top-left
+          GestureDetector(
+            onTap: () {
+              if (_returningResult) return;
+              Navigator.pop(context, null);
+            },
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: const Color(0xCC111928),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFF26344A),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.arrow_back_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+
+          // Title & Subtitle
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Face ',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: 'Verification',
+                        style: TextStyle(
+                          color: Color(0xFFFF6A00),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Position your face inside the frame',
+                  style: TextStyle(
+                    color: Color(0xFF8A95A8),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w400,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+
+          // Top-right Live Indicator
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0x1A00E676),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0x4D00E676),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF00E676),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x8800E676),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Text(
+                  'Live',
+                  style: TextStyle(
+                    color: Color(0xFF00E676),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // BIOMETRIC FEED PILL
+  // ---------------------------------------------------------------------------
+  Widget _buildBiometricPill(Color statusColor) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xCC0D1424),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: statusColor.withValues(alpha: 0.45),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: statusColor.withValues(alpha: 0.15),
+            blurRadius: 12,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.graphic_eq_rounded,
+            color: statusColor,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'Live Biometric Feed',
+            style: TextStyle(
+              color: statusColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // THREE SCANNING FEATURES
+  // ---------------------------------------------------------------------------
+  Widget _buildFeatureIndicators() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        children: [
+          _buildFeatureCard(
+            icon: Icons.shield_outlined,
+            label: 'Secure',
+          ),
+          const SizedBox(width: 12),
+          _buildFeatureCard(
+            icon: Icons.track_changes_rounded,
+            label: 'Accurate',
+          ),
+          const SizedBox(width: 12),
+          _buildFeatureCard(
+            icon: Icons.bolt_rounded,
+            label: 'Fast',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeatureCard({
+    required IconData icon,
+    required String label,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xCC0D1322),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFF1E283C),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: const Color(0xFFFF6A00),
+              size: 22,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF94A3B8),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // STATUS / INSTRUCTION CARD
+  // ---------------------------------------------------------------------------
+  Widget _buildStatusCard(Color statusColor) {
+    final String titleText;
+    final String subtitleText;
+
+    if (_verified) {
+      titleText = 'Face Verified Successfully';
+      subtitleText =
+          '${_currentMatchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)';
+    } else if (_currentMatchScore > 0) {
+      titleText = 'Analyzing Facial Biometrics';
+      subtitleText = _matchFeedback;
+    } else if (_matchFeedback.isNotEmpty &&
+        _matchFeedback != 'Align your face inside the scanner...') {
+      titleText = 'Keep your face inside the frame';
+      subtitleText = _matchFeedback;
+    } else {
+      titleText = 'Keep your face inside the frame';
+      subtitleText = 'Make sure your face is clear and well lit';
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xDD0C1322),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: statusColor.withValues(alpha: _verified ? 0.6 : 0.25),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.5),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+          if (_verified || _currentMatchScore > 0)
+            BoxShadow(
+              color: statusColor.withValues(alpha: 0.15),
+              blurRadius: 20,
+              spreadRadius: 1,
+            ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              // Face / verification icon container
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.4),
+                    width: 1.2,
+                  ),
+                ),
+                child: Icon(
+                  _verified
+                      ? Icons.check_circle_rounded
+                      : (_currentMatchScore > 0
+                          ? Icons.face_rounded
+                          : Icons.face_retouching_natural_rounded),
+                  color: statusColor,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 14),
+
+              // Title and dynamic subtitle message
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      titleText,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitleText,
+                      style: TextStyle(
+                        color: _verified
+                            ? const Color(0xFF00E676)
+                            : const Color(0xFF94A3B8),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // Slim glowing biometric progress bar
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Container(
+              height: 3,
+              width: double.infinity,
+              color: const Color(0xFF1E283C),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: _verified ? 1.0 : _progress.clamp(0.0, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        statusColor.withValues(alpha: 0.6),
+                        statusColor,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: statusColor.withValues(alpha: 0.8),
+                        blurRadius: 4,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Color _getStatusColor() {
     if (_verified || _currentMatchScore >= 60.0) {
-      return AppColors.green;
+      return const Color(0xFF00E676);
     }
     if (_currentMatchScore > 0) {
       return Colors.redAccent;
     }
-    return AppColors.orange;
+    return const Color(0xFFFF6A00);
   }
 }
 
 // =============================================================================
-// FACE SCANNER FRAME & OVERLAY
+// FUTURISTIC BIOMETRIC SCANNER FRAME & CIRCULAR APERTURE
 // =============================================================================
 
 class FaceScannerFrame extends StatelessWidget {
+  final CameraController? cameraController;
+  final bool cameraReady;
   final Color statusColor;
+  final Animation<double> animation;
 
-  const FaceScannerFrame({super.key, this.statusColor = AppColors.orange});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 256,
-      height: 320,
-      decoration: BoxDecoration(
-        color: const Color(0x88080F20),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: statusColor, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: statusColor.withValues(alpha: 0.35),
-            blurRadius: 35,
-            spreadRadius: 5,
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            top: 34,
-            left: 15,
-            right: 15,
-            child: Container(
-              height: 3,
-              decoration: BoxDecoration(
-                color: statusColor,
-                boxShadow: [BoxShadow(color: statusColor, blurRadius: 10)],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 13,
-            left: 13,
-            child: ScannerCorner(color: statusColor),
-          ),
-          Positioned(
-            top: 13,
-            right: 13,
-            child: ScannerCorner(right: true, color: statusColor),
-          ),
-          Positioned(
-            bottom: 13,
-            left: 13,
-            child: ScannerCorner(bottom: true, color: statusColor),
-          ),
-          Positioned(
-            bottom: 13,
-            right: 13,
-            child: ScannerCorner(bottom: true, right: true, color: statusColor),
-          ),
-          Center(
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: statusColor, width: 3.5),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 24,
-            left: 0,
-            right: 0,
-            child: Text(
-              'Live Biometric Feed',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: statusColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ScannerCorner extends StatelessWidget {
-  final bool right;
-  final bool bottom;
-  final Color color;
-
-  const ScannerCorner({
+  const FaceScannerFrame({
     super.key,
-    this.right = false,
-    this.bottom = false,
-    this.color = AppColors.orange,
+    required this.cameraController,
+    required this.cameraReady,
+    required this.statusColor,
+    required this.animation,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Size size = MediaQuery.of(context).size;
+    final double frameWidth = (size.width * 0.74).clamp(240.0, 285.0);
+    final double frameHeight = frameWidth * 1.08;
+    final double circleDiameter = frameWidth * 0.72;
+
     return SizedBox(
-      width: 23,
-      height: 23,
-      child: CustomPaint(
-        painter: ScannerCornerPainter(
-          right: right,
-          bottom: bottom,
-          color: color,
-        ),
+      width: frameWidth,
+      height: frameHeight,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 1. CIRCULAR LIVE CAMERA PREVIEW FEED
+          if (cameraReady && cameraController != null)
+            ClipOval(
+              child: SizedBox(
+                width: circleDiameter,
+                height: circleDiameter,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: cameraController!.value.previewSize?.height ??
+                        circleDiameter,
+                    height: cameraController!.value.previewSize?.width ??
+                        circleDiameter,
+                    child: CameraPreview(cameraController!),
+                  ),
+                ),
+              ),
+            )
+          else
+            Container(
+              width: circleDiameter,
+              height: circleDiameter,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF0C1322),
+              ),
+            ),
+
+          // 2. CONCENTRIC BIOMETRIC RETICLE, ARCS, SCANLINE & CORNER BRACKETS
+          AnimatedBuilder(
+            animation: animation,
+            builder: (context, _) {
+              return SizedBox(
+                width: frameWidth,
+                height: frameHeight,
+                child: CustomPaint(
+                  painter: BiometricScannerPainter(
+                    animationValue: animation.value,
+                    color: statusColor,
+                    circleDiameter: circleDiameter,
+                    isVerified: false,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
 
-class ScannerCornerPainter extends CustomPainter {
-  final bool right;
-  final bool bottom;
+class BiometricScannerPainter extends CustomPainter {
+  final double animationValue;
   final Color color;
+  final double circleDiameter;
+  final bool isVerified;
 
-  ScannerCornerPainter({
-    required this.right,
-    required this.bottom,
-    this.color = AppColors.orange,
+  BiometricScannerPainter({
+    required this.animationValue,
+    required this.color,
+    required this.circleDiameter,
+    this.isVerified = false,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
+    final center = Offset(size.width / 2, size.height / 2);
+    final innerRadius = circleDiameter / 2;
+    final midRadius = innerRadius + 14.0;
+    final outerRadius = midRadius + 14.0;
 
-    final path = Path();
-    if (!right && !bottom) {
-      path.moveTo(0, size.height);
-      path.lineTo(0, 0);
-      path.lineTo(size.width, 0);
-    } else if (right && !bottom) {
-      path.moveTo(0, 0);
-      path.lineTo(size.width, 0);
-      path.lineTo(size.width, size.height);
-    } else if (!right && bottom) {
-      path.moveTo(0, 0);
-      path.lineTo(0, size.height);
-      path.lineTo(size.width, size.height);
-    } else {
-      path.moveTo(size.width, 0);
-      path.lineTo(size.width, size.height);
-      path.lineTo(0, size.height);
+    // -------------------------------------------------------------------------
+    // 1. FOUR GLOWING CORNER BRACKETS
+    // -------------------------------------------------------------------------
+    const double bracketLength = 34.0;
+    const double cornerRadius = 16.0;
+    const double strokeWidth = 3.5;
+
+    final glowPaint = Paint()
+      ..color = color.withValues(alpha: 0.40)
+      ..strokeWidth = strokeWidth + 3.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+
+    final bracketPaint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    void drawCorner(Path path) {
+      canvas.drawPath(path, glowPaint);
+      canvas.drawPath(path, bracketPaint);
     }
 
-    canvas.drawPath(path, paint);
+    // Top-Left
+    final tlPath = Path()
+      ..moveTo(0, bracketLength)
+      ..lineTo(0, cornerRadius)
+      ..arcToPoint(
+        const Offset(cornerRadius, 0),
+        radius: const Radius.circular(cornerRadius),
+      )
+      ..lineTo(bracketLength, 0);
+    drawCorner(tlPath);
+
+    // Top-Right
+    final trPath = Path()
+      ..moveTo(size.width - bracketLength, 0)
+      ..lineTo(size.width - cornerRadius, 0)
+      ..arcToPoint(
+        Offset(size.width, cornerRadius),
+        radius: const Radius.circular(cornerRadius),
+      )
+      ..lineTo(size.width, bracketLength);
+    drawCorner(trPath);
+
+    // Bottom-Left
+    final blPath = Path()
+      ..moveTo(0, size.height - bracketLength)
+      ..lineTo(0, size.height - cornerRadius)
+      ..arcToPoint(
+        Offset(cornerRadius, size.height),
+        radius: const Radius.circular(cornerRadius),
+      )
+      ..lineTo(bracketLength, size.height);
+    drawCorner(blPath);
+
+    // Bottom-Right
+    final brPath = Path()
+      ..moveTo(size.width - bracketLength, size.height)
+      ..lineTo(size.width - cornerRadius, size.height)
+      ..arcToPoint(
+        Offset(size.width, size.height - cornerRadius),
+        radius: const Radius.circular(cornerRadius),
+      )
+      ..lineTo(size.width, size.height - bracketLength);
+    drawCorner(brPath);
+
+    // -------------------------------------------------------------------------
+    // 2. CONCENTRIC BIOMETRIC RETICLE
+    // -------------------------------------------------------------------------
+    // Outer Thin Ring
+    final outerRingPaint = Paint()
+      ..color = color.withValues(alpha: 0.22)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, outerRadius, outerRingPaint);
+
+    // Radial Tick Marks (36 ticks = every 10 degrees)
+    for (int i = 0; i < 36; i++) {
+      final angle = (i * 10) * (math.pi / 180);
+      final isCardinal = i % 9 == 0;
+      final isMajor = i % 3 == 0;
+      final tickLength = isCardinal ? 8.5 : (isMajor ? 5.0 : 3.0);
+      final tickAlpha = isCardinal ? 0.70 : (isMajor ? 0.40 : 0.20);
+      final tickWidth = isCardinal ? 1.5 : (isMajor ? 1.0 : 0.8);
+
+      final p1 = Offset(
+        center.dx + (outerRadius - tickLength) * math.cos(angle),
+        center.dy + (outerRadius - tickLength) * math.sin(angle),
+      );
+      final p2 = Offset(
+        center.dx + outerRadius * math.cos(angle),
+        center.dy + outerRadius * math.sin(angle),
+      );
+
+      final tickPaint = Paint()
+        ..color = color.withValues(alpha: tickAlpha)
+        ..strokeWidth = tickWidth
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(p1, p2, tickPaint);
+    }
+
+    // Mid Track
+    final midTrackPaint = Paint()
+      ..color = color.withValues(alpha: 0.15)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, midRadius, midTrackPaint);
+
+    // Rotating Glowing Neon Arcs
+    final rotationAngle = animationValue * 2 * math.pi;
+    final arcRect = Rect.fromCircle(center: center, radius: midRadius);
+    const arcSweep = math.pi * 0.38;
+
+    final arcGlowPaint = Paint()
+      ..color = color.withValues(alpha: 0.50)
+      ..strokeWidth = 5.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
+
+    final arcPaint = Paint()
+      ..color = color
+      ..strokeWidth = 3.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    // Arc 1
+    canvas.drawArc(arcRect, rotationAngle, arcSweep, false, arcGlowPaint);
+    canvas.drawArc(arcRect, rotationAngle, arcSweep, false, arcPaint);
+
+    // Arc 2 (opposite side)
+    canvas.drawArc(arcRect, rotationAngle + math.pi, arcSweep, false, arcGlowPaint);
+    canvas.drawArc(arcRect, rotationAngle + math.pi, arcSweep, false, arcPaint);
+
+    // Inner Glowing Ring framing the camera aperture
+    final innerRingGlow = Paint()
+      ..color = color.withValues(alpha: 0.35)
+      ..strokeWidth = 4.0
+      ..style = PaintingStyle.stroke
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0);
+    canvas.drawCircle(center, innerRadius, innerRingGlow);
+
+    final innerRingPaint = Paint()
+      ..color = color
+      ..strokeWidth = 2.2
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, innerRadius, innerRingPaint);
+
+    // Center Crosshair '+'
+    final crossPaint = Paint()
+      ..color = color.withValues(alpha: 0.75)
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    const crossSize = 9.0;
+    canvas.drawLine(
+      Offset(center.dx - crossSize, center.dy),
+      Offset(center.dx + crossSize, center.dy),
+      crossPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx, center.dy - crossSize),
+      Offset(center.dx, center.dy + crossSize),
+      crossPaint,
+    );
+
+    // -------------------------------------------------------------------------
+    // 3. LASER SCANLINE SWEEP
+    // -------------------------------------------------------------------------
+    if (!isVerified) {
+      final scanProgress = 0.5 - 0.5 * math.cos(animationValue * 2 * math.pi);
+      final scanY = (center.dy - innerRadius) + (innerRadius * 2) * scanProgress;
+      final scanWidth = innerRadius * 1.8;
+      final startX = center.dx - scanWidth / 2;
+      final endX = center.dx + scanWidth / 2;
+
+      final laserPaint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            color.withValues(alpha: 0.0),
+            color.withValues(alpha: 0.75),
+            color.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTRB(startX, scanY - 1, endX, scanY + 1))
+        ..strokeWidth = 2.0;
+
+      canvas.drawLine(Offset(startX, scanY), Offset(endX, scanY), laserPaint);
+
+      final laserGlowPaint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            color.withValues(alpha: 0.0),
+            color.withValues(alpha: 0.25),
+            color.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTRB(startX, scanY - 4, endX, scanY + 4))
+        ..strokeWidth = 6.0
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+
+      canvas.drawLine(Offset(startX, scanY), Offset(endX, scanY), laserGlowPaint);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant ScannerCornerPainter oldDelegate) {
-    return oldDelegate.color != color ||
-        oldDelegate.right != right ||
-        oldDelegate.bottom != bottom;
+  bool shouldRepaint(covariant BiometricScannerPainter oldDelegate) {
+    return oldDelegate.animationValue != animationValue ||
+        oldDelegate.color != color ||
+        oldDelegate.circleDiameter != circleDiameter ||
+        oldDelegate.isVerified != isVerified;
   }
 }
 
+// =============================================================================
+// VERIFIED FACE CARD
+// =============================================================================
+
 class VerifiedFaceCard extends StatelessWidget {
   final double matchScore;
+  final CameraController? cameraController;
+  final bool cameraReady;
 
-  const VerifiedFaceCard({super.key, this.matchScore = 99.8});
+  const VerifiedFaceCard({
+    super.key,
+    this.matchScore = 99.8,
+    this.cameraController,
+    this.cameraReady = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 255,
-      height: 320,
-      decoration: BoxDecoration(
-        color: const Color(0xCC00352E),
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: AppColors.green, width: 2),
-        boxShadow: const [BoxShadow(color: Color(0x4455D6AA), blurRadius: 35)],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    final Size size = MediaQuery.of(context).size;
+    final double frameWidth = (size.width * 0.74).clamp(240.0, 285.0);
+    final double frameHeight = frameWidth * 1.08;
+    final double circleDiameter = frameWidth * 0.72;
+    const verifiedColor = Color(0xFF00E676);
+
+    return SizedBox(
+      width: frameWidth,
+      height: frameHeight,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
+          // Circular camera preview
+          if (cameraReady && cameraController != null)
+            ClipOval(
+              child: SizedBox(
+                width: circleDiameter,
+                height: circleDiameter,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: cameraController!.value.previewSize?.height ??
+                        circleDiameter,
+                    height: cameraController!.value.previewSize?.width ??
+                        circleDiameter,
+                    child: CameraPreview(cameraController!),
+                  ),
+                ),
+              ),
+            ),
+
+          // Green success overlay tint
           Container(
-            width: 58,
-            height: 58,
+            width: circleDiameter,
+            height: circleDiameter,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.green, width: 4),
-            ),
-            child: const Icon(Icons.check, color: AppColors.green, size: 34),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Face Verified',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+              color: verifiedColor.withValues(alpha: 0.20),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${matchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)',
-            style: const TextStyle(
-              color: AppColors.green,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+
+          // Reticle in green
+          CustomPaint(
+            size: Size(frameWidth, frameHeight),
+            painter: BiometricScannerPainter(
+              animationValue: 0.0,
+              color: verifiedColor,
+              circleDiameter: circleDiameter,
+              isVerified: true,
+            ),
+          ),
+
+          // Glowing checkmark pill
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xDD061A12),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: verifiedColor.withValues(alpha: 0.60),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: verifiedColor.withValues(alpha: 0.35),
+                  blurRadius: 24,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: verifiedColor.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: verifiedColor, width: 2.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: verifiedColor.withValues(alpha: 0.40),
+                        blurRadius: 14,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: verifiedColor,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Face Verified',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${matchScore.toStringAsFixed(1)}% Match',
+                  style: const TextStyle(
+                    color: verifiedColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

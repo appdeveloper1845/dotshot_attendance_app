@@ -5,7 +5,7 @@ import '../../login_page/login_page.dart';
 import '../../services/notification_service.dart';
 
 void showLogoutDialog(BuildContext context) {
-  showDialog(context: context, builder: (context) => const LogoutDialog());
+  showDialog(context: context, builder: (context) =>  LogoutDialog());
 }
 
 class LogoutDialog extends StatefulWidget {
@@ -20,6 +20,18 @@ class _LogoutDialogState extends State<LogoutDialog> {
   Future<void> _handleConfirmLogout() async {
     if (_isLoading) return;
     setState(() => _isLoading = true);
+
+    final user = FirebaseAuth.instance.currentUser;
+    final uid = user?.uid;
+
+    try {
+      await NotificationService.instance.showLogoutNotification(
+        targetUid: uid,
+      );
+    } catch (e) {
+      debugPrint('Error triggering logout notification: $e');
+    }
+
     try {
       EodController.instance.resetReports(defaultReports: []);
       EodController.instance.syncWithUser(null);
@@ -27,11 +39,12 @@ class _LogoutDialogState extends State<LogoutDialog> {
     } catch (e) {
       debugPrint('Error clearing local session data: $e');
     }
-
     try {
       await NotificationService.instance.onUserLogout().timeout(
         const Duration(seconds: 2),
-        onTimeout: () {},
+        onTimeout: () {
+
+        },
       );
     } catch (e) {
       debugPrint('Error cleaning up user notification token: $e');
@@ -40,11 +53,12 @@ class _LogoutDialogState extends State<LogoutDialog> {
       await FirebaseAuth.instance.signOut();
     } catch (e) {
       debugPrint('Error signing out from FirebaseAuth: $e');
+
     }
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const LoginPage()),
+      MaterialPageRoute(builder: (_) =>  LoginPage()),
       (_) => false,
     );
   }
@@ -54,9 +68,9 @@ class _LogoutDialogState extends State<LogoutDialog> {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+      insetPadding:  EdgeInsets.symmetric(horizontal: 24),
       child: Container(
-        padding: const EdgeInsets.all(24),
+        padding:  EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: colorScheme.surface,
           borderRadius: BorderRadius.circular(28),
@@ -67,7 +81,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
             BoxShadow(
               color: theme.shadowColor.withValues(alpha: 0.4),
               blurRadius: 24,
-              offset: const Offset(0, 8),
+              offset:  Offset(0, 8),
             ),
           ],
         ),
@@ -87,7 +101,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
                 size: 28,
               ),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 20),
             Text(
               'Sign Out',
               style: TextStyle(
@@ -107,7 +121,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 28),
+            SizedBox(height: 28),
             Row(
               children: [
                 Expanded(
@@ -121,7 +135,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text(
+                      child:  Text(
                         'Cancel',
                         style: TextStyle(
                           fontSize: 14,
@@ -131,7 +145,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: SizedBox(
                     height: 48,
@@ -154,13 +168,13 @@ class _LogoutDialogState extends State<LogoutDialog> {
                                 color: colorScheme.onError,
                               ),
                             )
-                          : const Text(
+                          : Text(
                               'Logout',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
-                            ),
+                      ),
                     ),
                   ),
                 ),

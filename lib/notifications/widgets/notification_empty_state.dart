@@ -5,11 +5,13 @@ import '../../core/theme/app_theme.dart';
 class NotificationEmptyState extends StatelessWidget {
   final String title;
   final String subtitle;
+  final IconData? icon;
 
   const NotificationEmptyState({
     super.key,
     this.title = 'No notifications yet',
     this.subtitle = 'We will notify you when something arrives.',
+    this.icon,
   });
 
   @override
@@ -31,7 +33,7 @@ class NotificationEmptyState extends StatelessWidget {
                 border: Border.all(color: appColors.border),
               ),
               child: Icon(
-                Icons.notifications_off_outlined,
+                icon ?? Icons.notifications_off_outlined,
                 color: appColors.textSecondary,
                 size: 34,
               ),
