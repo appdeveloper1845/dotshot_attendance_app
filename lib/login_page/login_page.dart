@@ -58,11 +58,6 @@ class _LoginPageState extends State<LoginPage> {
         // Sync FCM token with Firestore user document
         NotificationService.instance.updateTokenForCurrentUser();
 
-        // Trigger Login Successful notification
-        NotificationService.instance.showLoginSuccessNotification(
-          targetUid: firebaseUser.uid,
-        );
-
         // Check whether this UID already has a registered face
         final userDoc = await FirebaseFirestore.instance
             .collection('users')
