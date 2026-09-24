@@ -6,9 +6,9 @@ class AppConstants {
   static const String appName = 'Dot Shot Digital Attendance';
 
   // Assets
-  static const String logoImage = 'assets/images/img_1.png';
-  static const String lightLogoImage = 'assets/images/img_1.png';
-  static const String darkLogoImage = 'assets/images/img_1.png';
+  static const String logoImage = 'all/images/logo_application.jpeg';
+  static const String lightLogoImage = 'all/images/logo_application.jpeg';
+  static const String darkLogoImage = 'all/images/logo_application.jpeg';
   static const String digitalImage = 'all/images/dot_shot_digital_image.png';
 
   // Dimensions

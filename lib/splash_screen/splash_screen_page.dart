@@ -378,16 +378,18 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                           padding: const EdgeInsets.all(12),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(16),
-                            child: Image.asset(
-                              logoPath,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Icon(
-                                  Icons.camera_rounded,
-                                  color: colorScheme.onSurface,
-                                  size: 44,
-                                );
-                              },
+                            child: Center(
+                              child: Image.asset(
+                                logoPath,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Icon(
+                                    Icons.camera_rounded,
+                                    color: colorScheme.onSurface,
+                                    size: 44,
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         );

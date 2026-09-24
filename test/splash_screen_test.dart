@@ -25,7 +25,7 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.darkLogoImage));
-      expect(assetImage.assetName, equals('assets/images/img_1.png'));
+      expect(assetImage.assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
     });
 
@@ -45,7 +45,7 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.lightLogoImage));
-      expect(assetImage.assetName, equals('assets/images/img_1.png'));
+      expect(assetImage.assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
     });
 

@@ -25,7 +25,7 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.logoImage));
-      expect(assetImage.assetName, equals('assets/images/img_1.png'));
+      expect(assetImage.assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
     });
 
@@ -46,11 +46,11 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.logoImage));
-      expect(assetImage.assetName, equals('assets/images/img_1.png'));
+      expect(assetImage.assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
     });
 
-    testWidgets('consistently renders assets/images/img_1.png across theme switches', (WidgetTester tester) async {
+    testWidgets('consistently renders all/images/logo_application.jpeg across theme switches', (WidgetTester tester) async {
       final ValueNotifier<ThemeMode> themeModeNotifier =
           ValueNotifier<ThemeMode>(ThemeMode.light);
 
@@ -72,7 +72,7 @@ void main() {
 
       // Verify initially light mode
       Image image = tester.widget(find.byType(Image));
-      expect((image.image as AssetImage).assetName, equals('assets/images/img_1.png'));
+      expect((image.image as AssetImage).assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
 
       // Switch to dark mode
@@ -81,7 +81,7 @@ void main() {
 
       // Verify updated to dark mode
       image = tester.widget(find.byType(Image));
-      expect((image.image as AssetImage).assetName, equals('assets/images/img_1.png'));
+      expect((image.image as AssetImage).assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
 
       // Switch back to light mode
@@ -90,7 +90,7 @@ void main() {
 
       // Verify updated back to light mode
       image = tester.widget(find.byType(Image));
-      expect((image.image as AssetImage).assetName, equals('assets/images/img_1.png'));
+      expect((image.image as AssetImage).assetName, equals('all/images/logo_application.jpeg'));
       expect(image.fit, equals(BoxFit.contain));
     });
 

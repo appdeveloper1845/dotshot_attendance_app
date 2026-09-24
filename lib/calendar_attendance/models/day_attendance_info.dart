@@ -227,6 +227,7 @@ class CalendarAttendanceUtils {
             attendanceRecord: rec,
             leaveRequests: dayLeaves,
           );
+
         } else {
           // Currently checked in today
           final isCurrentDay = date.year == today.year &&

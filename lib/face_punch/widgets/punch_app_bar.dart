@@ -54,16 +54,18 @@ class PunchAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image.asset(
-            logoPath,
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) {
-              return Icon(
-                Icons.camera_rounded,
-                size: 24,
-                color: colorScheme.onSurface,
-              );
-            },
+          child: Center(
+            child: Image.asset(
+              logoPath,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return Icon(
+                  Icons.camera_rounded,
+                  size: 24,
+                  color: colorScheme.onSurface,
+                );
+              },
+            ),
           ),
         ),
       ),

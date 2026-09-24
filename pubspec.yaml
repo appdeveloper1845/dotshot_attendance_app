@@ -92,6 +92,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/img_1.png
+    - all/images/logo_application.jpeg
     - all/images/dot_shot_logo.png
     - all/images/black_logo.jpeg
     - all/images/dot_shot_digital_image.png

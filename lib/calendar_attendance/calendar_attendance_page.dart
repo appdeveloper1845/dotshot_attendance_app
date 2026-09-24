@@ -140,39 +140,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     // Leave Request Mode validation
     if (normalizedTarget.weekday == DateTime.sunday ||
         monthData[day]?.isWeekOff == true) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Cannot apply for leave on a week off day (Sunday).',
-          ),
-          backgroundColor: Colors.orangeAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
       return;
     }
 
     // Validate that past dates cannot be selected for leave
     if (normalizedTarget.isBefore(today)) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Past dates cannot be selected for leave.',
-          ),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
       return;
     }
 
@@ -180,23 +152,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final existingLeaves = monthData[day]?.leaveRequests ?? [];
     final hasActiveLeave = existingLeaves.any((r) => r.status != 'Rejected');
     if (hasActiveLeave) {
-      final existingStatus = existingLeaves
-          .firstWhere((r) => r.status != 'Rejected')
-          .status;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'A leave request already exists for ${CalendarAttendanceUtils.formatFullDate(targetDate)} ($existingStatus).',
-          ),
-          backgroundColor: Colors.orangeAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
       return;
     }
 
@@ -233,18 +188,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final reason = _reasonController.text.trim();
 
     if (_selectedLeaveDates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Please select at least one date from the calendar for your leave request.',
-          ),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
       return;
     }
 
@@ -253,35 +196,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final pastDates =
         _selectedLeaveDates.where((d) => d.isBefore(today)).toList();
     if (pastDates.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Leave requests cannot be submitted for past dates. Please unselect any past dates.',
-          ),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
       return;
     }
 
     if (reason.isEmpty) {
       _reasonFocusNode.requestFocus();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Please enter a message or reason for your leave request.',
-          ),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
       return;
     }
 
@@ -317,36 +236,6 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
           formattedDate: formattedDatesStr,
         );
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                result.success
-                    ? Icons.check_circle_rounded
-                    : Icons.cancel_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  result.message,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: result.success
-              ? const Color(0xFF10B981)
-              : Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
     }
   }
 

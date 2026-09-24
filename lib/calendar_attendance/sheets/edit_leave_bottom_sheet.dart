@@ -66,16 +66,6 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
   Future<void> _handleSave() async {
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Leave message / reason cannot be empty.'),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
       return;
     }
 
@@ -100,35 +90,6 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
           formattedDate: formattedLeaveDate,
         );
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                result.success
-                    ? Icons.check_circle_rounded
-                    : Icons.cancel_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  result.message,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: result.success
-              ? const Color(0xFF10B981)
-              : Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
     }
   }
 
@@ -166,7 +127,6 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
               ),
             ),
             const SizedBox(height: 14),
-
             // Header Row: Title and Date Badge
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

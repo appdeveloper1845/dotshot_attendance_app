@@ -1,0 +1,732 @@
+<html xmlns:o='urn:schemas-microsoft-com:office:office'
+      xmlns:w='urn:schemas-microsoft-com:office:word'
+      xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+<meta charset="utf-8">
+<title>Dot Shot Digital Attendance - Documentation</title>
+<!--[if gte mso 9]>
+<xml>
+  <w:WordDocument>
+    <w:View>Print</w:View>
+    <w:Zoom>100</w:Zoom>
+    <w:DoNotOptimizeForBrowser/>
+    <w:ValidateAgainstSchemas/>
+    <w:SaveIfXMLInvalid>false</w:SaveIfXMLInvalid>
+    <w:IgnoreMixedContent>false</w:IgnoreMixedContent>
+    <w:AlwaysShowPlaceholderText>false</w:AlwaysShowPlaceholderText>
+    <w:Compatibility>
+      <w:BreakWrappedTables/>
+      <w:SnapToGridInCell/>
+      <w:WrapTextWithPunct/>
+      <w:UseAsianBreakRules/>
+      <w:DontGrowAutofit/>
+    </w:Compatibility>
+  </w:WordDocument>
+</xml>
+<![endif]-->
+<style>
+  @page Section1 {
+    size: 8.5in 11.0in;
+    margin: 1.0in 1.0in 1.0in 1.0in;
+    mso-header-margin: 0.5in;
+    mso-footer-margin: 0.5in;
+    mso-paper-source: 0;
+  }
+  div.Section1 {
+    page: Section1;
+    font-family: 'Segoe UI', Calibri, Arial, sans-serif;
+    color: #1e293b;
+    font-size: 11pt;
+    line-height: 1.6;
+  }
+  
+  /* Header styling */
+  .doc-header {
+    background-color: #05080c;
+    color: #ffffff;
+    padding: 24pt 20pt;
+    border-radius: 8pt;
+    border-left: 6pt solid #ff6500;
+    margin-bottom: 24pt;
+  }
+  .main-title {
+    color: #ff6500;
+    font-size: 26pt;
+    font-weight: 800;
+    margin: 0 0 6pt 0;
+    font-family: 'Segoe UI', Calibri, Arial, sans-serif;
+  }
+  .doc-subtitle {
+    color: #e2e8f0;
+    font-size: 13pt;
+    font-weight: 500;
+    margin: 0 0 8pt 0;
+  }
+  .doc-meta {
+    color: #94a3b8;
+    font-size: 9.5pt;
+    margin: 0;
+    border-top: 1pt solid #1e293b;
+    padding-top: 6pt;
+  }
+  
+  /* Headings */
+  h2.section-heading {
+    color: #ff6500;
+    font-size: 16pt;
+    font-weight: 700;
+    border-bottom: 2pt solid #ff6500;
+    padding-bottom: 4pt;
+    margin-top: 24pt;
+    margin-bottom: 12pt;
+    page-break-after: avoid;
+  }
+  h3.subsection-heading {
+    color: #0f172a;
+    font-size: 13pt;
+    font-weight: 700;
+    margin-top: 16pt;
+    margin-bottom: 6pt;
+    border-left: 3pt solid #ff6500;
+    padding-left: 8pt;
+    page-break-after: avoid;
+  }
+  h4.sub-subsection-heading {
+    color: #334155;
+    font-size: 11.5pt;
+    font-weight: 600;
+    margin-top: 12pt;
+    margin-bottom: 4pt;
+    page-break-after: avoid;
+  }
+
+  /* Paragraphs and text */
+  p.doc-p {
+    margin: 0 0 8pt 0;
+    text-align: justify;
+  }
+  strong {
+    color: #0f172a;
+    font-weight: 700;
+  }
+  em {
+    color: #475569;
+  }
+  .doc-link {
+    color: #ff6500;
+    text-decoration: underline;
+  }
+
+  /* Lists */
+  ul.doc-list, ol.doc-list {
+    margin: 4pt 0 10pt 20pt;
+    padding: 0;
+  }
+  ul.doc-list li, ol.doc-list li {
+    margin-bottom: 4pt;
+    text-align: justify;
+  }
+
+  /* Code boxes */
+  .code-box {
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1pt solid #1e293b;
+    border-radius: 6pt;
+    padding: 10pt 14pt;
+    margin: 10pt 0 14pt 0;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+  .code-box pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .inline-code {
+    background-color: #f1f5f9;
+    color: #e11d48;
+    padding: 1pt 4pt;
+    border-radius: 3pt;
+    border: 1pt solid #e2e8f0;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 9.5pt;
+  }
+
+  /* Tables */
+  .doc-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12pt 0 16pt 0;
+    font-size: 9.5pt;
+    border: 1pt solid #cbd5e1;
+  }
+  .doc-table th {
+    background-color: #0f172a;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: left;
+    padding: 7pt 10pt;
+    border: 1pt solid #0f172a;
+  }
+  .doc-table td {
+    padding: 6pt 10pt;
+    border: 1pt solid #cbd5e1;
+    vertical-align: top;
+  }
+  .doc-table tr.even-row td {
+    background-color: #f8fafc;
+  }
+
+  /* Dividers */
+  .page-divider {
+    border-top: 1pt solid #e2e8f0;
+    margin: 18pt 0;
+  }
+</style>
+</head>
+<body>
+<div class="Section1">
+<div class="doc-header">
+        <h1 class="main-title">Dot Shot Digital Attendance</h1>
+        <p class="doc-subtitle">Complete Architecture, Features &amp; Implementation Guide</p>
+        <p class="doc-meta"><strong>Confidential &amp; Proprietary</strong> &bull; Version 1.0.0 &bull; Enterprise Attendance System</p>
+      </div>
+<p class="doc-p">A modern, enterprise-grade digital attendance and workforce management mobile application built with <strong>Flutter</strong>, <strong>Firebase</strong>, and <strong>On-Device Artificial Intelligence</strong>.</p>
+<p class="doc-p">Dot Shot Digital Attendance modernizes employee time tracking by combining <strong>real-time facial biometric recognition (MobileFaceNet)</strong> with <strong>GPS geofencing</strong>, automated shift policy calculation, daily task management, end-of-day (EOD) reporting, and leave tracking into an intuitive mobile experience.</p>
+<div class="page-divider"></div>
+<h2 class="section-heading">Table of Contents</h2>
+<ul class="doc-list">
+<li><a href="#project-introduction" class="doc-link">Project Introduction</a></li>
+<li><a href="#project-purpose" class="doc-link">Project Purpose</a></li>
+<li><a href="#features" class="doc-link">Features</a></li>
+<li><a href="#technology-stack" class="doc-link">Technology Stack</a></li>
+<li><a href="#application-screens" class="doc-link">Application Screens</a></li>
+<li><a href="#attendance-system" class="doc-link">Attendance System</a></li>
+<li><a href="#face-authentication" class="doc-link">Face Authentication</a></li>
+<li><a href="#leave-management" class="doc-link">Leave Management</a></li>
+<li><a href="#task-management" class="doc-link">Task Management</a></li>
+<li><a href="#notification-system" class="doc-link">Notification System</a></li>
+<li><a href="#profile-management" class="doc-link">Profile Management</a></li>
+<li><a href="#document-vault" class="doc-link">Document Vault</a></li>
+<li><a href="#firebase-integration" class="doc-link">Firebase Integration</a></li>
+<li><a href="#database-overview" class="doc-link">Database Overview</a></li>
+<li><a href="#light--dark-mode" class="doc-link">Light / Dark Mode</a></li>
+<li><a href="#application-flow" class="doc-link">Application Flow</a></li>
+<li><a href="#installation--setup" class="doc-link">Installation & Setup</a></li>
+<li><a href="#build--run-instructions" class="doc-link">Build & Run Instructions</a></li>
+<li><a href="#project-summary" class="doc-link">Project Summary</a></li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Project Introduction</h2>
+<p class="doc-p"><strong>Dot Shot Digital Attendance</strong> is a cross-platform mobile solution engineered to automate and secure the workforce attendance lifecycle. Built from the ground up to replace error-prone manual attendance registers and vulnerable card-swiping hardware, the platform integrates camera-based computer vision directly on the device.</p>
+<p class="doc-p">By utilizing high-accuracy face detection, pose validation, facial liveness challenges, and deep learning embeddings, the application guarantees that the individual checking in is physically present at the workplace. Combined with an interactive calendar, task manager, real-time productive work timer, break counter, and daily reporting module, the application serves as a complete daily productivity workspace for modern teams.</p>
+<div class="page-divider"></div>
+<h2 class="section-heading">Project Purpose</h2>
+<p class="doc-p">The primary objectives of the Dot Shot Digital Attendance application are:</p>
+<ol class="doc-list">
+<li><strong>Eliminate Attendance Fraud & Buddy Punching</strong>: Prevent employees from punching in on behalf of colleagues by validating identity through on-device facial recognition and cosine similarity verification.</li>
+<li><strong>Enforce Office Proximity</strong>: Ensure attendance is recorded exclusively on company premises through high-precision GPS perimeter checks (strict 50-meter geofenced boundary).</li>
+<li><strong>Automate Workday Policy Rules</strong>: Remove manual calculations of late check-ins, early check-outs, half-days, full-days, and overtime by applying centralized corporate policy logic in real time.</li>
+<li><strong>Transparent Break & Overtime Tracking</strong>: Provide employees with live visibility into productive working hours, allowed break allowances (45-minute daily limit), and extra time worked beyond shift hours.</li>
+<li><strong>Streamline Self-Service Operations</strong>: Empower staff to file daily End-Of-Day (EOD) updates, request leaves across customizable date ranges, and organize prioritized daily tasks without administrative bottlenecks.</li>
+<li><strong>Data Privacy & Tamper Resistance</strong>: Safeguard employee biometric embeddings and identity credentials using strict owner-bound security rules and an immutable attendance record history.</li>
+</ol>
+<div class="page-divider"></div>
+<h2 class="section-heading">Features</h2>
+<h3 class="subsection-heading">Biometric & Security</h3>
+<ul class="doc-list">
+<li><strong>On-Device Face Recognition</strong>: High-speed biometric inference using TensorFlow Lite and the MobileFaceNet deep neural network generating 128-dimensional mathematical embeddings.</li>
+<li><strong>Facial Liveness Detection</strong>: Heuristic challenge-response system evaluating user head orientation (yaw, pitch, roll), natural eye blinks, and smiling cues to deter presentation attacks (static photos).</li>
+<li><strong>Multi-Frame Verification</strong>: Requires 3 consecutive matching video frames above a 65% cosine similarity threshold before finalizing attendance.</li>
+<li><strong>GPS Geofence Validation</strong>: Validates that the device is located within a 50-meter perimeter of designated office coordinates before unlocking attendance punch actions.</li>
+<li><strong>Strict Device & User Ownership</strong>: Prevents cross-account biometric spoofing by binding facial embeddings directly to authenticated user accounts.</li>
+</ul>
+<h3 class="subsection-heading">Attendance & Time Tracking</h3>
+<ul class="doc-list">
+<li><strong>Automated Work Status Tracking</strong>: Real-time evaluation of daily shift states (<span class="inline-code">Not Checked In</span>, <span class="inline-code">Working</span>, <span class="inline-code">On Break</span>, <span class="inline-code">Completed</span>).</li>
+<li><strong>Live Productive Timer</strong>: Real-time ticker displaying net productive work hours with automatic deduction of accumulated break durations.</li>
+<li><strong>Shift Policy Enforcement</strong>:</li>
+<li>Official office start: <strong>10:30 AM</strong></li>
+<li>Late arrival cutoff: <strong>10:50 AM</strong></li>
+<li>Official shift end: <strong>06:30 PM</strong></li>
+<li>Minimum full-day work: <strong>8 Hours (480 minutes)</strong></li>
+<li>Automated status classification: Full Day vs. Half Day.</li>
+<li><strong>Break Management</strong>: Real-time break timer tracking daily allowance (45 minutes) and warning employees when break time is exceeded.</li>
+<li><strong>Overtime Calculation</strong>: Automatic calculation and formatted display (<span class="inline-code">+XXh YYm</span>) for productive work completed past 06:30 PM.</li>
+<li><strong>Attendance History Log</strong>: Chronological list of past attendance records with in/out times, break durations, overtime indicators, and status badges.</li>
+<li><strong>Interactive Attendance Calendar</strong>: Visual calendar highlighting attendance status for every day of the month with color-coded markers.</li>
+</ul>
+<h3 class="subsection-heading">Workforce & Task Management</h3>
+<ul class="doc-list">
+<li><strong>Task Management Board</strong>: Create, categorize, prioritize (<span class="inline-code">High</span>, <span class="inline-code">Medium</span>, <span class="inline-code">Low</span>), and monitor tasks with status filters (<span class="inline-code">All</span>, <span class="inline-code">Pending</span>, <span class="inline-code">In Progress</span>, <span class="inline-code">Completed</span>).</li>
+<li><strong>Daily EOD Reporting</strong>: File daily end-of-day reports documenting accomplishments, plans for tomorrow, roadblocks, and hours spent.</li>
+<li><strong>Leave Request Management</strong>: Select single or multi-date ranges on the calendar, choose leave types (Personal, Sick, Emergency, Half Day, Casual), provide justifications, and monitor approval status.</li>
+<li><strong>Sundays as Automatic Week Offs</strong>: Built-in calendar logic recognizing all Sundays as non-working week offs.</li>
+</ul>
+<h3 class="subsection-heading">App Experience & Communication</h3>
+<ul class="doc-list">
+<li><strong>Adaptive Theming</strong>: Seamless switching between Light Mode, Dark Mode, and automatic synchronization with the host mobile operating system.</li>
+<li><strong>Local & Cloud Notifications</strong>: Instant notification alerts for check-ins, check-outs, task additions, leave updates, and break events.</li>
+<li><strong>In-App Notification Center</strong>: Filter notifications by category (<span class="inline-code">Unread</span>, <span class="inline-code">Attendance</span>, <span class="inline-code">Tasks</span>, <span class="inline-code">Leaves</span>, <span class="inline-code">EOD</span>) with mark-all-as-read functionality.</li>
+<li><strong>Built-in Chat Box</strong>: Integrated support and communication channel with quick reply suggestions.</li>
+<li><strong>Help & Support Hub</strong>: Direct contact channels (phone, email), frequently asked questions (FAQs), and ticket submission.</li>
+<li><strong>Remote App Control</strong>: Cloud-driven maintenance mode handling, forced update dialogs, and urgent announcement popups.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Technology Stack</h2>
+<table class="doc-table" border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Layer</th><th>Technology / Library</th><th>Purpose</th></tr></thead><tbody><tr><td><strong>Framework</strong></td><td>Flutter (Dart SDK <span class="inline-code">^3.12.0</span>)</td><td>Cross-platform mobile application development</td></tr><tr class="even-row"><td><strong>UI Design System</strong></td><td>Material 3, Custom Design System</td><td>Modern aesthetic, tailored color palette, responsive typography</td></tr><tr><td><strong>State & Theme</strong></td><td>Native <span class="inline-code">ChangeNotifier</span>, <span class="inline-code">InheritedNotifier</span></td><td>Lightweight, reactive state management and theme scoping</td></tr><tr class="even-row"><td><strong>Computer Vision</strong></td><td><span class="inline-code">google_mlkit_face_detection</span> (<span class="inline-code">^0.10.0</span>)</td><td>Face detection, landmark extraction, and head pose analysis</td></tr><tr><td><strong>Machine Learning</strong></td><td><span class="inline-code">tflite_flutter</span>, <span class="inline-code">image</span> (<span class="inline-code">^4.10.1</span>)</td><td>MobileFaceNet model inference (128D embedding extraction)</td></tr><tr class="even-row"><td><strong>Geofencing</strong></td><td><span class="inline-code">geolocator</span> (<span class="inline-code">^14.0.3</span>)</td><td>High-accuracy GPS location capture and distance calculation</td></tr><tr><td><strong>Authentication</strong></td><td><span class="inline-code">firebase_auth</span> (<span class="inline-code">^6.6.1</span>)</td><td>User registration, login, and secure session management</td></tr><tr class="even-row"><td><strong>Database</strong></td><td><span class="inline-code">cloud_firestore</span> (<span class="inline-code">^6.9.0</span>)</td><td>Real-time NoSQL database for attendance, tasks, leaves, and profiles</td></tr><tr><td><strong>Cloud Storage</strong></td><td><span class="inline-code">firebase_storage</span> (<span class="inline-code">^13.5.0</span>)</td><td>Secure storage for profile avatars and media assets</td></tr><tr class="even-row"><td><strong>Push Alerts</strong></td><td><span class="inline-code">firebase_messaging</span> (<span class="inline-code">^16.7.0</span>)</td><td>Firebase Cloud Messaging (FCM) background/foreground delivery</td></tr><tr><td><strong>Local Alerts</strong></td><td><span class="inline-code">flutter_local_notifications</span> (<span class="inline-code">^22.3.1</span>)</td><td>Immediate on-device heads-up notifications and action routing</td></tr><tr class="even-row"><td><strong>Image Utilities</strong></td><td><span class="inline-code">image_picker</span> (<span class="inline-code">^1.1.2</span>), <span class="inline-code">image_cropper</span> (<span class="inline-code">^12.2.1</span>)</td><td>Image capture, gallery selection, and profile photo cropping</td></tr><tr><td><strong>Loading UI</strong></td><td><span class="inline-code">skeletonizer</span> (<span class="inline-code">^2.1.3</span>)</td><td>Shimmering skeleton placeholders during asynchronous loading</td></tr><tr class="even-row"><td><strong>Remote Control</strong></td><td><span class="inline-code">http</span> (<span class="inline-code">^1.2.0</span>), <span class="inline-code">package_info_plus</span> (<span class="inline-code">^10.2.1</span>)</td><td>App version resolution, maintenance checks, update triggers</td></tr><tr><td><strong>Android Tooling</strong></td><td>Java 17, Desugar JDK Libs <span class="inline-code">2.1.4</span>, Proguard</td><td>Modern Android runtime, bytecode desugaring, resource shrinking</td></tr></tbody></table>
+<div class="page-divider"></div>
+<h2 class="section-heading">Application Screens</h2>
+<p class="doc-p">The application is structured into cohesive, focused modules:</p>
+<div class="code-box"><pre><code>┌─────────────────────────────────────────────────────────────────┐
+│                      SplashScreenPage                           │
+│  (Startup Animation, Remote Maintenance &amp; Auth Route Resolver)  │
+└────────────────┬───────────────────────────────┬────────────────┘
+                 │ (Unauthenticated)             │ (Authenticated)
+                 ▼                               ▼
+      ┌─────────────────────┐        ┌────────────────────────────┐
+      │   LoginPage /       │        │   NavigationBarPage        │
+      │   SignUpPage        │        │   (5 Core Tabs Shell)      │
+      └──────────┬──────────┘        └──────────┬─────────────────┘
+                 │                              │
+                 ▼                              ▼
+      ┌─────────────────────┐        ├── [Tab 0]: HomePage (Face Punch &amp; Live Timer)
+      │ FaceRegistrationPage│        ├── [Tab 1]: UpdatePage (Daily EOD Reports)
+      │ (Biometric Enrollment)       ├── [Tab 2]: TasksPage (Task Management Board)
+      └─────────────────────┘        ├── [Tab 3]: TabBarScreen (Attendance &amp; History)
+                                     └── [Tab 4]: ProfilePage (Settings &amp; User Profile)</code></pre></div>
+<h3 class="subsection-heading">1. Splash & System Status Screens</h3>
+<ul class="doc-list">
+<li><strong><span class="inline-code">SplashScreenPage</span></strong>: Animated entry screen featuring pulsing logo effects, background delay sequence, remote maintenance check, and routing to either login or home dashboard.</li>
+<li><strong><span class="inline-code">AppStatusPage</span></strong>: Informational barrier screen displayed when remote maintenance mode is active or when a mandatory application update is required.</li>
+</ul>
+<h3 class="subsection-heading">2. Authentication & Onboarding</h3>
+<ul class="doc-list">
+<li><strong><span class="inline-code">LoginPage</span></strong>: Clean authentication form with email and password validation, password visibility toggle, error handling, and redirection to face enrollment if no biometric profile is found.</li>
+<li><strong><span class="inline-code">SignUpPage</span></strong>: Employee onboarding form collecting full name, mobile number, email, date of birth (via custom wheel scroller), joining date, and password. Automatically assigns a standardized <span class="inline-code">DD</span> company employee identifier.</li>
+<li><strong><span class="inline-code">FaceRegistrationPage</span></strong>: Dedicated camera interface guiding the user to align their face within an oval guide. Captures multiple camera frames, validates frontal pose angles, computes 128D embeddings, and registers the biometric profile to Firestore.</li>
+</ul>
+<h3 class="subsection-heading">3. Main Navigation Shell (<span class="inline-code">NavigationBarPage</span>)</h3>
+<p class="doc-p">Hosts a floating, curved bottom navigation bar with haptic feedback and smooth tab transitions across five primary screens:</p>
+<ul class="doc-list">
+<li><strong>Tab 0: Home (<span class="inline-code">HomePage</span>)</strong>: The primary attendance dashboard.</li>
+<li><strong>Tab 1: Update (<span class="inline-code">UpdatePage</span>)</strong>: Daily End-Of-Day progress tracking.</li>
+<li><strong>Tab 2: Tasks (<span class="inline-code">TasksPage</span>)</strong>: Daily task management.</li>
+<li><strong>Tab 3: Attendance (<span class="inline-code">TabBarScreen</span>)</strong>: Calendar and chronological history.</li>
+<li><strong>Tab 4: Profile (<span class="inline-code">ProfilePage</span>)</strong>: Employee information and app preferences.</li>
+</ul>
+<h3 class="subsection-heading">4. Home & Punch Interface (<span class="inline-code">HomePage</span>)</h3>
+<ul class="doc-list">
+<li><strong>Punch Header</strong>: Displays company logo, employee greeting, and access to the Notification Center.</li>
+<li><strong>Work Status Card</strong>: Real-time status indicator (<span class="inline-code">Not Checked In</span>, <span class="inline-code">Working</span>, <span class="inline-code">On Break</span>, <span class="inline-code">Completed</span>), live working clock, check-in/out timestamps, and a dynamic action button for punch-in, punch-out, and break management.</li>
+<li><strong>Working Statistics</strong>: Metric tiles showing standard 8h target, effective productive hours, extra time worked, and break minutes taken.</li>
+<li><strong>Recent Activity Section</strong>: Feed of the day's events (Punch In, Break Start, Resume, Punch Out).</li>
+<li><strong>Monthly Summary</strong>: High-level counters for Present days, Half days, Leaves, and Absents.</li>
+<li><strong>EOD Quick Preview</strong>: Card showing today's EOD filing status with one-tap navigation to edit.</li>
+</ul>
+<h3 class="subsection-heading">5. Biometric Face Scanner (<span class="inline-code">FaceScannerPage</span>)</h3>
+<ul class="doc-list">
+<li>Full-screen camera scanner with a biometric oval scanning HUD and animated scanner beam.</li>
+<li>Displays real-time status feedback: face detection status, head angle alignment, and live cosine similarity percentage.</li>
+<li>Triggers success and returns scan data only after 3 consecutive frames meet or exceed the verification threshold.</li>
+</ul>
+<h3 class="subsection-heading">6. Daily Reports (<span class="inline-code">UpdatePage</span>)</h3>
+<ul class="doc-list">
+<li>Lists historical EOD submissions with task details, tomorrow's plan, roadblocks, and hours spent.</li>
+<li>Modal bottom sheet (<span class="inline-code">showEodBottomSheet</span>) allowing employees to file or update their daily progress report.</li>
+</ul>
+<h3 class="subsection-heading">7. Task Management (<span class="inline-code">TasksPage</span>)</h3>
+<ul class="doc-list">
+<li>Filterable task board with filter chips: <span class="inline-code">All</span>, <span class="inline-code">Pending</span>, <span class="inline-code">In Progress</span>, <span class="inline-code">Completed</span>.</li>
+<li>Floating creation sheet (<span class="inline-code">showAddTaskBottomSheet</span>) for adding tasks with project name, priority level, due date, and detailed description.</li>
+<li>Task detail sheet (<span class="inline-code">showTaskDetailsBottomSheet</span>) to view metadata, change status, or mark tasks as completed.</li>
+</ul>
+<h3 class="subsection-heading">8. Attendance Calendar & History (<span class="inline-code">TabBarScreen</span>)</h3>
+<ul class="doc-list">
+<li><strong>Attendance Calendar (<span class="inline-code">CalendarAttendancePage</span>)</strong>: Monthly grid displaying status for each day with color indicators. Includes a day detail card and leave request interface.</li>
+<li><strong>Attendance History (<span class="inline-code">HistoryPage</span>)</strong>: Chronological cards showing check-in time, check-out time, break time, total hours vs. 8h standard, overtime indicator, and status badge.</li>
+</ul>
+<h3 class="subsection-heading">9. Profile & Settings (<span class="inline-code">ProfilePage</span>)</h3>
+<ul class="doc-list">
+<li><strong>Profile Header</strong>: Displays employee avatar, name, designation, email, and employee ID.</li>
+<li><strong>Personal Details Card</strong>: Overview of phone number, department, joining date, and locked birth date.</li>
+<li><strong>Settings List</strong>:</li>
+<li>Notification toggle</li>
+<li>Match Device Theme switch</li>
+<li>Dark Theme explicit switch</li>
+<li>Chat Box navigation</li>
+<li>Help & Support navigation</li>
+<li>Privacy Policy viewer</li>
+<li>Logout confirmation modal</li>
+</ul>
+<h3 class="subsection-heading">10. Secondary Pages</h3>
+<ul class="doc-list">
+<li><strong><span class="inline-code">EditProfilePage</span></strong>: Edit personal details, department, and designation, with avatar photo selection and crop.</li>
+<li><strong><span class="inline-code">ChatBoxPage</span></strong>: In-app support chat interface with simulated team assistant and quick reply prompts.</li>
+<li><strong><span class="inline-code">HelpAndSupportPage</span></strong>: Direct phone and email contact buttons, expandable FAQ tiles, and support ticket submission form.</li>
+<li><strong><span class="inline-code">PrivacyPolicyPage</span></strong>: Outlines corporate privacy guidelines regarding biometric templates, GPS checks, and data retention.</li>
+<li><strong><span class="inline-code">ChangePasswordPage</span></strong>: Form to validate current password and set a new secure password.</li>
+<li><strong><span class="inline-code">NotificationsPage</span></strong>: Dedicated inbox displaying filtered activity alerts with mark-all-as-read support.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Attendance System</h2>
+<p class="doc-p">The attendance engine enforces strict business logic to ensure fair, transparent, and automated work evaluation:</p>
+<h3 class="subsection-heading">Shift Timings & Cutoffs</h3>
+<table class="doc-table" border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Parameter</th><th>Value</th><th>Description</th></tr></thead><tbody><tr><td><strong>Shift Start Time</strong></td><td><span class="inline-code">10:30 AM</span></td><td>Official office working start time</td></tr><tr class="even-row"><td><strong>Late Arrival Cutoff</strong></td><td><span class="inline-code">10:50 AM</span></td><td>20-minute grace window; arrivals after 10:50 AM result in Half Day</td></tr><tr><td><strong>Shift End Time</strong></td><td><span class="inline-code">06:30 PM</span></td><td>Official office closing time; departures before 06:30 PM result in Half Day</td></tr><tr class="even-row"><td><strong>Standard Daily Shift</strong></td><td><span class="inline-code">8 Hours</span> (480 mins)</td><td>Standard benchmark for a full working day</td></tr><tr><td><strong>Allowed Break Time</strong></td><td><span class="inline-code">45 Minutes</span></td><td>Daily permitted break allowance; extra breaks reduce productive hours</td></tr><tr class="even-row"><td><strong>Geofence Radius</strong></td><td><span class="inline-code">50 Meters</span></td><td>Maximum allowed distance from office GPS coordinates</td></tr></tbody></table>
+<h3 class="subsection-heading">Daily Attendance Status Rules</h3>
+<div class="code-box"><pre><code>                      ┌───────────────────────┐
+                      │ Employee Initiates    │
+                      │ Check-In / Check-Out  │
+                      └───────────┬───────────┘
+                                  │
+                                  ▼
+                      ┌───────────────────────┐
+                      │ GPS Within 50m of     │
+                      │ Office Coordinates?   │
+                      └─────┬───────────┬─────┘
+                        YES │           │ NO
+                            │           └──► [REJECT: Out of Office Bounds]
+                            ▼
+                      ┌───────────────────────┐
+                      │ Face Match &gt;= 65% on  │
+                      │ 3 Consecutive Frames? │
+                      └─────┬───────────┬─────┘
+                        YES │           │ NO
+                            │           └──► [REJECT: Biometric Mismatch]
+                            ▼
+                      ┌───────────────────────┐
+                      │ Attendance Recorded   │
+                      └───────────┬───────────┘
+                                  │
+                 ┌────────────────┴────────────────┐
+                 ▼                                 ▼
+       [Check-In &lt;= 10:50 AM]            [Check-In &gt; 10:50 AM]
+                 AND                               OR
+       [Check-Out &gt;= 06:30 PM]           [Check-Out &lt; 06:30 PM]
+                 │                                 │
+                 ▼                                 ▼
+           ┌───────────┐                     ┌───────────┐
+           │ FULL DAY  │                     │ HALF DAY  │
+           └───────────┘                     └───────────┘</code></pre></div>
+<ul class="doc-list">
+<li><strong>Full Day</strong>: Awarded only when Check-In occurs at or before <strong>10:50 AM</strong> AND Check-Out occurs at or after <strong>06:30 PM</strong>.</li>
+<li><strong>Half Day</strong>: Triggered if the employee checks in after 10:50 AM OR leaves before 06:30 PM. Overtime worked late does not compensate for early departure or late arrival.</li>
+<li><strong>Overtime</strong>: Productive time worked strictly after <strong>06:30 PM</strong> is logged separately as overtime (e.g., <span class="inline-code">+01h 15m</span>).</li>
+<li><strong>Productive Work Duration Formula</strong>:</li>
+</ul>
+<p class="doc-p">  $$\text{Productive Working Duration} = (\text{Check-Out Time} - \text{Check-In Time}) - \text{Total Break Duration}$$</p>
+<ul class="doc-list">
+<li><strong>Sundays / Week Offs</strong>: Every Sunday is automatically marked as <strong>Week Off</strong> in calendar calculations.</li>
+<li><strong>Absent</strong>: Any past non-Sunday working date without check-in records is calculated as <strong>Absent</strong>.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Face Authentication</h2>
+<p class="doc-p">Biometric authentication in Dot Shot Digital Attendance operates entirely on-device to maximize speed, privacy, and reliability.</p>
+<div class="code-box"><pre><code>┌─────────────────┐     ┌──────────────────────┐     ┌────────────────────────┐
+│  Camera Stream  │ ──► │  Google ML Kit       │ ──► │  Bounding Box &amp;        │
+│  (Front Sensor) │     │  Face Detection      │     │  Pose Angle Filtering  │
+└─────────────────┘     └──────────────────────┘     └───────────┬────────────┘
+                                                                 │
+                                                                 ▼
+┌─────────────────┐     ┌──────────────────────┐     ┌────────────────────────┐
+│ Cosine Match    │ ◄── │  L2 Normalization    │ ◄── │  MobileFaceNet TFLite  │
+│ Threshold &gt;= 65%│     │  (Unit 128D Vector)  │     │  Embedding (128-dim)   │
+└────────┬────────┘     └──────────────────────┘     └────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│ 3 Consecutive Stable Hits       │ ──► Attendance Verified &amp; Unlocked
+└─────────────────────────────────┘</code></pre></div>
+<h3 class="subsection-heading">Biometric Pipeline Details</h3>
+<ol class="doc-list">
+<li><strong>Camera Frame Streaming</strong>: Live frames are captured via the front camera and processed in real time.</li>
+<li><strong>Face Detection & Head Pose Analysis</strong>: Google ML Kit detects the presence of a face and evaluates head rotation angles (<span class="inline-code">headEulerAngleY</span> for yaw, <span class="inline-code">headEulerAngleX</span> for pitch, <span class="inline-code">headEulerAngleZ</span> for roll). Angles exceeding 25° are filtered out to prevent distorted perspectives.</li>
+<li><strong>Liveness Validation Challenges</strong>: Supported challenge-response checks evaluate:</li>
+</ol>
+<ul class="doc-list">
+<li><em>Look Straight</em>: Head angles within 12° of center.</li>
+<li><em>Eye Blink</em>: Eye open probabilities dropping below 0.25 on both eyes.</li>
+<li><em>Head Turn</em>: Rotating head left or right (yaw between 15° and 40°).</li>
+<li><em>Smile</em>: Smile probability exceeding 0.65.</li>
+</ul>
+<ol class="doc-list">
+<li><strong>MobileFaceNet Embedding Extraction</strong>: The cropped, aligned facial region is fed into the quantized MobileFaceNet TensorFlow Lite model (<span class="inline-code">mobile_face_net.tflite</span>), generating a 128-dimensional floating point representation.</li>
+<li><strong>L2 Vector Normalization</strong>: The raw vector is normalized to a unit sphere ($\|v\|_2 = 1.0$) to enable scale-invariant geometric comparison.</li>
+<li><strong>Cosine Similarity Evaluation</strong>: The scanned vector is compared with the registered baseline vector using cosine similarity:</li>
+</ol>
+<p class="doc-p">   $$\text{Similarity}(A, B) = \frac{A \cdot B}{\|A\| \|B\|}$$</p>
+<ol class="doc-list">
+<li><strong>Verification Rule</strong>: Similarity must be $\ge 0.65$ (65%) across 3 consecutive frames to confirm identity and complete attendance logging.</li>
+</ol>
+<div class="page-divider"></div>
+<h2 class="section-heading">Leave Management</h2>
+<p class="doc-p">The leave management system provides an interactive calendar workflow for submitting and reviewing leave requests:</p>
+<ul class="doc-list">
+<li><strong>Calendar Date Picker</strong>: Tap any valid upcoming working day on the calendar to initiate a leave request.</li>
+<li><strong>Multi-Date Selection</strong>: Select single days or continuous/scattered date ranges.</li>
+<li><strong>Validation Rules</strong>: Past dates, Sundays (week offs), and dates with existing pending/approved leaves cannot be selected.</li>
+<li><strong>Leave Categorization</strong>:</li>
+<li>Personal Work</li>
+<li>Sick Leave</li>
+<li>Emergency Leave</li>
+<li>Half Day Leave</li>
+<li>Casual Leave</li>
+<li><strong>Reason & Documentation</strong>: Employees submit a detailed reason with each application.</li>
+<li><strong>Visual Status Tracking</strong>:</li>
+<li><span class="inline-code">Pending</span>: Yellow status indicator.</li>
+<li><span class="inline-code">Approved</span>: Purple badge (<span class="inline-code">#A855F7</span>) highlighted on the calendar grid.</li>
+<li><span class="inline-code">Rejected</span>: Reset status allowing re-application.</li>
+<li><strong>Edit & Cancel</strong>: Leaves can be edited or withdrawn before managerial approval.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Task Management</h2>
+<p class="doc-p">The integrated task manager enables employees to organize daily deliverables alongside their attendance logs:</p>
+<ul class="doc-list">
+<li><strong>Task Creation</strong>: Add tasks with title, project name (defaults to "General"), detailed description, due date, and priority.</li>
+<li><strong>Priority Levels</strong>:</li>
+<li><span class="inline-code">High</span>: Red priority tag.</li>
+<li><span class="inline-code">Medium</span>: Amber priority tag.</li>
+<li><span class="inline-code">Low</span>: Green priority tag.</li>
+<li><strong>Status Lifecycle</strong>:</li>
+</ul>
+<p class="doc-p">  $$\text{Pending} \longrightarrow \text{In Progress} \longrightarrow \text{Completed}$$</p>
+<ul class="doc-list">
+<li><strong>Filtering</strong>: Instant tab filtering by status chips (<span class="inline-code">All</span>, <span class="inline-code">Pending</span>, <span class="inline-code">In Progress</span>, <span class="inline-code">Completed</span>).</li>
+<li><strong>Interactive Details Sheet</strong>: Tap any task card to open the detail sheet, view creator info, change status, or mark as completed.</li>
+<li><strong>Automated Alerts</strong>: Creating or updating a task triggers an immediate confirmation notification.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Notification System</h2>
+<p class="doc-p">The application incorporates a two-tier notification architecture combining background cloud push messaging with immediate local heads-up alerts.</p>
+<h3 class="subsection-heading">Notification Architecture</h3>
+<ul class="doc-list">
+<li><strong>Firebase Cloud Messaging (FCM)</strong>: Handles remote push notifications, background message handling, and user topic routing.</li>
+<li><strong>Flutter Local Notifications Plugin</strong>: Dispatches immediate high-priority local notifications with sound, vibration, and custom icons.</li>
+<li><strong>Notification Channel</strong>: Configured under Android notification channel <span class="inline-code">attendance_notifications</span> ("Attendance Notifications").</li>
+</ul>
+<h3 class="subsection-heading">Automated Event Triggers</h3>
+<table class="doc-table" border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Event</th><th>Notification Title</th><th>Description</th></tr></thead><tbody><tr><td><strong>Check-In</strong></td><td><span class="inline-code">Check-in Successful</span></td><td>Attendance marked upon successful face and GPS verification</td></tr><tr class="even-row"><td><strong>Check-Out</strong></td><td><span class="inline-code">Check-out Successful</span></td><td>Attendance finalized with recorded work duration and status</td></tr><tr><td><strong>Break Started</strong></td><td><span class="inline-code">Break Started</span></td><td>Notifies user that break time is actively accumulating</td></tr><tr class="even-row"><td><strong>Work Resumed</strong></td><td><span class="inline-code">Work Resumed</span></td><td>Notifies user that productive work timer has resumed</td></tr><tr><td><strong>Task Added</strong></td><td><span class="inline-code">Task Added</span></td><td>Confirms task title has been logged in the board</td></tr><tr class="even-row"><td><strong>Task Updated</strong></td><td><span class="inline-code">Task Updated</span></td><td>Confirms change of task status (e.g., to Completed)</td></tr><tr><td><strong>Leave Filed</strong></td><td><span class="inline-code">Leave Request Submitted</span></td><td>Confirms leave submission for selected dates</td></tr><tr class="even-row"><td><strong>Leave Updated</strong></td><td><span class="inline-code">Leave Request Updated</span></td><td>Confirms changes made to pending leave details</td></tr><tr><td><strong>EOD Sent</strong></td><td><span class="inline-code">EOD Sent</span></td><td>Confirms daily end-of-day report has been recorded</td></tr><tr class="even-row"><td><strong>Profile Saved</strong></td><td><span class="inline-code">Profile Updated</span></td><td>Confirms profile changes written to cloud storage</td></tr></tbody></table>
+<h3 class="subsection-heading">In-App Notification Center</h3>
+<ul class="doc-list">
+<li>Accessible via the bell icon on the home dashboard.</li>
+<li>Displays unread badges, timestamped activity logs, and actionable categories (<span class="inline-code">All</span>, <span class="inline-code">Unread</span>, <span class="inline-code">Attendance</span>, <span class="inline-code">Tasks</span>, <span class="inline-code">Leaves</span>, <span class="inline-code">EOD</span>).</li>
+<li>Supports one-tap "Mark all as read" and deep navigation to relevant screens upon tapping an alert.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Profile Management</h2>
+<p class="doc-p">The profile module serves as the central identity and configuration dashboard for each employee:</p>
+<ul class="doc-list">
+<li><strong>Standardized Employee Identifier</strong>: Automatically generates a unique company ID in the format:</li>
+</ul>
+<p class="doc-p">  $$\text{"DD"} + \text{[Initials]} + \text{[3-Digit Random Number] \quad (e.g., Vikas Patel } \to \text{"DDVP203")}$$</p>
+<ul class="doc-list">
+<li><strong>Profile Header</strong>: Displays avatar, full name, official designation, email, and employee ID badge.</li>
+<li><strong>Personal Details</strong>: Displays verified phone number, assigned department, joining date, and date of birth.</li>
+<li><strong>Locked Birthday Security Policy</strong>: Date of birth can be configured once during registration; subsequent edits are locked to prevent record falsification.</li>
+<li><strong>Avatar Management</strong>: Upload profile photos via camera or device gallery, complete with square cropping (<span class="inline-code">UCropActivity</span>). Images are stored in cloud storage with automatic fallback to document storage.</li>
+<li><strong>Quick Links</strong>: Integrated shortcuts to the Chat Box, Help & Support, Privacy Policy, and secure account sign-out.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Document Vault</h2>
+<p class="doc-p">The <strong>Document Vault</strong> architecture within Dot Shot Digital Attendance provides secure digital storage for sensitive employee credentials, identity assets, and verification records.</p>
+<h3 class="subsection-heading">Vault Security Features</h3>
+<ul class="doc-list">
+<li><strong>Biometric Template Isolation</strong>: 128-dimensional facial embedding vectors are stored under user-specific document scopes in Firestore. Raw images captured during daily check-ins are processed in memory and never persisted, ensuring privacy.</li>
+<li><strong>Owner-Bound Security Rules</strong>: Strict Firestore rules ensure that employee credentials and biometric templates can only be read or written by the authenticated owner:</li>
+</ul>
+<div class="code-box"><pre><code>  match /users/{userId} {
+    allow read, write: if request.auth != null &amp;&amp; request.auth.uid == userId;
+  }</code></pre></div>
+<ul class="doc-list">
+<li><strong>Immutable Attendance Records</strong>: Historical attendance entries cannot be deleted, ensuring audit compliance:</li>
+</ul>
+<div class="code-box"><pre><code>  match /attendance/{attendanceId} {
+    allow delete: if false;
+  }</code></pre></div>
+<ul class="doc-list">
+<li><strong>Identity Assets</strong>: Employee profile photos and verification records are stored with content-type enforcement and linked directly to the user's verified identity.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Firebase Integration</h2>
+<p class="doc-p">The application uses Firebase services at a high level for authentication, real-time data synchronization, cloud storage, and push notifications:</p>
+<div class="code-box"><pre><code>                          ┌───────────────────────────┐
+                          │   Flutter Client App      │
+                          └─────────────┬─────────────┘
+                                        │
+         ┌──────────────────┬───────────┴───────────┬──────────────────┐
+         ▼                  ▼                       ▼                  ▼
+┌─────────────────┐ ┌───────────────┐     ┌──────────────────┐ ┌───────────────┐
+│  Firebase Auth  │ │Cloud Firestore│     │ Firebase Storage │ │  Firebase FCM │
+│ (User Sessions) │ │(Real-time DB) │     │ (Avatars/Media)  │ │ (Push Alerts) │
+└─────────────────┘ └───────────────┘     └──────────────────┘ └───────────────┘</code></pre></div>
+<ul class="doc-list">
+<li><strong>Firebase Authentication</strong>: Manages employee registration, email/password login, token refreshes, and secure session persistence.</li>
+<li><strong>Cloud Firestore</strong>: Acts as the real-time NoSQL database powering reactive streams for attendance logs, task items, leave requests, daily EOD updates, and notifications.</li>
+<li><strong>Firebase Storage</strong>: Stores profile photos and media assets with support for automatic download URL resolution.</li>
+<li><strong>Firebase Cloud Messaging (FCM)</strong>: Delivers remote push notifications and synchronizes device tokens with user profiles.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Database Overview</h2>
+<p class="doc-p">The Firestore database is organized into the following primary collections:</p>
+<div class="code-box"><pre><code>Firestore Root
+├── users/                [Employee profiles, credentials, 128D biometric embeddings, FCM tokens]
+├── attendance/           [Daily punch logs, GPS coordinates, break intervals, working hours]
+├── leave_requests/       [Leave applications, date arrays, leave types, approval statuses]
+├── tasks/                [Assigned tasks, priorities, project categories, completion states]
+├── eod_reports/          [Daily end-of-day progress logs, accomplishments, blockers, hours]
+└── notifications/        [In-app notification records, event types, read/unread states]</code></pre></div>
+<h3 class="subsection-heading">Collection Schemas (High Level)</h3>
+<h4 class="sub-subsection-heading">1. <span class="inline-code">users</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: Firebase Auth <span class="inline-code">uid</span></li>
+<li><strong>Fields</strong>: <span class="inline-code">Username</span>, <span class="inline-code">EmailAddress</span>, <span class="inline-code">MobileNumber</span>, <span class="inline-code">Department</span>, <span class="inline-code">Designation</span>, <span class="inline-code">empId</span>, <span class="inline-code">joiningDate</span>, <span class="inline-code">birthday</span>, <span class="inline-code">photoUrl</span>, <span class="inline-code">faceEmbedding</span> (128-element float array), <span class="inline-code">faceRegistered</span> (boolean), <span class="inline-code">faceModelVersion</span> (<span class="inline-code">mobilefacenet_v1</span>), <span class="inline-code">fcmToken</span>, <span class="inline-code">createdAt</span>.</li>
+</ul>
+<h4 class="sub-subsection-heading">2. <span class="inline-code">attendance</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: <span class="inline-code">{employeeId}_{YYYY-MM-DD}</span></li>
+<li><strong>Fields</strong>: <span class="inline-code">uid</span>, <span class="inline-code">employeeId</span>, <span class="inline-code">date</span> (<span class="inline-code">YYYY-MM-DD</span>), <span class="inline-code">checkInTime</span> (Timestamp), <span class="inline-code">checkOutTime</span> (Timestamp), <span class="inline-code">status</span> (<span class="inline-code">Working</span>, <span class="inline-code">FULL DAY</span>, <span class="inline-code">HALF DAY</span>, <span class="inline-code">Leave</span>), <span class="inline-code">workingHours</span>, <span class="inline-code">checkInLatitude</span>, <span class="inline-code">checkInLongitude</span>, <span class="inline-code">checkOutLatitude</span>, <span class="inline-code">checkOutLongitude</span>, <span class="inline-code">locationVerified</span> (boolean), <span class="inline-code">breaks</span> (array of <span class="inline-code">{startTime, endTime}</span>), <span class="inline-code">isOnBreak</span> (boolean), <span class="inline-code">breakMinutes</span>, <span class="inline-code">totalBreakMinutes</span>, <span class="inline-code">extraTimeMinutes</span>, <span class="inline-code">extraTime</span> (e.g. <span class="inline-code">+01h 00m</span>).</li>
+</ul>
+<h4 class="sub-subsection-heading">3. <span class="inline-code">leave_requests</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: Auto-generated</li>
+<li><strong>Fields</strong>: <span class="inline-code">userId</span>, <span class="inline-code">employeeId</span>, <span class="inline-code">date</span> (primary date), <span class="inline-code">selectedDates</span> (array of <span class="inline-code">YYYY-MM-DD</span>), <span class="inline-code">totalDays</span>, <span class="inline-code">leaveType</span> (e.g. <span class="inline-code">Sick Leave</span>), <span class="inline-code">reason</span>, <span class="inline-code">status</span> (<span class="inline-code">Pending</span>, <span class="inline-code">Approved</span>, <span class="inline-code">Rejected</span>), <span class="inline-code">appliedAt</span>.</li>
+</ul>
+<h4 class="sub-subsection-heading">4. <span class="inline-code">tasks</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: Auto-generated</li>
+<li><strong>Fields</strong>: <span class="inline-code">title</span>, <span class="inline-code">project</span>, <span class="inline-code">description</span>, <span class="inline-code">priority</span> (<span class="inline-code">High</span>, <span class="inline-code">Medium</span>, <span class="inline-code">Low</span>), <span class="inline-code">status</span> (<span class="inline-code">Pending</span>, <span class="inline-code">In Progress</span>, <span class="inline-code">Completed</span>), <span class="inline-code">assignedTo</span>, <span class="inline-code">assignedBy</span>, <span class="inline-code">dueDate</span>, <span class="inline-code">createdAt</span>.</li>
+</ul>
+<h4 class="sub-subsection-heading">5. <span class="inline-code">eod_reports</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: <span class="inline-code">{uid}_{YYYY-MM-DD}</span></li>
+<li><strong>Fields</strong>: <span class="inline-code">userId</span>, <span class="inline-code">date</span>, <span class="inline-code">tasksAccomplished</span>, <span class="inline-code">plansTomorrow</span>, <span class="inline-code">blockers</span>, <span class="inline-code">hoursWorked</span>, <span class="inline-code">submittedAt</span>.</li>
+</ul>
+<h4 class="sub-subsection-heading">6. <span class="inline-code">notifications</span></h4>
+<ul class="doc-list">
+<li><strong>Document ID</strong>: Auto-generated</li>
+<li><strong>Fields</strong>: <span class="inline-code">targetUid</span>, <span class="inline-code">title</span>, <span class="inline-code">message</span>, <span class="inline-code">type</span> (<span class="inline-code">check_in</span>, <span class="inline-code">task_added</span>, etc.), <span class="inline-code">isRead</span> (boolean), <span class="inline-code">timestamp</span>, <span class="inline-code">extraData</span> (map).</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Light / Dark Mode</h2>
+<p class="doc-p">Dot Shot Digital Attendance features a custom-built, native theming engine built on Flutter's <span class="inline-code">ChangeNotifier</span> and <span class="inline-code">InheritedNotifier</span> (<span class="inline-code">ThemeController</span> & <span class="inline-code">ThemeScope</span>), operating independently of third-party frameworks.</p>
+<h3 class="subsection-heading">Theming Modes</h3>
+<ol class="doc-list">
+<li><strong>Match Device Theme (Default)</strong>: Automatically tracks mobile operating system brightness in real time using <span class="inline-code">WidgetsBindingObserver</span>.</li>
+<li><strong>Dark Theme</strong>: Deep midnight theme designed for low-light environments.</li>
+<li><strong>Light Theme</strong>: High-contrast, clean corporate theme with light gray backgrounds and crisp card surfaces.</li>
+</ol>
+<h3 class="subsection-heading">Core Color Palette</h3>
+<table class="doc-table" border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Token</th><th>Light Theme</th><th>Dark Theme</th><th>Purpose</th></tr></thead><tbody><tr><td><strong>Brand Primary</strong></td><td><span class="inline-code">#FF6500</span></td><td><span class="inline-code">#FF6500</span></td><td>Signature Dot Shot orange brand accent</td></tr><tr class="even-row"><td><strong>Brand Accent</strong></td><td><span class="inline-code">#FFA800</span></td><td><span class="inline-code">#FFA800</span></td><td>Secondary orange gradient highlight</td></tr><tr><td><strong>Scaffold Background</strong></td><td><span class="inline-code">#F5F7FA</span></td><td><span class="inline-code">#05080C</span></td><td>Root page background</td></tr><tr class="even-row"><td><strong>Card / Surface</strong></td><td><span class="inline-code">#FFFFFF</span></td><td><span class="inline-code">#0D131F</span></td><td>Container cards and modal sheets</td></tr><tr><td><strong>Secondary Surface</strong></td><td><span class="inline-code">#F0F3F8</span></td><td><span class="inline-code">#111927</span></td><td>Inner containers and list tiles</td></tr><tr class="even-row"><td><strong>Primary Text</strong></td><td><span class="inline-code">#0F172A</span></td><td><span class="inline-code">#F5F7FA</span></td><td>Headings and primary body copy</td></tr><tr><td><strong>Secondary Text</strong></td><td><span class="inline-code">#64748B</span></td><td><span class="inline-code">#8A95A8</span></td><td>Captions, subtitles, and labels</td></tr><tr class="even-row"><td><strong>Border / Divider</strong></td><td><span class="inline-code">#E2E8F0</span></td><td><span class="inline-code">#202C3E</span></td><td>Outlines and structural dividers</td></tr><tr><td><strong>Success / Green</strong></td><td><span class="inline-code">#32D69F</span></td><td><span class="inline-code">#32D69F</span></td><td>Present status, full day, completed tasks</td></tr><tr class="even-row"><td><strong>Warning / Yellow</strong></td><td><span class="inline-code">#FFC329</span></td><td><span class="inline-code">#FFC329</span></td><td>Half Day status, pending items</td></tr><tr><td><strong>Danger / Red</strong></td><td><span class="inline-code">#EF3155</span></td><td><span class="inline-code">#EF3155</span></td><td>Absent status, high priority, errors</td></tr><tr class="even-row"><td><strong>Info / Blue</strong></td><td><span class="inline-code">#3B82F6</span></td><td><span class="inline-code">#3B82F6</span></td><td>Week off badges, informational alerts</td></tr><tr><td><strong>Leave / Purple</strong></td><td><span class="inline-code">#A855F7</span></td><td><span class="inline-code">#A855F7</span></td><td>Approved leave badges on calendar</td></tr></tbody></table>
+<div class="page-divider"></div>
+<h2 class="section-heading">Application Flow</h2>
+<div class="code-box"><pre><code>flowchart TD
+    Start([App Launch]) --&gt; Splash[SplashScreenPage]
+    Splash --&gt; RemoteCheck{Remote Config\nActive?}
+    RemoteCheck -- Maintenance / Force Update --&gt; StatusPage[AppStatusPage]
+    RemoteCheck -- Normal --&gt; AuthCheck{User\nLogged In?}
+
+    AuthCheck -- No --&gt; Login[LoginPage]
+    Login -- New User --&gt; SignUp[SignUpPage]
+    SignUp --&gt; GenEmpId[Generate DD Employee ID]
+    GenEmpId --&gt; EnrollFace[FaceRegistrationPage]
+    Login -- Existing User --&gt; FaceCheck{Face Enrolled\n&amp; Current?}
+    FaceCheck -- No --&gt; EnrollFace
+    EnrollFace --&gt; MainNav[NavigationBarPage]
+    FaceCheck -- Yes --&gt; MainNav
+    AuthCheck -- Yes --&gt; MainNav
+
+    MainNav --&gt; HomeTab[Home: Punch &amp; Timer]
+    MainNav --&gt; EodTab[Update: Daily EOD]
+    MainNav --&gt; TasksTab[Tasks: Task Board]
+    MainNav --&gt; AttendTab[Attendance: Calendar &amp; History]
+    MainNav --&gt; ProfileTab[Profile: Settings &amp; Details]
+
+    HomeTab --&gt; PunchAction[Tap Punch In / Out]
+    PunchAction --&gt; GPSCheck{GPS Within\n50m Office?}
+    GPSCheck -- No --&gt; GPSError[Show Out-of-Bounds Error]
+    GPSCheck -- Yes --&gt; OpenScanner[FaceScannerPage]
+    OpenScanner --&gt; DetectFace[Google ML Kit Detection]
+    DetectFace --&gt; Liveness[Evaluate Pose &amp; Liveness]
+    Liveness --&gt; MobileNet[MobileFaceNet 128D Embedding]
+    MobileNet --&gt; CosineMatch{Cosine Similarity\n&gt;= 65% for 3 Frames?}
+    CosineMatch -- No --&gt; ScanFail[Show Match Failed Error]
+    CosineMatch -- Yes --&gt; SaveAttendance[Record Attendance in Firestore]
+    SaveAttendance --&gt; CalcStatus[Calculate Full Day / Half Day Status]
+    CalcStatus --&gt; TriggerNotif[Dispatch Local Notification]
+    TriggerNotif --&gt; HomeTab</code></pre></div>
+<div class="page-divider"></div>
+<h2 class="section-heading">Installation & Setup</h2>
+<h3 class="subsection-heading">Prerequisites</h3>
+<ul class="doc-list">
+<li><strong>Flutter SDK</strong>: Version <span class="inline-code">3.12.0</span> or higher</li>
+<li><strong>Dart SDK</strong>: Compatible with Flutter SDK</li>
+<li><strong>Java Development Kit</strong>: JDK 17</li>
+<li><strong>Android Studio</strong> / <strong>VS Code</strong> with Flutter and Dart extensions</li>
+<li><strong>Physical Android Device</strong> (recommended for camera, ML Kit, and GPS testing) or an Android Emulator configured with virtual camera and location playback.</li>
+</ul>
+<h3 class="subsection-heading">Step 1: Clone Repository</h3>
+<div class="code-box"><pre><code>git clone https://github.com/ritikdotshot-oss/dotshot-attendance.git
+cd dot_shot_digital_attendance</code></pre></div>
+<h3 class="subsection-heading">Step 2: Install Dependencies</h3>
+<div class="code-box"><pre><code>flutter pub get</code></pre></div>
+<h3 class="subsection-heading">Step 3: Firebase Configuration</h3>
+<ol class="doc-list">
+<li>Ensure the <span class="inline-code">google-services.json</span> file is placed in the Android app directory:</li>
+</ol>
+<div class="code-box"><pre><code>   android/app/google-services.json</code></pre></div>
+<ol class="doc-list">
+<li>Confirm the Android package name matches:</li>
+</ol>
+<div class="code-box"><pre><code>   com.example.dot_shot_digital_attendance</code></pre></div>
+<h3 class="subsection-heading">Step 4: Asset Verification</h3>
+<p class="doc-p">Ensure the following core assets exist in the project:</p>
+<div class="code-box"><pre><code>assets/
+└── models/
+    └── mobile_face_net.tflite     # MobileFaceNet quantized TFLite model
+assets/images/
+    └── ...
+all/images/
+    ├── logo_application.jpeg
+    ├── dot_shot_logo.png
+    └── dot_shot_digital_image.png</code></pre></div>
+<div class="page-divider"></div>
+<h2 class="section-heading">Build & Run Instructions</h2>
+<h3 class="subsection-heading">Run in Debug Mode</h3>
+<p class="doc-p">Connect an Android device with USB Debugging enabled, then execute:</p>
+<div class="code-box"><pre><code>flutter run</code></pre></div>
+<h3 class="subsection-heading">Run on a Specific Device</h3>
+<div class="code-box"><pre><code># List connected devices
+flutter devices
+
+# Run on selected device ID
+flutter run -d &lt;DEVICE_ID&gt;</code></pre></div>
+<h3 class="subsection-heading">Build Release APK</h3>
+<div class="code-box"><pre><code>flutter build apk --release</code></pre></div>
+<p class="doc-p">The output APK will be generated at:</p>
+<div class="code-box"><pre><code>build/app/outputs/flutter-apk/app-release.apk</code></pre></div>
+<h3 class="subsection-heading">Build Android App Bundle (AAB)</h3>
+<div class="code-box"><pre><code>flutter build appbundle --release</code></pre></div>
+<p class="doc-p">The output bundle will be generated at:</p>
+<div class="code-box"><pre><code>build/app/outputs/bundle/release/app-release.aab</code></pre></div>
+<h3 class="subsection-heading">Build Considerations & Optimization</h3>
+<ul class="doc-list">
+<li><strong>TFLite Compression</strong>: The Android Gradle build configuration includes <span class="inline-code">noCompress += "tflite"</span> to ensure the MobileFaceNet model asset is stored uncompressed for direct memory-mapped access.</li>
+<li><strong>Java Desugaring</strong>: JDK 17 desugaring (<span class="inline-code">desugar_jdk_libs:2.1.4</span>) is enabled to support modern Java APIs on older Android devices.</li>
+<li><strong>ProGuard / R8</strong>: Resource shrinking and code minification are enabled in release mode with custom rules defined in <span class="inline-code">android/app/proguard-rules.pro</span>.</li>
+</ul>
+<div class="page-divider"></div>
+<h2 class="section-heading">Project Summary</h2>
+<p class="doc-p"><strong>Dot Shot Digital Attendance</strong> delivers a reliable, fully featured digital workforce management solution tailored for modern corporate environments. By integrating on-device artificial intelligence with cloud-backed synchronization, the system provides:</p>
+<ul class="doc-list">
+<li><strong>Security & Integrity</strong>: On-device facial recognition and GPS geofencing eliminate buddy punching and unauthorized off-site check-ins.</li>
+<li><strong>Operational Clarity</strong>: Automated shift calculation, live productive working timers, break management, and overtime tracking remove ambiguities in work records.</li>
+<li><strong>Comprehensive Utility</strong>: From daily tasks and EOD reports to multi-day leave requests and real-time team support chat, employees manage their workday through a single app.</li>
+<li><strong>Refined User Experience</strong>: Native adaptive theming, fluid animations, skeleton loading states, and instant notifications create a polished, dependable mobile tool.</li>
+</ul>
+<div class="page-divider"></div>
+<p class="doc-p"><em>Dot Shot Digital Attendance — Secure, Intelligent, and Reliable Workforce Management.</em></p>
+</div>
+</body>
+</html>
