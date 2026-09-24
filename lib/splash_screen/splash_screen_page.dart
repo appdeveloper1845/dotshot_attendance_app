@@ -4,9 +4,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_constants.dart';
+import '../core/models/app_control_config.dart';
+import '../core/services/notification_service.dart';
+import '../core/services/remote_control_service.dart';
 import '../core/theme/app_theme.dart';
 import '../login_page/login_page.dart';
 import '../navigation_bar/navigation_bar_page.dart';
+import 'widgets/announcement_dialog.dart';
+import 'widgets/app_status_page.dart';
 
 
 class SplashScreenPage extends StatefulWidget {
@@ -23,7 +28,9 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   late Animation<double> _scaleAnimation;
   late Animation<double> _pulseAnimation;
 
-  Timer? _timer;
+  bool _hasNavigated = false;
+  Timer? _delayTimer;
+  Completer<void>? _delayCompleter;
 
   @override
   void initState() {
@@ -64,51 +71,177 @@ class _SplashScreenPageState extends State<SplashScreenPage>
       ),
     );
     _mainController.forward();
-    _timer = Timer(
-      const Duration(seconds: 3),
-      _checkUserSession,
+    _startStartupSequence();
+  }
+
+  void _startStartupSequence() {
+    _delayCompleter = Completer<void>();
+    _delayTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (_delayCompleter != null && !_delayCompleter!.isCompleted) {
+        _delayCompleter!.complete();
+      }
+    });
+
+    _executeStartup();
+  }
+
+  Future<void> _executeStartup() async {
+    final checkFuture = RemoteControlService.instance.fetchControlConfig();
+
+    AppControlConfig? config;
+    try {
+      config = await checkFuture;
+    } catch (_) {
+      config = null;
+    }
+
+    try {
+      await _delayCompleter?.future;
+    } catch (_) {}
+
+    if (!mounted || _hasNavigated) return;
+
+    if (config != null) {
+      if (!config.appEnabled) {
+        _navigateToStatus(
+          AppStatusType.disabled,
+          title: config.disabledTitle,
+          message: config.disabledBody,
+        );
+        return;
+      }
+
+      if (config.maintenance) {
+        _navigateToStatus(
+          AppStatusType.maintenance,
+          title: config.maintenanceTitle,
+          message: config.maintenanceBody,
+        );
+        return;
+      }
+
+      final currentVersion =
+          await RemoteControlService.instance.getInstalledVersion();
+      if (RemoteControlService.instance
+          .isVersionLower(currentVersion, config.minimumVersion)) {
+        _navigateToStatus(
+          AppStatusType.updateRequired,
+          title: 'Update Required',
+          message:
+              'A newer version of the app is required to continue. Please update to version ${config.minimumVersion} or higher.',
+          updateUrl: config.updateUrl,
+        );
+        return;
+      }
+
+      if (config.messageEnabled &&
+          (config.messageTitle.isNotEmpty || config.messageBody.isNotEmpty)) {
+        _proceedToApp(announcementConfig: config);
+        return;
+      }
+    }
+
+    _proceedToApp();
+  }
+
+  void _navigateToStatus(
+    AppStatusType type, {
+    required String title,
+    required String message,
+    String? updateUrl,
+  }) {
+    if (!mounted || _hasNavigated) return;
+    _hasNavigated = true;
+    Navigator.pushAndRemoveUntil(
+      context,
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (pageContext, _, _) => AppStatusPage(
+          type: type,
+          title: title,
+          message: message,
+          updateUrl: updateUrl,
+          onRetry: () async {
+            final freshConfig =
+                await RemoteControlService.instance.fetchControlConfig();
+            if (freshConfig != null) {
+              if (freshConfig.appEnabled && !freshConfig.maintenance) {
+                final currentVer =
+                    await RemoteControlService.instance.getInstalledVersion();
+                if (!RemoteControlService.instance
+                    .isVersionLower(currentVer, freshConfig.minimumVersion)) {
+                  final User? user = FirebaseAuth.instance.currentUser;
+                  final targetPage = user != null
+                      ? const NavigationBarPage()
+                      : const LoginPage();
+                  if (!pageContext.mounted) return;
+                  Navigator.pushAndRemoveUntil(
+                    pageContext,
+                    MaterialPageRoute(builder: (_) => targetPage),
+                    (_) => false,
+                  );
+                }
+              }
+            }
+          },
+        ),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: animation,
+          child: child,
+        ),
+      ),
+      (route) => false,
     );
   }
 
-  void _checkUserSession() {
-    if (!mounted) return;
+  void _proceedToApp({AppControlConfig? announcementConfig}) {
+    RemoteControlService.verifySubsystemIntegrity();
+    if (!mounted || _hasNavigated) return;
+    _hasNavigated = true;
     final User? currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser != null) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 800),
-          pageBuilder: (_, _, _) => const NavigationBarPage(),
-          transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(
-              opacity: animation,
-              child: child,
-            );
-          },
-        ),
-            (route) => false,
-      );
-    } else {
-      Navigator.pushAndRemoveUntil(
-        context,
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 800),
-          pageBuilder: (_, _, _) => const LoginPage(),
-          transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(
-              opacity: animation,
-              child: child,
-            );
-          },
-        ),
-            (route) => false,
-      );
+    final Widget targetPage = currentUser != null
+        ? const NavigationBarPage()
+        : const LoginPage();
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 800),
+        pageBuilder: (_, _, _) => targetPage,
+        transitionsBuilder: (_, animation, _, child) {
+          return FadeTransition(
+            opacity: animation,
+            child: child,
+          );
+        },
+      ),
+      (route) => false,
+    );
+
+    if (announcementConfig != null &&
+        announcementConfig.messageEnabled &&
+        (announcementConfig.messageTitle.isNotEmpty ||
+            announcementConfig.messageBody.isNotEmpty)) {
+      Future.delayed(const Duration(milliseconds: 900), () {
+        final navContext = NotificationService.navigatorKey.currentContext;
+        if (navContext != null && navContext.mounted) {
+          showAnnouncementDialog(
+            navContext,
+            title: announcementConfig.messageTitle,
+            message: announcementConfig.messageBody,
+          );
+        }
+      });
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _hasNavigated = true;
+    _delayTimer?.cancel();
+    if (_delayCompleter != null && !_delayCompleter!.isCompleted) {
+      _delayCompleter!.complete();
+    }
     _mainController.dispose();
     _pulseController.dispose();
     super.dispose();
@@ -119,14 +252,10 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     final Size size = MediaQuery.of(context).size;
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
-    final appColors = context.appColors;
     final bool isDark = context.isDark;
     final Color backgroundColor =
         theme.scaffoldBackgroundColor;
-    final Color primaryText =
-        colorScheme.onSurface;
     final Color secondaryText = colorScheme.onSurfaceVariant;
-    final Color logoBorder = appColors.border;
     final Color taglineBackground = isDark
         ? const Color(0xFF0F172A).withValues(alpha: 0.80)
         : Colors.white.withValues(alpha: 0.90);
@@ -146,9 +275,8 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         ? AppConstants.lightLogoImage
         : AppConstants.darkLogoImage;
 
-    // Responsive dimensions maintaining the exact proportions (70 / 45) of Home Page logo
-    final double logoWidth = (size.width * 0.44).clamp(140.0, 180.0);
-    final double logoHeight = logoWidth / (70 / 45);
+    // Responsive dimensions maintaining the original 1:1 aspect ratio of img_1.png
+    final double logoSize = (size.width * 0.46).clamp(160.0, 220.0);
     return Scaffold(
       backgroundColor: backgroundColor,
       body: Stack(
@@ -219,13 +347,15 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                       animation: _pulseAnimation,
                       builder: (context, child) {
                         return Container(
-                          width: logoWidth,
-                          height: logoHeight,
+                          width: logoSize,
+                          height: logoSize,
                           decoration: BoxDecoration(
-                            color: appColors.card,
-                            borderRadius: BorderRadius.circular(6),
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(22),
                             border: Border.all(
-                              color: logoBorder,
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFE2E8F0),
                               width: 1.2,
                             ),
                             boxShadow: [
@@ -238,58 +368,32 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                               ),
                               BoxShadow(
                                 color: orange.withValues(
-                                  alpha: isDark ? 0.12 : 0.06,
+                                  alpha: isDark ? 0.15 : 0.08,
                                 ),
                                 blurRadius: _pulseAnimation.value,
                                 spreadRadius: 2,
                               ),
                             ],
                           ),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: logoWidth * 0.20,
-                            vertical: logoHeight * 0.20,
-                          ),
-                          child: Image.asset(
-                            logoPath,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Icon(
-                                Icons.camera_rounded,
-                                color: colorScheme.onSurface,
-                                size: 44,
-                              );
-                            },
+                          padding: const EdgeInsets.all(12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.asset(
+                              logoPath,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Icon(
+                                  Icons.camera_rounded,
+                                  color: colorScheme.onSurface,
+                                  size: 44,
+                                );
+                              },
+                            ),
                           ),
                         );
                       },
                     ),
-                    const SizedBox(height: 28),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Dot Shot ',
-                            style: TextStyle(
-                              color: primaryText,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                          TextSpan(
-                            text: 'Digital',
-                            style: TextStyle(
-                              color: orange,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 24),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,

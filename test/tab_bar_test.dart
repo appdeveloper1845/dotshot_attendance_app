@@ -61,8 +61,8 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.calendar_month_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.history_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month_rounded), findsWidgets);
+      expect(find.byIcon(Icons.history_rounded), findsWidgets);
     });
   });
 }

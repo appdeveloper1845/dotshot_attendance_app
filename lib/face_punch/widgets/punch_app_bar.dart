@@ -33,26 +33,38 @@ class PunchAppBar extends StatelessWidget implements PreferredSizeWidget {
       titleSpacing: 16,
       title: Container(
         height: 44,
-        width: 110,
-        padding: const EdgeInsets.all(6),
+        width: 44,
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: appColors.card,
-          borderRadius: BorderRadius.circular(14),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
-            color: appColors.border,
+            color: isDark ? const Color(0xFF334155) : appColors.border,
             width: 1,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: isDark ? 0.30 : 0.05,
+              ),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: Image.asset(
-          logoPath,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) {
-            return Icon(
-              Icons.camera_rounded,
-              size: 24,
-              color: colorScheme.onSurface,
-            );
-          },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            logoPath,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) {
+              return Icon(
+                Icons.camera_rounded,
+                size: 24,
+                color: colorScheme.onSurface,
+              );
+            },
+          ),
         ),
       ),
       

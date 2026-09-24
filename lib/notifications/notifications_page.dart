@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../core/constants/app_colors.dart';
 import '../core/services/notification_service.dart';
 import '../core/theme/app_theme.dart';
@@ -9,7 +8,6 @@ import 'widgets/notification_card.dart';
 import 'widgets/notification_detail_sheet.dart';
 import 'widgets/notification_empty_state.dart';
 import 'widgets/notification_skeleton_list.dart';
-
 export 'models/notification_model.dart';
 export 'widgets/notification_card.dart';
 export 'widgets/notification_detail_sheet.dart';

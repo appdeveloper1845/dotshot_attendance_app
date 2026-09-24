@@ -25,7 +25,7 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.darkLogoImage));
-      expect(assetImage.assetName, equals('all/images/black_logo.jpeg'));
+      expect(assetImage.assetName, equals('assets/images/img_1.png'));
       expect(image.fit, equals(BoxFit.contain));
     });
 
@@ -45,11 +45,11 @@ void main() {
       expect(image.image, isA<AssetImage>());
       final AssetImage assetImage = image.image as AssetImage;
       expect(assetImage.assetName, equals(AppConstants.lightLogoImage));
-      expect(assetImage.assetName, equals('all/images/dot_shot_logo.png'));
+      expect(assetImage.assetName, equals('assets/images/img_1.png'));
       expect(image.fit, equals(BoxFit.contain));
     });
 
-    testWidgets('displays Dot Shot Digital branding text',
+    testWidgets('displays Smart Attendance Management tagline and centered logo',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -58,11 +58,13 @@ void main() {
         ),
       );
 
-      // Verify "Dot Shot Digital" branding is present
-      final dotShotFinder = find.textContaining('Dot Shot', findRichText: true);
-      final digitalFinder = find.textContaining('Digital', findRichText: true);
-      expect(dotShotFinder, findsWidgets);
-      expect(digitalFinder, findsWidgets);
+      // Verify tagline text is present
+      final taglineFinder = find.text('Smart Attendance Management');
+      expect(taglineFinder, findsOneWidget);
+
+      // Verify logo image is displayed
+      final imageFinder = find.byType(Image);
+      expect(imageFinder, findsOneWidget);
     });
 
     testWidgets('Home Page logo asset equals Splash Screen logo asset in both themes',
