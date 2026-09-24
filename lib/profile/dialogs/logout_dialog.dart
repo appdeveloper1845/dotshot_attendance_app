@@ -13,7 +13,7 @@ void showLogoutDialog(BuildContext context) {
   );
 }
 
-class LogoutDialog extends StatefulWidget {
+class LogoutDialog  extends StatefulWidget {
   final Future<void> Function()? onPerformLogout;
 
   const LogoutDialog({
