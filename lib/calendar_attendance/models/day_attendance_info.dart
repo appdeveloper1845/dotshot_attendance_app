@@ -25,6 +25,14 @@ class DayAttendanceInfo {
 
   /// Whether this day is a week off (e.g. Sunday)
   bool get isWeekOff => status == 'week_off' || date.weekday == DateTime.sunday;
+
+  /// Whether this day info represents today's date (automatically evaluated, never hard-coded)
+  bool get isToday {
+    final now = DateTime.now();
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+  }
 }
 
 /// Helper methods for date, label, and status mapping in Calendar Attendance
@@ -209,8 +217,12 @@ class CalendarAttendanceUtils {
 
       // 3. Attendance punch check
       if (rec != null && rec.isCheckedIn) {
+        final isCurrentDay = date.year == today.year &&
+            date.month == today.month &&
+            date.day == today.day;
+
         if (rec.isCompleted) {
-          // Completed workday: Check-In <= 10:50 AM AND Check-Out >= 06:30 PM -> FULL DAY
+          // Completed workday: Check-In <= 10:45 AM AND Check-Out >= 07:00 PM -> FULL DAY
           final finalStatus = rec.checkInTime != null && rec.checkOutTime != null
               ? AttendanceRules.calculateFinalStatus(
                   checkInTime: rec.checkInTime!,
@@ -229,19 +241,27 @@ class CalendarAttendanceUtils {
           );
 
         } else {
-          // Currently checked in today
-          final isCurrentDay = date.year == today.year &&
-              date.month == today.month &&
-              date.day == today.day;
-          final isLate = rec.checkInTime != null &&
-              AttendanceRules.isLateCheckIn(rec.checkInTime!);
-          result[d] = DayAttendanceInfo(
-            day: d,
-            date: date,
-            status: (isCurrentDay && !isLate) ? 'present' : 'half_day',
-            attendanceRecord: rec,
-            leaveRequests: dayLeaves,
-          );
+          // Check-in done, but check-out has not been performed yet:
+          if (isCurrentDay) {
+            // For today's date: do not show Half Day until the user has completed
+            // both Check-In and Check-Out. User is currently present/working today.
+            result[d] = DayAttendanceInfo(
+              day: d,
+              date: date,
+              status: 'present',
+              attendanceRecord: rec,
+              leaveRequests: dayLeaves,
+            );
+          } else {
+            // Past day where check-in occurred but check-out was never performed
+            result[d] = DayAttendanceInfo(
+              day: d,
+              date: date,
+              status: 'half_day',
+              attendanceRecord: rec,
+              leaveRequests: dayLeaves,
+            );
+          }
         }
         continue;
       }
@@ -258,7 +278,7 @@ class CalendarAttendanceUtils {
       } else if (date.year == today.year &&
           date.month == today.month &&
           date.day == today.day) {
-        // Today with no check-in -> Absent / Pending
+        // Today with no check-in -> Absent / Pending (Half Day nahi dikhana)
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,

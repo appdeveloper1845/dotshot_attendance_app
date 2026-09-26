@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/notification_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/ui_helpers.dart';
 import 'models/notification_model.dart';
 import 'widgets/notification_card.dart';
 import 'widgets/notification_detail_sheet.dart';
@@ -33,6 +34,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
     'Leaves',
     'EOD',
   ];
+
+  Future<void> _onRefresh() async {
+    try {
+      await NotificationService.instance.refreshNotifications();
+    } catch (e) {
+      debugPrint('Notifications refresh error: $e');
+      if (mounted) {
+        UIHelpers.showRefreshErrorSnackBar(context);
+      }
+    }
+  }
 
   Future<void> _markAllAsRead() async {
     if (_isMarkingAllRead) return;
@@ -245,36 +257,49 @@ class _NotificationsPageState extends State<NotificationsPage> {
           }
 
           if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      color: AppColors.error,
-                      size: 40,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Failed to load notifications',
-                      style: TextStyle(
-                        color: appColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+            return RefreshIndicator(
+              onRefresh: _onRefresh,
+              color: AppColors.primary,
+              backgroundColor: theme.cardColor,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.7,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: AppColors.error,
+                            size: 40,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Failed to load notifications',
+                            style: TextStyle(
+                              color: appColors.textPrimary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${snapshot.error}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: appColors.textSecondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${snapshot.error}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: appColors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -334,31 +359,50 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
               // Notification List
               Expanded(
-                child: filteredList.isEmpty
-                    ? NotificationEmptyState(
-                        title: emptyInfo.$1,
-                        subtitle: emptyInfo.$2,
-                        icon: emptyInfo.$3,
-                      )
-                    : ListView.separated(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-                        itemCount: filteredList.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final item = filteredList[index];
-                          return NotificationCard(
-                            item: item,
-                            onTap: () {
-                              if (!item.isRead) {
-                                NotificationService.instance.markAsRead(item.id);
-                              }
-                              showNotificationDetailSheet(context, item);
-                            },
-                          );
-                        },
-                      ),
+                child: RefreshIndicator(
+                  onRefresh: _onRefresh,
+                  color: AppColors.primary,
+                  backgroundColor: theme.cardColor,
+                  child: filteredList.isEmpty
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
+                              ),
+                              child: NotificationEmptyState(
+                                title: emptyInfo.$1,
+                                subtitle: emptyInfo.$2,
+                                icon: emptyInfo.$3,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+                          itemCount: filteredList.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final item = filteredList[index];
+                            return NotificationCard(
+                              item: item,
+                              onTap: () {
+                                if (!item.isRead) {
+                                  NotificationService.instance.markAsRead(item.id);
+                                }
+                                showNotificationDetailSheet(context, item);
+                              },
+                            );
+                          },
+                        ),
+                ),
               ),
             ],
           );

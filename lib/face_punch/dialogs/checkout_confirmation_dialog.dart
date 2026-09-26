@@ -185,8 +185,8 @@ Future<bool?> showCheckOutConfirmationDialog(
                           Expanded(
                             child: Text(
                               isEarly
-                                  ? 'Early check-out before 06:30 PM marks attendance as Half Day.'
-                                  : 'Standard office hours completed (06:30 PM).',
+                                  ? 'Early check-out before 07:00 PM marks attendance as Half Day.'
+                                  : 'Standard office hours completed (07:00 PM).',
                               style: TextStyle(
                                 color: isEarly ? Colors.amber : appColors.green,
                                 fontSize: 10.5,

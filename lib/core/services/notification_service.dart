@@ -772,6 +772,21 @@ class NotificationService {
     }
   }
 
+  /// Explicitly re-fetch notifications from server to refresh local Firestore cache
+  Future<void> refreshNotifications() async {
+    if (Firebase.apps.isEmpty) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .orderBy('createdAt', descending: true)
+          .limit(100)
+          .get(const GetOptions(source: Source.serverAndCache));
+    }
+  }
+
   /// Mark single notification as read in Firestore
   Future<void> markAsRead(String notificationId) async {
     try {

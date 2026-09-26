@@ -6,11 +6,16 @@ class AttendanceRules {
   static const int officeStartHour = 10;
   static const int officeStartMinute = 30; // 10:30 AM
   static const int lateCutoffHour = 10;
-  static const int lateCutoffMinute = 50; // 10:50 AM
-  static const int officeEndHour = 18;
-  static const int officeEndMinute = 30; // 06:30 PM
-  static const int standardWorkingMinutes = 480; // 8 Hours
+  static const int lateCutoffMinute = 45; // 10:45 AM (Full Day Check-In Cutoff)
+  static const int officeEndHour = 19; // 07:00 PM (19:00)
+  static const int officeEndMinute = 0; // 07:00 PM
+  static const int standardWorkingMinutes = 480; // 480 Minutes (8 Hours)
   static const int allowedBreakMinutes = 45; // 45 Minutes per day
+
+  // Shift string representation
+  static const String officeStartTimeFormatted = '10:30 AM';
+  static const String officeEndTimeFormatted = '07:00 PM';
+  static const String lateCutoffTimeFormatted = '10:45 AM';
 
   // Status Constants
   static const String statusFullDay = 'FULL DAY';
@@ -20,32 +25,52 @@ class AttendanceRules {
   static const String statusNotCheckedIn = 'Not Checked In';
   static const String statusLeave = 'Leave';
 
-  /// Standard shift string representation: "08h 00m"
-  static const String standardShiftFormatted = '08h 00m';
+  /// Standard shift string representation: "08h 30m"
+  static const String standardShiftFormatted = '08h 30m';
 
-  /// Check if the check-in time exceeds 10:50 AM cutoff.
-  /// 10:50 AM and earlier -> eligible for FULL DAY (returns false).
-  /// 10:51 AM and later -> HALF DAY (returns true).
+  /// Check if the check-in time exceeds 10:45 AM cutoff.
+  /// 10:45 AM and earlier -> eligible for FULL DAY (returns false).
+  /// 10:46 AM and later -> HALF DAY (returns true).
   static bool isLateCheckIn(DateTime checkInTime) {
-    if (checkInTime.hour > lateCutoffHour) return true;
-    if (checkInTime.hour == lateCutoffHour && checkInTime.minute > lateCutoffMinute) {
-      return true;
-    }
-    return false;
+    final cutoff = DateTime(
+      checkInTime.year,
+      checkInTime.month,
+      checkInTime.day,
+      lateCutoffHour,
+      lateCutoffMinute,
+    );
+    final checkInMinutePrecision = DateTime(
+      checkInTime.year,
+      checkInTime.month,
+      checkInTime.day,
+      checkInTime.hour,
+      checkInTime.minute,
+    );
+    return checkInMinutePrecision.isAfter(cutoff);
   }
 
-  /// Check if the check-out time is earlier than 06:30 PM (18:30).
-  /// Before 06:30 PM -> HALF DAY (returns true).
-  /// 06:30 PM or later -> satisfies checkout condition (returns false).
+  /// Check if the check-out time is earlier than 07:00 PM (19:00).
+  /// Before 07:00 PM -> HALF DAY (returns true).
+  /// 07:00 PM or later -> satisfies checkout condition (returns false).
   static bool isEarlyCheckOut(DateTime checkOutTime) {
-    if (checkOutTime.hour < officeEndHour) return true;
-    if (checkOutTime.hour == officeEndHour && checkOutTime.minute < officeEndMinute) {
-      return true;
-    }
-    return false;
+    final closing = DateTime(
+      checkOutTime.year,
+      checkOutTime.month,
+      checkOutTime.day,
+      officeEndHour,
+      officeEndMinute,
+    );
+    final checkOutMinutePrecision = DateTime(
+      checkOutTime.year,
+      checkOutTime.month,
+      checkOutTime.day,
+      checkOutTime.hour,
+      checkOutTime.minute,
+    );
+    return checkOutMinutePrecision.isBefore(closing);
   }
 
-  /// Calculates the official closing DateTime for the given reference date (18:30).
+  /// Calculates the official closing DateTime for the given reference date (19:00).
   static DateTime getOfficeClosingTime(DateTime referenceDate) {
     return DateTime(
       referenceDate.year,
@@ -69,8 +94,8 @@ class AttendanceRules {
     );
   }
 
-  /// Calculates Overtime / Extra Time strictly worked after 06:30 PM.
-  /// Overtime = checkOutTime - 06:30 PM (if > 06:30 PM, else Duration.zero).
+  /// Calculates Overtime / Extra Time strictly worked after 07:00 PM.
+  /// Overtime = checkOutTime - 07:00 PM (if > 07:00 PM, else Duration.zero).
   static Duration calculateOvertime(DateTime checkOutTime) {
     final closing = getOfficeClosingTime(checkOutTime);
     if (checkOutTime.isAfter(closing)) {
@@ -79,7 +104,7 @@ class AttendanceRules {
     return Duration.zero;
   }
 
-  /// Overtime while shift is currently ongoing (if current time > 06:30 PM).
+  /// Overtime while shift is currently ongoing (if current time > 07:00 PM).
   static Duration calculateOngoingOvertime([DateTime? now]) {
     final current = now ?? DateTime.now();
     final closing = getOfficeClosingTime(current);
@@ -91,16 +116,8 @@ class AttendanceRules {
 
   /// Final attendance status determined strictly from BOTH check-in and check-out conditions:
   ///
-  /// IF checkInTime > 10:50 AM -> HALF DAY
-  /// ELSE IF checkOutTime < 06:30 PM -> HALF DAY
-  /// ELSE -> FULL DAY
-  ///
-  /// Final attendance status determined strictly from BOTH check-in and check-out conditions:
-  ///
-  /// IF checkInTime > 10:50 AM -> HALF DAY
-  /// ELSE IF checkOutTime < 06:30 PM -> HALF DAY
-  /// ELSE IF checkOutTime < 06:30 PM -> HALF DAY
-  /// ELSE -> FULL DAY
+  /// Check-In <= 10:45 AM AND Check-Out >= 07:00 PM -> FULL DAY
+  /// Check-In > 10:45 AM OR Check-Out < 07:00 PM -> HALF DAY
   ///
   /// Overtime does NOT compensate for late check-in or early check-out.
   static String calculateFinalStatus({
@@ -200,7 +217,7 @@ class AttendanceRules {
   /// Alias for formatDurationHoursMinutes
   static String formatWorkingHours(Duration d) => formatDurationHoursMinutes(d);
 
-  /// Formats slash working time display: e.g. "07h 30m / 08h 00m"
+  /// Formats slash working time display: e.g. "07h 30m / 08h 30m"
   static String formatWorkingWithStandardDisplay(Duration workingDuration) {
     return '${formatDurationHoursMinutes(workingDuration)} / $standardShiftFormatted';
   }

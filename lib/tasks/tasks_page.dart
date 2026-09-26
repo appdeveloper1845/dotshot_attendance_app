@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/ui_helpers.dart';
 import 'sheets/add_task_bottom_sheet.dart';
 import 'sheets/task_details_bottom_sheet.dart';
 import 'widgets/task_card.dart';
@@ -27,6 +28,23 @@ class TasksPage extends StatefulWidget {
 
 class _TasksPageState extends State<TasksPage> {
   String selectedFilter = "All";
+
+  Future<void> _onRefresh() async {
+    try {
+      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+      if (currentUserId != null) {
+        await FirebaseFirestore.instance
+            .collection('tasks')
+            .where('assignedTo', isEqualTo: currentUserId)
+            .get(const GetOptions(source: Source.serverAndCache));
+      }
+    } catch (e) {
+      debugPrint('Tasks refresh error: $e');
+      if (mounted) {
+        UIHelpers.showRefreshErrorSnackBar(context);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,59 +119,103 @@ class _TasksPageState extends State<TasksPage> {
           ),
           const SizedBox(height: 18),
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('tasks')
-                  .where('assignedTo', isEqualTo: currentUserId)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const TaskSkeletonList();
-                }
+            child: RefreshIndicator(
+              onRefresh: _onRefresh,
+              color: AppColors.primary,
+              backgroundColor: theme.cardColor,
+              child: StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('tasks')
+                    .where('assignedTo', isEqualTo: currentUserId)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const TaskSkeletonList();
+                  }
 
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text(
-                      "Error fetching tasks",
-                      style: TextStyle(color: appColors.textPrimary),
-                    ),
-                  );
-                }
-
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                  return const TaskEmptyState();
-                }
-
-                // Map Firestore Documents to List
-                final allTasks = snapshot.data!.docs.map((doc) {
-                  final data = doc.data() as Map<String, dynamic>;
-                  data['id'] = doc.id;
-                  return data;
-                }).toList();
-
-                // Apply Filter
-                final filteredTasks = selectedFilter == "All"
-                    ? allTasks
-                    : allTasks
-                        .where((task) => task["status"] == selectedFilter)
-                        .toList();
-
-                if (filteredTasks.isEmpty) {
-                  return const TaskEmptyState();
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-                  itemCount: filteredTasks.length,
-                  itemBuilder: (context, index) {
-                    final task = filteredTasks[index];
-                    return TaskCard(
-                      task: task,
-                      onTap: () => showTaskDetailsBottomSheet(context, task),
+                  if (snapshot.hasError) {
+                    return LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Center(
+                            child: Text(
+                              "Error fetching tasks",
+                              style: TextStyle(color: appColors.textPrimary),
+                            ),
+                          ),
+                        ),
+                      ),
                     );
-                  },
-                );
-              },
+                  }
+
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: const TaskEmptyState(),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Map Firestore Documents to List
+                  final allTasks = snapshot.data!.docs.map((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    data['id'] = doc.id;
+                    return data;
+                  }).toList();
+
+                  // Apply Filter
+                  final filteredTasks = selectedFilter == "All"
+                      ? allTasks
+                      : allTasks
+                          .where((task) => task["status"] == selectedFilter)
+                          .toList();
+
+                  if (filteredTasks.isEmpty) {
+                    return LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: const TaskEmptyState(),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+                    itemCount: filteredTasks.length,
+                    itemBuilder: (context, index) {
+                      final task = filteredTasks[index];
+                      return TaskCard(
+                        task: task,
+                        onTap: () => showTaskDetailsBottomSheet(context, task),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         ],

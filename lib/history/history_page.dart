@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../core/services/attendance_service.dart';
 import '../core/utils/attendance_rules.dart';
+import '../core/utils/ui_helpers.dart';
 import 'widgets/attendance_history_tile.dart';
 
 // Re-exports for backwards compatibility
@@ -24,10 +25,10 @@ class _HistoryPageState extends State<HistoryPage>
       'date': '24 Jan 2026',
       'day': 'Friday',
       'inTime': '10:15 AM',
-      'outTime': '06:30 PM',
+      'outTime': '07:00 PM',
       'totalHours': '08h 00m',
       'breakTime': '30m',
-      'standardTime': '08h 00m',
+      'standardTime': '08h 30m',
       'extraTime': '+00h 00m',
       'hasOvertime': false,
       'status': 'FULL DAY',
@@ -36,10 +37,10 @@ class _HistoryPageState extends State<HistoryPage>
       'date': '23 Jan 2026',
       'day': 'Thursday',
       'inTime': '11:00 AM',
-      'outTime': '06:30 PM',
+      'outTime': '07:00 PM',
       'totalHours': '07h 15m',
       'breakTime': '15m',
-      'standardTime': '08h 00m',
+      'standardTime': '08h 30m',
       'extraTime': '+00h 00m',
       'hasOvertime': false,
       'status': 'HALF DAY',
@@ -51,7 +52,7 @@ class _HistoryPageState extends State<HistoryPage>
       'outTime': '07:30 PM',
       'totalHours': '08h 35m',
       'breakTime': '35m',
-      'standardTime': '08h 00m',
+      'standardTime': '08h 30m',
       'extraTime': '+01h 00m',
       'hasOvertime': true,
       'status': 'FULL DAY',
@@ -63,7 +64,7 @@ class _HistoryPageState extends State<HistoryPage>
       'outTime': '-- : --',
       'totalHours': '00h 00m',
       'breakTime': '0m',
-      'standardTime': '08h 00m',
+      'standardTime': '08h 30m',
       'extraTime': '+00h 00m',
       'hasOvertime': false,
       'status': 'Leave',
@@ -75,7 +76,7 @@ class _HistoryPageState extends State<HistoryPage>
       'outTime': '-- : --',
       'totalHours': '00h 00m',
       'breakTime': '0m',
-      'standardTime': '08h 00m',
+      'standardTime': '08h 30m',
       'extraTime': '+00h 00m',
       'hasOvertime': false,
       'status': 'Absent',
@@ -101,6 +102,18 @@ class _HistoryPageState extends State<HistoryPage>
       setState(() {
         _employeeId = empId;
       });
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    try {
+      await _resolveEmpId();
+      await AttendanceService.instance.refreshAttendanceHistory(_employeeId);
+    } catch (e) {
+      debugPrint('History refresh error: $e');
+      if (mounted) {
+        UIHelpers.showRefreshErrorSnackBar(context);
+      }
     }
   }
 
@@ -188,10 +201,16 @@ class _HistoryPageState extends State<HistoryPage>
 
             return Skeletonizer(
               enabled: isLoading,
-              child: SingleChildScrollView(
-                physics: BouncingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(13, 0, 18, 25),
-                child: Column(
+              child: RefreshIndicator(
+                onRefresh: _onRefresh,
+                color: theme.colorScheme.primary,
+                backgroundColor: theme.cardColor,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(13, 0, 18, 25),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ListView.separated(
@@ -211,7 +230,8 @@ class _HistoryPageState extends State<HistoryPage>
                   ],
                 ),
               ),
-            );
+            ),
+          );
           },
         ),
       ),

@@ -16,6 +16,28 @@ class UIHelpers {
     debugPrint('[ERROR] $message');
   }
 
+  /// Displays a user-friendly floating SnackBar when a pull-to-refresh action fails.
+  static void showRefreshErrorSnackBar(BuildContext context, [String? message]) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message ?? 'Unable to refresh data. Please try again.',
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor: const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   /// Shows a confirmation dialog with dynamic theme styling.
   static Future<bool?> showConfirmationDialog({
     required BuildContext context,

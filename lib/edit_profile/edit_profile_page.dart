@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
@@ -29,7 +30,8 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
-  final User? user = FirebaseAuth.instance.currentUser;
+  User? get user =>
+      Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
   final _formKey = GlobalKey<FormState>();
 
   late TextEditingController _nameController;
@@ -120,7 +122,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   // ---------------- FIRESTORE SE DATA LOAD KARNA ----------------
   Future<void> _loadProfile() async {
     try {
-      final currentUser = FirebaseAuth.instance.currentUser;
+      final currentUser = user;
 
       if (currentUser == null) {
         if (mounted) {

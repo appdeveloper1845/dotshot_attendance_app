@@ -125,12 +125,18 @@ class CalendarGridView extends StatelessWidget {
               final day = index - offset + 1;
               final dayInfo = monthData[day];
               final selectable = isDaySelectable?.call(day) ?? true;
+              final now = DateTime.now();
+              final isCurrentMonth = selectedMonth.year == now.year &&
+                  selectedMonth.month == now.month;
+              final isToday = dayInfo?.isToday ??
+                  (isCurrentMonth && day == now.day);
               return CalendarDayCell(
                 day: day,
                 info: dayInfo,
                 isSelected: _effectiveSelectedDays.contains(day),
                 isSelectable: selectable,
                 isLeaveMode: isLeaveMode,
+                isToday: isToday,
                 onTap: () => onDaySelected(day),
               );
             },

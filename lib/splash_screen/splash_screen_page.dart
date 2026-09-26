@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
-import '../core/constants/app_constants.dart';
 import '../core/models/app_control_config.dart';
 import '../core/services/notification_service.dart';
 import '../core/services/remote_control_service.dart';
@@ -270,12 +269,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
     final Color orange = AppColors.primary;
 
-    // Matches Home Page logo asset selection logic exactly
-    final String logoPath = isDark
-        ? AppConstants.lightLogoImage
-        : AppConstants.darkLogoImage;
-
-    // Responsive dimensions maintaining the original 1:1 aspect ratio of img_1.png
+    // Responsive dimensions maintaining the original 1:1 aspect ratio of images.png
     final double logoSize = (size.width * 0.46).clamp(160.0, 220.0);
     return Scaffold(
       backgroundColor: backgroundColor,
@@ -286,7 +280,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
             top: -size.width * 0.2,
             right: -size.width * 0.2,
             child: AnimatedBuilder(
-              animation: _pulseController,
+              animation: _pulseAnimation,
               builder: (context, child) {
                 return Container(
                   width: size.width * 0.9,
@@ -294,6 +288,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
+                      radius: 0.5 + (_pulseAnimation.value / 200),
                       colors: [
                         orange.withValues(
                           alpha: isDark ? 0.18 : 0.10,
@@ -343,55 +338,16 @@ class _SplashScreenPageState extends State<SplashScreenPage>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AnimatedBuilder(
-                      animation: _pulseAnimation,
-                      builder: (context, child) {
-                        return Container(
-                          width: logoSize,
-                          height: logoSize,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF334155)
-                                  : const Color(0xFFE2E8F0),
-                              width: 1.2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: isDark ? 0.35 : 0.08,
-                                ),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                              BoxShadow(
-                                color: orange.withValues(
-                                  alpha: isDark ? 0.15 : 0.08,
-                                ),
-                                blurRadius: _pulseAnimation.value,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.all(12),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Center(
-                              child: Image.asset(
-                                logoPath,
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Icon(
-                                    Icons.camera_rounded,
-                                    color: colorScheme.onSurface,
-                                    size: 44,
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
+                    Image.asset(
+                      'assets/images/images.png',
+                      width: logoSize,
+                      height: logoSize,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Icon(
+                          Icons.camera_rounded,
+                          color: colorScheme.onSurface,
+                          size: 44,
                         );
                       },
                     ),

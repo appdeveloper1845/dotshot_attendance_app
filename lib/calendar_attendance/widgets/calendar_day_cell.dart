@@ -8,6 +8,7 @@ class CalendarDayCell extends StatelessWidget {
   final bool isSelected;
   final bool isSelectable;
   final bool isLeaveMode;
+  final bool isToday;
   final VoidCallback onTap;
 
   const CalendarDayCell({
@@ -17,6 +18,7 @@ class CalendarDayCell extends StatelessWidget {
     required this.isSelected,
     this.isSelectable = true,
     this.isLeaveMode = false,
+    this.isToday = false,
     required this.onTap,
   });
 
@@ -30,11 +32,18 @@ class CalendarDayCell extends StatelessWidget {
     final bool hasRecord = status != null && status != 'upcoming';
 
     // Disabled state determination in leave mode
-    final bool isDisabledInLeaveMode = isLeaveMode && !isSelectable;
+    final bool isDisabledInLeaveMode =
+        isLeaveMode && !isSelectable && !hasRecord && !isToday;
 
     // Background color
     final Color cellColor;
-    if (isSelected) {
+    if (isToday) {
+      // Dynamic highlight background for today's date
+      // Preserves Present, Half Day, Absent, or Week Off status colors
+      cellColor = hasRecord
+          ? statusColor.withValues(alpha: isDark ? 0.22 : 0.16)
+          : appColors.primary.withValues(alpha: isDark ? 0.20 : 0.12);
+    } else if (isSelected) {
       cellColor = appColors.primary;
     } else if (isDisabledInLeaveMode) {
       cellColor = isDark
@@ -52,12 +61,18 @@ class CalendarDayCell extends StatelessWidget {
 
     // Border styling
     final Border border;
-    if (isSelected) {
+    if (isToday) {
+      // Prominent highlight border for today's date in both Light and Dark mode
+      border = Border.all(
+        color: appColors.primary,
+        width: isSelected ? 2.4 : 2.0,
+      );
+    } else if (isSelected) {
       border = Border.all(
         color: isLeaveMode
             ? Colors.white.withValues(alpha: 0.9)
             : appColors.primary,
-        width: isLeaveMode ? 2.0 : 1.8,
+        width: 2.0,
       );
     } else if (isDisabledInLeaveMode) {
       border = Border.all(
@@ -85,9 +100,37 @@ class CalendarDayCell extends StatelessWidget {
       );
     }
 
+    // Box shadows / glow
+    final List<BoxShadow>? shadows;
+    if (isToday) {
+      // Warm accent ambient glow for today's date in both Light and Dark mode
+      shadows = [
+        BoxShadow(
+          color: appColors.primary.withValues(alpha: isDark ? 0.35 : 0.22),
+          blurRadius: isSelected ? 10 : 8,
+          spreadRadius: isSelected ? 1.0 : 0.5,
+          offset: const Offset(0, 1),
+        ),
+      ];
+    } else if (isSelected) {
+      shadows = [
+        BoxShadow(
+          color: appColors.primary.withValues(alpha: 0.45),
+          blurRadius: isLeaveMode ? 10 : 8,
+          spreadRadius: isLeaveMode ? 1 : 0,
+          offset: const Offset(0, 2),
+        ),
+      ];
+    } else {
+      shadows = null;
+    }
+
     // Text color
     final Color textColor;
-    if (isSelected) {
+    if (isToday) {
+      // When today has an attendance record (e.g. green for present), use status color; otherwise primary accent
+      textColor = hasRecord ? statusColor : appColors.primary;
+    } else if (isSelected) {
       textColor = Colors.white;
     } else if (isDisabledInLeaveMode) {
       textColor = appColors.textMuted.withValues(alpha: 0.35);
@@ -115,16 +158,7 @@ class CalendarDayCell extends StatelessWidget {
             color: cellColor,
             borderRadius: BorderRadius.circular(12),
             border: border,
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: appColors.primary.withValues(alpha: 0.45),
-                      blurRadius: isLeaveMode ? 10 : 8,
-                      spreadRadius: isLeaveMode ? 1 : 0,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
+            boxShadow: shadows,
           ),
           child: Stack(
             alignment: Alignment.center,
@@ -134,7 +168,7 @@ class CalendarDayCell extends StatelessWidget {
                   '$day',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: isToday ? FontWeight.w900 : FontWeight.bold,
                     color: textColor,
                     decoration: isDisabledInLeaveMode
                         ? TextDecoration.lineThrough

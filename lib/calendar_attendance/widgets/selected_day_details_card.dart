@@ -124,43 +124,80 @@ class SelectedDayDetailsCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${info.day} ${CalendarAttendanceUtils.getMonthName(info.date)} ${info.date.year} • ${CalendarAttendanceUtils.getWeekdayName(info.date)}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: appColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${info.day} ${CalendarAttendanceUtils.getMonthName(info.date)} ${info.date.year} • ${CalendarAttendanceUtils.getWeekdayName(info.date)}',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: appColors.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (info.isToday) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: appColors.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: appColors.primary.withValues(alpha: 0.4),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              'TODAY',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: appColors.primary,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 3),
                     Row(
                       children: [
                         Text(
                           rec != null && rec.isCheckedIn && rec.isCompleted
-                              ? (rec.isFullDay ? 'FULL DAY' : 'HALF DAY')
-                              : CalendarAttendanceUtils.getStatusName(status)
-                                  .toUpperCase(),
+                              ? (status == 'present' || rec.isFullDay
+                                  ? 'FULL DAY'
+                                  : 'HALF DAY')
+                              : (info.isToday && (rec == null || !rec.isCheckedIn)
+                                  ? 'NOT CHECKED IN'
+                                  : CalendarAttendanceUtils.getStatusName(status)
+                                      .toUpperCase()),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.3,
-                            color: color,
+                            color: info.isToday && (rec == null || !rec.isCheckedIn)
+                                ? appColors.textMuted
+                                : color,
                           ),
                         ),
-                        if (status == 'half_day' ||
-                            (rec != null &&
-                                rec.isCompleted &&
-                                rec.isHalfDay)) ...[
+                        if (status == 'half_day' &&
+                            (!info.isToday || (rec != null && rec.isCompleted))) ...[
                           const SizedBox(width: 6),
                           Text(
                             rec?.checkInTime != null &&
                                     AttendanceRules.isLateCheckIn(
                                         rec!.checkInTime!)
-                                ? '(Late Check-In > 10:40)'
+                                ? '(Late Check-In > 10:45)'
                                 : (rec?.checkOutTime != null &&
                                         AttendanceRules.isEarlyCheckOut(
                                             rec!.checkOutTime!)
-                                    ? '(Early Out < 18:30)'
+                                    ? '(Early Out < 07:00 PM)'
                                     : '(Partial Day)'),
                             style: TextStyle(
                               fontSize: 10.5,
@@ -300,7 +337,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                   color: AppColors.orange,
                   isHighlight: (rec?.overtimeDuration.inMinutes ?? 0) > 0,
                   subtitle: (rec?.overtimeDuration.inMinutes ?? 0) > 0
-                      ? 'Past 06:30 PM'
+                      ? 'Past 07:00 PM'
                       : 'No overtime',
                   subtitleColor:
                       (rec?.overtimeDuration.inMinutes ?? 0) > 0
@@ -309,7 +346,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                 ),
               ],
             ),
-            // Extra Time / Overtime Indicator if user worked after 06:30 PM
+            // Extra Time / Overtime Indicator if user worked after 07:00 PM
             if ((rec?.overtimeDuration.inMinutes ?? 0) > 0) ...[
               const SizedBox(height: 12),
               Container(
@@ -333,7 +370,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Extra Time / Overtime: ${rec!.formattedOvertime} worked after 06:30 PM',
+                        'Extra Time / Overtime: ${rec!.formattedOvertime} worked after 07:00 PM',
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -351,23 +388,32 @@ class SelectedDayDetailsCard extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: appColors.red.withValues(alpha: isDark ? 0.10 : 0.06),
+                color: (info.isToday ? appColors.primary : appColors.red)
+                    .withValues(alpha: isDark ? 0.10 : 0.06),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: appColors.red.withValues(alpha: 0.2),
+                  color: (info.isToday ? appColors.primary : appColors.red)
+                      .withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded,
-                      size: 16, color: appColors.red),
+                  Icon(
+                    info.isToday
+                        ? Icons.access_time_rounded
+                        : Icons.info_outline_rounded,
+                    size: 16,
+                    color: info.isToday ? appColors.primary : appColors.red,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'No check-in recorded for this working day.',
+                      info.isToday
+                          ? 'No check-in recorded for today yet.'
+                          : 'No check-in recorded for this working day.',
                       style: TextStyle(
                         fontSize: 12,
-                        color: appColors.red,
+                        color: info.isToday ? appColors.primary : appColors.red,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

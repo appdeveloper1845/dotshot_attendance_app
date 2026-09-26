@@ -2,7 +2,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'core/controllers/theme_controller.dart';
 import 'core/theme/app_theme.dart';
+import 'services/network_connectivity_service.dart';
 import 'services/notification_service.dart';
+import 'services/widgets/network_connectivity_wrapper.dart';
 import 'splash_screen/splash_screen_page.dart';
 
 
@@ -10,6 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   await NotificationService.instance.initialize();
+  await NetworkConnectivityService.instance.initialize();
   runApp(const MyApp());
 }
 
@@ -30,7 +33,12 @@ class MyApp extends StatelessWidget {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: themeController.themeMode,
-            home: SplashScreenPage(),
+            builder: (context, child) {
+              return NetworkConnectivityWrapper(
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: const SplashScreenPage(),
           );
         },
       ),

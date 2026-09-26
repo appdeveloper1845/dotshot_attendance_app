@@ -10,6 +10,7 @@ import '../core/services/attendance_service.dart';
 import '../core/services/location_service.dart';
 import '../core/services/notification_service.dart';
 import '../core/utils/attendance_rules.dart';
+import '../core/utils/ui_helpers.dart';
 import '../face_registration/face_registration_page.dart';
 import '../face_scanner_page.dart';
 import 'dialogs/auth_failed_dialog.dart';
@@ -61,7 +62,7 @@ class _HomePageState extends State<HomePage> {
   String _currentEmployeeId = 'EMP001';
   String _currentEmployeeName = 'Employee';
   String _attendanceStatus = 'Not Checked In';
-  String _recordedWorkingHours = '0h 0m';
+  String _recordedWorkingHours = '00h 00m';
   bool _hasRegisteredFace = false;
   bool _isAttendanceLoading = true;
 
@@ -94,7 +95,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _initAttendanceSync() async {
+  Future<bool> _initAttendanceSync() async {
     try {
       final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
       final empName =
@@ -129,11 +130,20 @@ class _HomePageState extends State<HomePage> {
               });
             }
           });
+      return true;
     } catch (e) {
       debugPrint('Attendance sync error: $e');
       if (mounted) {
         setState(() => _isAttendanceLoading = false);
       }
+      return false;
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    final success = await _initAttendanceSync();
+    if (!success && mounted) {
+      UIHelpers.showRefreshErrorSnackBar(context);
     }
   }
 
@@ -143,7 +153,7 @@ class _HomePageState extends State<HomePage> {
       _workState = WorkState.initial;
       _workSeconds = 0;
       _attendanceStatus = 'Not Checked In';
-      _recordedWorkingHours = '0h 0m';
+      _recordedWorkingHours = '00h 00m';
       _checkInTime = null;
       _checkOutTime = null;
       _stopTimer();
@@ -627,10 +637,16 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: const PunchAppBar(),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          child: Column(
+        child: RefreshIndicator(
+          onRefresh: _onRefresh,
+          color: AppColors.primary,
+          backgroundColor: Theme.of(context).cardColor,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
 
@@ -691,8 +707,9 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   @override
   void dispose() {

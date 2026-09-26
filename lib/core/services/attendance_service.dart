@@ -106,8 +106,8 @@ class AttendanceRecord {
     this.standardWorkingMinutes = AttendanceRules.standardWorkingMinutes,
     this.extraTimeMinutes = 0,
     this.extraTime = '+00h 00m',
-    this.officeStartTime = '10:30 AM',
-    this.officeEndTime = '06:30 PM',
+    this.officeStartTime = AttendanceRules.officeStartTimeFormatted,
+    this.officeEndTime = AttendanceRules.officeEndTimeFormatted,
     this.lastBreakStart,
     this.lastBreakEnd,
     this.leaveType,
@@ -158,7 +158,7 @@ class AttendanceRecord {
   /// Extra break duration beyond 45 minutes
   Duration get extraBreakDuration => Duration(minutes: extraBreakMinutes);
 
-  /// Overtime duration worked after 06:30 PM
+  /// Overtime duration worked after 07:00 PM
   Duration get overtimeDuration {
     if (checkOutTime != null) {
       return AttendanceRules.calculateOvertime(checkOutTime!);
@@ -181,7 +181,7 @@ class AttendanceRecord {
   /// Whether attendance resulted in half day
   bool get isHalfDay => status.toUpperCase() == AttendanceRules.statusHalfDay;
 
-  /// Formatted working hours vs standard 8 hours slash display: "07h 30m / 08h 00m"
+  /// Formatted working hours vs standard shift slash display: "07h 30m / 08h 30m"
   String get slashWorkingTimeDisplay {
     final workStr = AttendanceRules.formatDurationHoursMinutes(
       effectiveWorkingDuration,
@@ -300,8 +300,10 @@ class AttendanceRecord {
           AttendanceRules.standardWorkingMinutes,
       extraTimeMinutes: overtimeMins,
       extraTime: overtimeStr,
-      officeStartTime: data['officeStartTime']?.toString() ?? '10:30 AM',
-      officeEndTime: data['officeEndTime']?.toString() ?? '06:30 PM',
+      officeStartTime: data['officeStartTime']?.toString() ??
+          AttendanceRules.officeStartTimeFormatted,
+      officeEndTime: data['officeEndTime']?.toString() ??
+          AttendanceRules.officeEndTimeFormatted,
       lastBreakStart: parseTimestamp(data['lastBreakStart']),
       lastBreakEnd: parseTimestamp(data['lastBreakEnd']),
       leaveType: data['leaveType']?.toString(),
@@ -954,8 +956,8 @@ class AttendanceService {
       'breaks': [],
       'breakSessions': [],
       'isOnBreak': false,
-      'officeStartTime': '10:30 AM',
-      'officeEndTime': '06:30 PM',
+      'officeStartTime': AttendanceRules.officeStartTimeFormatted,
+      'officeEndTime': AttendanceRules.officeEndTimeFormatted,
       'standardWorkingMinutes': AttendanceRules.standardWorkingMinutes,
       'breakMinutes': 0,
       'totalBreakMinutes': 0,
@@ -980,7 +982,7 @@ class AttendanceService {
       date: today,
       checkInTime: checkInNow,
       checkOutTime: null,
-      workingHours: '0h 0m',
+      workingHours: '00h 00m',
       status: AttendanceRules.statusWorking,
       checkInLatitude: locationResult.latitude,
       checkInLongitude: locationResult.longitude,
@@ -991,8 +993,8 @@ class AttendanceService {
       standardWorkingMinutes: AttendanceRules.standardWorkingMinutes,
       extraTimeMinutes: 0,
       extraTime: '+00h 00m',
-      officeStartTime: '10:30 AM',
-      officeEndTime: '06:30 PM',
+      officeStartTime: AttendanceRules.officeStartTimeFormatted,
+      officeEndTime: AttendanceRules.officeEndTimeFormatted,
     );
 
     return AttendanceActionResult.ok(
@@ -1018,7 +1020,7 @@ class AttendanceService {
   // 10. Auto-close any active break session
   // 11. Calculate total break duration and net working hours
   // 12. Calculate final status (FULL DAY vs HALF DAY) via AttendanceRules
-  // 13. Calculate overtime worked after 06:30 PM
+  // 13. Calculate overtime worked after 07:00 PM
   // 14. Update Firestore and return structured AttendanceActionResult
   // ===========================================================================
   Future<AttendanceActionResult> performCheckOut({
@@ -1166,14 +1168,14 @@ class AttendanceService {
     );
 
     // Final status using centralized rules:
-    // Check-In <= 10:50 AM AND Check-Out >= 06:30 PM -> FULL DAY
+    // Check-In <= 10:45 AM AND Check-Out >= 07:00 PM -> FULL DAY
     // If either condition fails -> HALF DAY
     final String finalStatus = AttendanceRules.calculateFinalStatus(
       checkInTime: checkInTime,
       checkOutTime: checkOutTime,
     );
 
-    // Overtime calculated strictly after 06:30 PM
+    // Overtime calculated strictly after 07:00 PM
     final Duration overtime = AttendanceRules.calculateOvertime(checkOutTime);
     final String overtimeStr = AttendanceRules.formatOvertime(overtime);
 
@@ -1193,8 +1195,8 @@ class AttendanceService {
       'extraTimeMinutes': overtime.inMinutes,
       'overtimeMinutes': overtime.inMinutes,
       'extraTime': overtimeStr,
-      'officeStartTime': '10:30 AM',
-      'officeEndTime': '06:30 PM',
+      'officeStartTime': AttendanceRules.officeStartTimeFormatted,
+      'officeEndTime': AttendanceRules.officeEndTimeFormatted,
       'standardWorkingMinutes': AttendanceRules.standardWorkingMinutes,
       'breaks': updatedBreaks.map((b) => b.toMap()).toList(),
       'breakSessions': updatedBreaks.map((b) => b.toMap()).toList(),
@@ -1224,8 +1226,8 @@ class AttendanceService {
       standardWorkingMinutes: AttendanceRules.standardWorkingMinutes,
       extraTimeMinutes: overtime.inMinutes,
       extraTime: overtimeStr,
-      officeStartTime: '10:30 AM',
-      officeEndTime: '06:30 PM',
+      officeStartTime: AttendanceRules.officeStartTimeFormatted,
+      officeEndTime: AttendanceRules.officeEndTimeFormatted,
     );
 
     final String overtimeSummary = overtime.inMinutes > 0
@@ -1796,6 +1798,30 @@ class AttendanceService {
           list.sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
           return list;
         });
+  }
+
+  /// Explicitly re-fetch attendance records from server to refresh local Firestore cache
+  Future<void> refreshAttendanceHistory([String? employeeId]) async {
+    if (Firebase.apps.isEmpty) return;
+    final user = _auth.currentUser;
+    final cleanEmpId = employeeId?.trim() ?? '';
+    Query query = _firestore.collection('attendance');
+    if (user != null) {
+      query = query.where('uid', isEqualTo: user.uid);
+    } else if (cleanEmpId.isNotEmpty) {
+      query = query.where('employeeId', isEqualTo: cleanEmpId);
+    }
+    await query.get(const GetOptions(source: Source.serverAndCache));
+  }
+
+  /// Explicitly re-fetch leave requests from server to refresh local Firestore cache
+  Future<void> refreshLeaveRequests(String employeeId) async {
+    if (Firebase.apps.isEmpty) return;
+    final cleanEmpId = employeeId.trim();
+    await _firestore
+        .collection('leave_requests')
+        .where('employeeId', isEqualTo: cleanEmpId)
+        .get(const GetOptions(source: Source.serverAndCache));
   }
 
   static String _formatTimeOnly(DateTime dt) {

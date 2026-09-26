@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/ui_helpers.dart';
 import '../services/notification_service.dart';
 import 'models/day_attendance_info.dart';
 import 'sheets/edit_leave_bottom_sheet.dart';
@@ -64,6 +65,20 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         _employeeId = empId;
         _isLoadingEmployee = false;
       });
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    try {
+      await Future.wait([
+        AttendanceService.instance.refreshAttendanceHistory(_employeeId),
+        AttendanceService.instance.refreshLeaveRequests(_employeeId),
+      ]);
+    } catch (e) {
+      debugPrint('Calendar refresh error: $e');
+      if (mounted) {
+        UIHelpers.showRefreshErrorSnackBar(context);
+      }
     }
   }
 
@@ -177,7 +192,14 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
         _selectedMonth.month + value,
       );
       if (!_isLeaveRequestMode) {
-        _selectedDay = null;
+        final now = DateTime.now();
+        if (_selectedMonth.year == now.year &&
+            _selectedMonth.month == now.month &&
+            now.weekday != DateTime.sunday) {
+          _selectedDay = now.day;
+        } else {
+          _selectedDay = null;
+        }
       }
       _calendarController.reset();
       _calendarController.forward();
@@ -446,11 +468,17 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                         .toSet()
                     : (_selectedDay != null ? {_selectedDay!} : <int>{});
 
-                return SingleChildScrollView(
-                  controller: _scrollController,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
-                  child: Column(
+                return RefreshIndicator(
+                  onRefresh: _onRefresh,
+                  color: appColors.primary,
+                  backgroundColor: theme.cardColor,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Top Statistics Badges
@@ -533,7 +561,8 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                         ),
                     ],
                   ),
-                );
+                ),
+              );
               },
             );
           },

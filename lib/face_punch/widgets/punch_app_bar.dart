@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../notifications/notifications_page.dart';
 
@@ -14,60 +13,27 @@ class PunchAppBar extends StatelessWidget implements PreferredSizeWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final appColors = context.appColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final logoPath = isDark
-        ? AppConstants.lightLogoImage
-        : AppConstants.darkLogoImage;
 
     return AppBar(
       automaticallyImplyLeading: false,
-
       backgroundColor: theme.appBarTheme.backgroundColor ??
           theme.scaffoldBackgroundColor,
-
       elevation: 0,
       scrolledUnderElevation: 0,
-
       centerTitle: false,
       titleSpacing: 16,
-      title: Container(
-        height: 44,
-        width: 44,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: isDark ? const Color(0xFF334155) : appColors.border,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: isDark ? 0.30 : 0.05,
-              ),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Center(
-            child: Image.asset(
-              logoPath,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return Icon(
-                  Icons.camera_rounded,
-                  size: 24,
-                  color: colorScheme.onSurface,
-                );
-              },
-            ),
-          ),
-        ),
+      title: Image.asset(
+        'assets/images/images.png',
+        height: 42,
+        width: 42,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) {
+          return Icon(
+            Icons.camera_rounded,
+            size: 24,
+            color: colorScheme.onSurface,
+          );
+        },
       ),
       
       actions: [

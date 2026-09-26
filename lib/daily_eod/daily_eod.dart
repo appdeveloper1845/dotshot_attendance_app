@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/controllers/eod_controller.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/ui_helpers.dart';
 import 'sheets/eod_bottom_sheet.dart';
 import 'widgets/eod_card.dart';
 import 'widgets/eod_empty_state.dart';
@@ -30,6 +31,26 @@ class _UpdatePageState extends State<UpdatePage> {
     if (Firebase.apps.isNotEmpty) {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       EodController.instance.syncWithUser(uid);
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (uid != null) {
+          await FirebaseFirestore.instance
+              .collection('eod_reports')
+              .where('userId', isEqualTo: uid)
+              .get(const GetOptions(source: Source.serverAndCache));
+          EodController.instance.syncWithUser(uid);
+        }
+      }
+    } catch (e) {
+      debugPrint('EOD refresh error: $e');
+      if (mounted) {
+        UIHelpers.showRefreshErrorSnackBar(context);
+      }
     }
   }
 
@@ -120,105 +141,158 @@ class _UpdatePageState extends State<UpdatePage> {
         ),
       ),
       body: SafeArea(
-        child: (Firebase.apps.isNotEmpty && currentUserId == null)
-            ? const EodEmptyState(
-                title: 'Not Signed In',
-                message: 'Please sign in to view your daily EOD reports',
-              )
-            : (Firebase.apps.isEmpty)
-                ? ListenableBuilder(
-                    listenable: EodController.instance,
-                    builder: (context, _) {
-                      final reports = EodController.instance.reports;
-                      if (reports.isEmpty) {
-                        return const EodEmptyState();
-                      }
-                      return ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
-                        itemCount: reports.length,
-                        itemBuilder: (context, index) {
-                          final reportData = reports[index];
-                          final docId = reportData['docId']?.toString() ??
-                              'offline_$index';
-                          return EodCard(
-                            report: reportData,
-                            docId: docId,
-                            index: index,
-                          );
-                        },
-                      );
-                    },
-                  )
-                : StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance
-                        .collection('eod_reports')
-                        .where('userId', isEqualTo: currentUserId)
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const EodSkeletonList();
-                      }
-
-                      if (snapshot.hasError) {
-                        return Center(
-                          child: Text(
-                            'Error loading reports: ${snapshot.error}',
-                            style: TextStyle(
-                              color: context.appColors.textSecondary,
-                            ),
-                          ),
-                        );
-                      }
-
-                      final docs = List<QueryDocumentSnapshot>.from(
-                        snapshot.data?.docs ?? [],
-                      );
-
-                      if (docs.isEmpty) {
-                        return const EodEmptyState();
-                      }
-
-                      // Sort user reports: newest date first, then newest timestamp
-                      docs.sort((a, b) {
-                        final dataA = a.data() as Map<String, dynamic>;
-                        final dataB = b.data() as Map<String, dynamic>;
-                        final dateA = dataA['date']?.toString() ?? '';
-                        final dateB = dataB['date']?.toString() ?? '';
-                        final cmp = dateB.compareTo(dateA);
-                        if (cmp != 0) return cmp;
-
-                        final timeA =
-                            (dataA['createdAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            (dataA['updatedAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            0;
-                        final timeB =
-                            (dataB['createdAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            (dataB['updatedAt'] as Timestamp?)
-                                ?.millisecondsSinceEpoch ??
-                            0;
-                        return timeB.compareTo(timeA);
-                      });
-
-                      return ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
-                        itemCount: docs.length,
-                        itemBuilder: (context, index) {
-                          final doc = docs[index];
-                          final reportData = doc.data() as Map<String, dynamic>;
-                          return EodCard(
-                            report: reportData,
-                            docId: doc.id,
-                            index: index,
-                          );
-                        },
-                      );
-                    },
+        child: RefreshIndicator(
+          onRefresh: _onRefresh,
+          color: AppColors.primary,
+          backgroundColor: Theme.of(context).cardColor,
+          child: (Firebase.apps.isNotEmpty && currentUserId == null)
+              ? LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: const EodEmptyState(
+                        title: 'Not Signed In',
+                        message: 'Please sign in to view your daily EOD reports',
+                      ),
+                    ),
                   ),
+                )
+              : (Firebase.apps.isEmpty)
+                  ? ListenableBuilder(
+                      listenable: EodController.instance,
+                      builder: (context, _) {
+                        final reports = EodController.instance.reports;
+                        if (reports.isEmpty) {
+                          return LayoutBuilder(
+                            builder: (context, constraints) => SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: const EodEmptyState(),
+                              ),
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                          itemCount: reports.length,
+                          itemBuilder: (context, index) {
+                            final reportData = reports[index];
+                            final docId = reportData['docId']?.toString() ??
+                                'offline_$index';
+                            return EodCard(
+                              report: reportData,
+                              docId: docId,
+                              index: index,
+                            );
+                          },
+                        );
+                      },
+                    )
+                  : StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('eod_reports')
+                          .where('userId', isEqualTo: currentUserId)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const EodSkeletonList();
+                        }
+
+                        if (snapshot.hasError) {
+                          return SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            child: SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.7,
+                              child: Center(
+                                child: Text(
+                                  'Error loading reports: ${snapshot.error}',
+                                  style: TextStyle(
+                                    color: context.appColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        final docs = List<QueryDocumentSnapshot>.from(
+                          snapshot.data?.docs ?? [],
+                        );
+
+                        if (docs.isEmpty) {
+                          return LayoutBuilder(
+                            builder: (context, constraints) => SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: const EodEmptyState(),
+                              ),
+                            ),
+                          );
+                        }
+
+                        // Sort user reports: newest date first, then newest timestamp
+                        docs.sort((a, b) {
+                          final dataA = a.data() as Map<String, dynamic>;
+                          final dataB = b.data() as Map<String, dynamic>;
+                          final dateA = dataA['date']?.toString() ?? '';
+                          final dateB = dataB['date']?.toString() ?? '';
+                          final cmp = dateB.compareTo(dateA);
+                          if (cmp != 0) return cmp;
+
+                          final timeA =
+                              (dataA['createdAt'] as Timestamp?)
+                                  ?.millisecondsSinceEpoch ??
+                              (dataA['updatedAt'] as Timestamp?)
+                                  ?.millisecondsSinceEpoch ??
+                              0;
+                          final timeB =
+                              (dataB['createdAt'] as Timestamp?)
+                                  ?.millisecondsSinceEpoch ??
+                              (dataB['updatedAt'] as Timestamp?)
+                                  ?.millisecondsSinceEpoch ??
+                              0;
+                          return timeB.compareTo(timeA);
+                        });
+
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(13, 18, 18, 25),
+                          itemCount: docs.length,
+                          itemBuilder: (context, index) {
+                            final doc = docs[index];
+                            final reportData = doc.data() as Map<String, dynamic>;
+                            return EodCard(
+                              report: reportData,
+                              docId: doc.id,
+                              index: index,
+                            );
+                          },
+                        );
+                      },
+                    ),
+        ),
       ),
     );
   }

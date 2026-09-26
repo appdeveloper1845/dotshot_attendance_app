@@ -35,16 +35,29 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
     }
   }
 
+  Future<void> _onRefresh() async {
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: const CustomAppBar(title: 'Help & Support'),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(AppConstants.horizontalPadding),
-          child: Column(
+        child: RefreshIndicator(
+          onRefresh: _onRefresh,
+          color: AppColors.primary,
+          backgroundColor: Theme.of(context).cardColor,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            padding: const EdgeInsets.all(AppConstants.horizontalPadding),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Contact Cards Options
@@ -135,6 +148,7 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

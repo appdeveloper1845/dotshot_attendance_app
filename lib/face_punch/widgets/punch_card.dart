@@ -244,7 +244,10 @@ class PunchCard extends StatelessWidget {
                   isAttendanceLoading
                       ? '00h 00m'
                       : (workState == WorkState.completed
-                          ? (todayRecord?.workingHours ?? recordedWorkingHours)
+                          ? (todayRecord != null
+                              ? AttendanceRules.formatDurationHoursMinutes(
+                                  todayRecord!.effectiveWorkingDuration)
+                              : recordedWorkingHours)
                           : AttendanceRules.formatDurationHoursMinutes(
                               Duration(seconds: workSeconds),
                             )),
