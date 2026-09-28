@@ -59,7 +59,7 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext contextf) {
     final appColors = context.appColors;
     final isDark = context.isDark;
 
