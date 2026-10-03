@@ -43,9 +43,12 @@ class ChatMessage {
 
   Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'text': text,
+      'message': text,
       'senderId': senderId,
       'senderName': senderName,
+      'senderRole': 'employee',
       'timestamp': Timestamp.fromDate(timestamp),
       'status': status.name,
     };
@@ -57,28 +60,39 @@ class ChatMessage {
     String currentUserId,
   ) {
     final sender = map['senderId']?.toString() ?? '';
-    final dynamic rawTs = map['timestamp'];
+    final dynamic rawTs = map['timestamp'] ?? map['createdAt'];
     DateTime time = DateTime.now();
     if (rawTs is Timestamp) {
       time = rawTs.toDate();
+    } else if (rawTs is DateTime) {
+      time = rawTs;
+    } else if (rawTs is int) {
+      time = DateTime.fromMillisecondsSinceEpoch(rawTs);
     } else if (rawTs is String) {
       time = DateTime.tryParse(rawTs) ?? DateTime.now();
     }
 
     MessageStatus status = MessageStatus.sent;
-    final statusStr = map['status']?.toString();
+    final statusStr = map['status']?.toString().toLowerCase();
     if (statusStr != null) {
-      status = MessageStatus.values.firstWhere(
-        (e) => e.name == statusStr,
-        orElse: () => MessageStatus.sent,
-      );
+      if (statusStr.contains('read')) {
+        status = MessageStatus.read;
+      } else if (statusStr.contains('delivered')) {
+        status = MessageStatus.delivered;
+      } else {
+        status = MessageStatus.sent;
+      }
     }
+
+    final String textVal = (map['text'] ?? map['message'] ?? '').toString();
+    final String senderNameVal = map['senderName']?.toString() ??
+        (sender.toLowerCase() == 'admin' ? 'DotShot Admin' : 'Team Member');
 
     return ChatMessage(
       id: documentId,
-      text: map['text']?.toString() ?? '',
+      text: textVal,
       senderId: sender,
-      senderName: map['senderName']?.toString() ?? 'Team Member',
+      senderName: senderNameVal,
       timestamp: time,
       isMe: sender == currentUserId,
       status: status,

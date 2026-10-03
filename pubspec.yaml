@@ -99,7 +99,5 @@ flutter:
   assets:
     - assets/images/
     - assets/images/images.png
-    - all/images/dot_shot_logo.png
-    - all/images/black_logo.jpeg
     - assets/models/
     - assets/models/mobile_face_net.tflite

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/controllers/eod_controller.dart';
+import '../../core/services/attendance_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/notification_service.dart';
 import '../services/eod_service.dart';
@@ -127,9 +128,17 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
         return;
       }
 
+      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+      final empName = await AttendanceService.instance.resolveCurrentEmployeeName();
+
       final Map<String, dynamic> reportData = {
         'userId': uid ?? '',
         'uid': uid ?? '',
+        'employeeId': empId,
+        'empId': empId,
+        'employeeName': empName,
+        'Username': empName,
+        'name': empName,
         'project': project.toUpperCase(),
         'date': targetDate,
         'tasks': tasks,
@@ -140,6 +149,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
             ? 'No plan added.'
             : _tomorrowController.text.trim(),
         'hours': widget.initialData?['hours'] ?? '8.5 hrs',
+        'status': 'Submitted',
         'updatedAt': FieldValue.serverTimestamp(),
       };
 

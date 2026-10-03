@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/services/attendance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -58,6 +59,9 @@ class _AddTaskSheetState extends State<_AddTaskSheet> {
       final dateFormatted =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
+      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+      final empName = await AttendanceService.instance.resolveCurrentEmployeeName();
+
       if (Firebase.apps.isNotEmpty) {
         await FirebaseFirestore.instance.collection('tasks').add({
           'title': title,
@@ -67,10 +71,18 @@ class _AddTaskSheetState extends State<_AddTaskSheet> {
           'description': _descController.text.trim(),
           'priority': _selectedPriority,
           'status': 'Pending',
+          'isCompleted': false,
           'assignedTo': currentUserId ?? '',
+          'assignedToUid': currentUserId ?? '',
+          'assignedEmployeeId': empId,
+          'assignedEmployeeName': empName,
+          'userId': currentUserId ?? '',
           'assignedBy': 'Self',
+          'assignedByName': empName,
+          'assignedByUid': currentUserId ?? '',
           'dueDate': dateFormatted,
           'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
         });
       }
 

@@ -41,25 +41,92 @@ class UserProfileData {
       );
     }
 
-    final rawName = data['Username']?.toString().trim();
-    final rawDesignation = data['Designation']?.toString().trim();
-    final rawDepartment = data['Department']?.toString().trim();
-    final rawEmail = data['EmailAddress']?.toString().trim();
-    final rawPhone = data['MobileNumber']?.toString().trim();
-    final rawEmpId = (data['empId'] ?? data['employeeId'])?.toString().trim();
+    final rawName = (data['Username'] ??
+            data['username'] ??
+            data['name'] ??
+            data['fullName'] ??
+            data['displayName'] ??
+            data['employeeName'] ??
+            data['Name'])
+        ?.toString()
+        .trim();
 
-    final dynamic rawJoiningDate = data['joiningDate'] ?? data['JoiningDate'];
+    final rawDesignation = (data['Designation'] ??
+            data['designation'] ??
+            data['role'] ??
+            data['position'] ??
+            data['title'])
+        ?.toString()
+        .trim();
+
+    final rawDepartment = (data['Department'] ??
+            data['department'] ??
+            data['dept'])
+        ?.toString()
+        .trim();
+
+    final rawEmail = (data['EmailAddress'] ??
+            data['emailAddress'] ??
+            data['email'] ??
+            data['Email'] ??
+            data['mail'])
+        ?.toString()
+        .trim();
+
+    final rawPhone = (data['MobileNumber'] ??
+            data['mobileNumber'] ??
+            data['mobile'] ??
+            data['phoneNumber'] ??
+            data['phone'] ??
+            data['Phone'])
+        ?.toString()
+        .trim();
+
+    final rawEmpId = (data['empId'] ??
+            data['employeeId'] ??
+            data['EmpId'] ??
+            data['employee_id'] ??
+            data['id'])
+        ?.toString()
+        .trim();
+
+    final dynamic rawJoiningDate = data['joiningDate'] ??
+        data['JoiningDate'] ??
+        data['joining_date'] ??
+        data['joinDate'];
+
     final dynamic rawBirthday = data['birthday'] ??
         data['Birthday'] ??
         data['dateOfBirth'] ??
         data['dob'];
 
+    final rawPhoto = (data['photoUrl'] ??
+            data['photoURL'] ??
+            data['profileImage'] ??
+            data['profile_image'] ??
+            data['profilePicture'] ??
+            data['profile_picture'] ??
+            data['profilePic'] ??
+            data['profilePicUrl'] ??
+            data['avatarPath'] ??
+            data['avatarUrl'] ??
+            data['avatar'] ??
+            data['imageUrl'] ??
+            data['image'] ??
+            data['photo'])
+        ?.toString()
+        .trim();
+
+    final effectivePhoto = (rawPhoto != null && rawPhoto.isNotEmpty)
+        ? rawPhoto
+        : fallbackUser?.photoURL;
+
     return UserProfileData(
       name: (rawName != null && rawName.isNotEmpty)
           ? rawName
           : (fallbackUser?.displayName?.trim().isNotEmpty == true
-                ? fallbackUser!.displayName!.trim()
-                : 'User'),
+              ? fallbackUser!.displayName!.trim()
+              : 'User'),
       designation:
           (rawDesignation != null &&
               rawDesignation.isNotEmpty &&
@@ -77,10 +144,7 @@ class UserProfileData {
               rawDepartment != 'N/A')
           ? rawDepartment
           : '',
-      photoUrl:
-          data['photoUrl']?.toString() ??
-          data['profileImage']?.toString() ??
-          fallbackUser?.photoURL,
+      photoUrl: effectivePhoto,
       joiningDate: _formatDate(rawJoiningDate),
       birthday: _formatDate(rawBirthday),
     );
@@ -95,8 +159,29 @@ class UserProfileData {
       final year = date.year.toString();
       return '$day/$month/$year';
     }
+    if (dateData is DateTime) {
+      final day = dateData.day.toString().padLeft(2, '0');
+      final month = dateData.month.toString().padLeft(2, '0');
+      final year = dateData.year.toString();
+      return '$day/$month/$year';
+    }
+    if (dateData is int) {
+      final date = DateTime.fromMillisecondsSinceEpoch(dateData);
+      final day = date.day.toString().padLeft(2, '0');
+      final month = date.month.toString().padLeft(2, '0');
+      final year = date.year.toString();
+      return '$day/$month/$year';
+    }
     if (dateData is String && dateData.trim().isNotEmpty) {
-      return dateData.trim();
+      final str = dateData.trim();
+      final parsed = DateTime.tryParse(str);
+      if (parsed != null) {
+        final day = parsed.day.toString().padLeft(2, '0');
+        final month = parsed.month.toString().padLeft(2, '0');
+        final year = parsed.year.toString();
+        return '$day/$month/$year';
+      }
+      return str;
     }
     return 'N/A';
   }

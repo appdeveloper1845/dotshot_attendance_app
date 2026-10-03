@@ -139,38 +139,97 @@ class _EditProfilePageState extends State<EditProfilePage> {
       _phoneController.text = currentUser.phoneNumber ?? '';
 
       // Firestore document fetch karein
-      final DocumentSnapshot<Map<String, dynamic>> snapshot =
+      DocumentSnapshot<Map<String, dynamic>>? snapshot =
           await FirebaseFirestore.instance
               .collection('users')
               .doc(currentUser.uid)
               .get();
 
-      if (snapshot.exists) {
-        final Map<String, dynamic> data = snapshot.data() ?? {};
+      Map<String, dynamic> data = {};
+      if (snapshot.exists && snapshot.data() != null) {
+        data = snapshot.data()!;
+      } else {
+        // Fallback: Query by uid or email
+        final queryByUid = await FirebaseFirestore.instance
+            .collection('users')
+            .where('uid', isEqualTo: currentUser.uid)
+            .limit(1)
+            .get();
 
+        if (queryByUid.docs.isNotEmpty) {
+          data = queryByUid.docs.first.data();
+        } else if (currentUser.email != null && currentUser.email!.isNotEmpty) {
+          final queryByEmail = await FirebaseFirestore.instance
+              .collection('users')
+              .where('EmailAddress', isEqualTo: currentUser.email)
+              .limit(1)
+              .get();
+
+          if (queryByEmail.docs.isNotEmpty) {
+            data = queryByEmail.docs.first.data();
+          } else {
+            final queryByEmailLower = await FirebaseFirestore.instance
+                .collection('users')
+                .where('email', isEqualTo: currentUser.email)
+                .limit(1)
+                .get();
+            if (queryByEmailLower.docs.isNotEmpty) {
+              data = queryByEmailLower.docs.first.data();
+            }
+          }
+        }
+      }
+
+      if (data.isNotEmpty) {
         // Username
-        final String firestoreName = data['Username']?.toString().trim() ?? '';
+        final String firestoreName = (data['Username'] ??
+                data['username'] ??
+                data['name'] ??
+                data['fullName'] ??
+                data['displayName'] ??
+                data['employeeName'] ??
+                data['Name'])
+            ?.toString()
+            .trim() ??
+            '';
         if (firestoreName.isNotEmpty) {
           _nameController.text = firestoreName;
         }
 
         // Email
-        final String firestoreEmail =
-            data['EmailAddress']?.toString().trim() ?? '';
+        final String firestoreEmail = (data['EmailAddress'] ??
+                data['emailAddress'] ??
+                data['email'] ??
+                data['Email'] ??
+                data['mail'])
+            ?.toString()
+            .trim() ??
+            '';
         if (firestoreEmail.isNotEmpty) {
           _emailController.text = firestoreEmail;
         }
 
         // Mobile
-        final String firestoreMobile =
-            data['MobileNumber']?.toString().trim() ?? '';
+        final String firestoreMobile = (data['MobileNumber'] ??
+                data['mobileNumber'] ??
+                data['mobile'] ??
+                data['phoneNumber'] ??
+                data['phone'] ??
+                data['Phone'])
+            ?.toString()
+            .trim() ??
+            '';
         if (firestoreMobile.isNotEmpty) {
           _phoneController.text = firestoreMobile;
         }
 
         // Department
-        final String firestoreDepartment =
-            data['Department']?.toString().trim() ?? '';
+        final String firestoreDepartment = (data['Department'] ??
+                data['department'] ??
+                data['dept'])
+            ?.toString()
+            .trim() ??
+            '';
         if (firestoreDepartment.isNotEmpty) {
           if (!_departments.contains(firestoreDepartment)) {
             _departments.add(firestoreDepartment);
@@ -179,8 +238,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Designation
-        final String firestoreDesignation =
-            data['Designation']?.toString().trim() ?? '';
+        final String firestoreDesignation = (data['Designation'] ??
+                data['designation'] ??
+                data['role'] ??
+                data['position'] ??
+                data['title'])
+            ?.toString()
+            .trim() ??
+            '';
         if (firestoreDesignation.isNotEmpty) {
           if (!_designations.contains(firestoreDesignation)) {
             _designations.add(firestoreDesignation);
@@ -189,11 +254,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Joining Date Load Logic
-        final dynamic rawJoiningDate =
-            data['joiningDate'] ?? data['JoiningDate'];
+        final dynamic rawJoiningDate = data['joiningDate'] ??
+            data['JoiningDate'] ??
+            data['joining_date'] ??
+            data['joinDate'];
         if (rawJoiningDate != null) {
           if (rawJoiningDate is Timestamp) {
             _joiningDate = rawJoiningDate.toDate();
+          } else if (rawJoiningDate is DateTime) {
+            _joiningDate = rawJoiningDate;
+          } else if (rawJoiningDate is int) {
+            _joiningDate = DateTime.fromMillisecondsSinceEpoch(rawJoiningDate);
           } else if (rawJoiningDate is String) {
             final parsedDate = DateTime.tryParse(rawJoiningDate);
             if (parsedDate != null) {
@@ -203,14 +274,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Birthday Load Logic
-        final dynamic rawBirthday =
-            data['birthday'] ??
+        final dynamic rawBirthday = data['birthday'] ??
             data['Birthday'] ??
             data['dateOfBirth'] ??
             data['dob'];
         if (rawBirthday != null) {
           if (rawBirthday is Timestamp) {
             _birthdayDate = rawBirthday.toDate();
+            _isBirthdayLocked = true;
+          } else if (rawBirthday is DateTime) {
+            _birthdayDate = rawBirthday;
+            _isBirthdayLocked = true;
+          } else if (rawBirthday is int) {
+            _birthdayDate = DateTime.fromMillisecondsSinceEpoch(rawBirthday);
             _isBirthdayLocked = true;
           } else if (rawBirthday is String) {
             final parsedDate = DateTime.tryParse(rawBirthday);
@@ -222,8 +298,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         // Profile Photo URL
-        final String? firestorePhotoUrl =
-            data['photoUrl']?.toString() ?? data['profileImage']?.toString();
+        final String? firestorePhotoUrl = (data['photoUrl'] ??
+                data['photoURL'] ??
+                data['profileImage'] ??
+                data['profile_image'] ??
+                data['profilePicture'] ??
+                data['profile_picture'] ??
+                data['profilePic'] ??
+                data['profilePicUrl'] ??
+                data['avatarPath'] ??
+                data['avatarUrl'] ??
+                data['avatar'] ??
+                data['imageUrl'] ??
+                data['image'] ??
+                data['photo'])
+            ?.toString()
+            .trim();
+
         if (firestorePhotoUrl != null && firestorePhotoUrl.isNotEmpty) {
           _currentPhotoUrl = firestorePhotoUrl;
         } else if (currentUser.photoURL != null &&
@@ -329,10 +420,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       final Map<String, dynamic> updateData = {
         'Username': name,
+        'username': name,
+        'name': name,
         'EmailAddress': email,
+        'emailAddress': email,
+        'email': email,
         'MobileNumber': mobile,
+        'mobileNumber': mobile,
+        'phoneNumber': mobile,
+        'phone': mobile,
         'Department': _selectedDepartment ?? '',
+        'department': _selectedDepartment ?? '',
         'Designation': _selectedDesignation ?? '',
+        'designation': _selectedDesignation ?? '',
         'joiningDate': Timestamp.fromDate(_joiningDate),
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -344,7 +444,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       if (photoUrlToSave != null && photoUrlToSave.isNotEmpty) {
         updateData['photoUrl'] = photoUrlToSave;
+        updateData['photoURL'] = photoUrlToSave;
         updateData['profileImage'] = photoUrlToSave;
+        updateData['profile_image'] = photoUrlToSave;
       }
 
       // Firebase Firestore me data save karein

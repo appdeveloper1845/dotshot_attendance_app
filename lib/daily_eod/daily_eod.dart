@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/controllers/eod_controller.dart';
+import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/ui_helpers.dart';
 import 'sheets/eod_bottom_sheet.dart';
@@ -25,23 +26,55 @@ class UpdatePage extends StatefulWidget {
 }
 
 class _UpdatePageState extends State<UpdatePage> {
+  String _employeeId = '';
+  bool _isLoadingEmployee = true;
+
   @override
   void initState() {
     super.initState();
+    _initData();
+  }
+
+  Future<void> _initData() async {
+    final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
+    if (mounted) {
+      setState(() {
+        _employeeId = empId;
+        _isLoadingEmployee = false;
+      });
+    }
     if (Firebase.apps.isNotEmpty) {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       EodController.instance.syncWithUser(uid);
     }
   }
 
+  Filter? _buildEodFilter(String? currentUserId) {
+    if (currentUserId == null) return null;
+    if (_employeeId.isNotEmpty && _employeeId != currentUserId) {
+      return Filter.or(
+        Filter('userId', isEqualTo: currentUserId),
+        Filter('uid', isEqualTo: currentUserId),
+        Filter('employeeId', isEqualTo: _employeeId),
+        Filter('empId', isEqualTo: _employeeId),
+        Filter('userId', isEqualTo: _employeeId),
+      );
+    }
+    return Filter.or(
+      Filter('userId', isEqualTo: currentUserId),
+      Filter('uid', isEqualTo: currentUserId),
+    );
+  }
+
   Future<void> _onRefresh() async {
     try {
       if (Firebase.apps.isNotEmpty) {
         final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != null) {
+        final filter = _buildEodFilter(uid);
+        if (filter != null) {
           await FirebaseFirestore.instance
               .collection('eod_reports')
-              .where('userId', isEqualTo: uid)
+              .where(filter)
               .get(const GetOptions(source: Source.serverAndCache));
           EodController.instance.syncWithUser(uid);
         }
@@ -201,15 +234,17 @@ class _UpdatePageState extends State<UpdatePage> {
                         );
                       },
                     )
-                  : StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('eod_reports')
-                          .where('userId', isEqualTo: currentUserId)
-                          .snapshots(),
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return const EodSkeletonList();
-                        }
+                  : (_isLoadingEmployee || _buildEodFilter(currentUserId) == null)
+                      ? const EodSkeletonList()
+                      : StreamBuilder<QuerySnapshot>(
+                          stream: FirebaseFirestore.instance
+                              .collection('eod_reports')
+                              .where(_buildEodFilter(currentUserId)!)
+                              .snapshots(),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                              return const EodSkeletonList();
+                            }
 
                         if (snapshot.hasError) {
                           return SingleChildScrollView(

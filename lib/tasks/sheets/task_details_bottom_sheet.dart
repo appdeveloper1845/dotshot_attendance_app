@@ -57,6 +57,7 @@ class _TaskDetailsSheetState extends State<_TaskDetailsSheet> {
       if (taskId != null && taskId.isNotEmpty) {
         await FirebaseFirestore.instance.collection('tasks').doc(taskId).update({
           'status': newStatus,
+          'isCompleted': newStatus.toLowerCase() == 'completed',
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }

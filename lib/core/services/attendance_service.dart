@@ -1472,19 +1472,35 @@ class AttendanceService {
   }
 
   /// Stream date-wise attendance records for history
+  /// Stream date-wise attendance records for history
   Stream<List<AttendanceRecord>> watchAttendanceHistory([String? employeeId]) {
     if (Firebase.apps.isEmpty) return const Stream.empty();
     final user = _auth.currentUser;
     final cleanEmpId = employeeId?.trim() ?? '';
 
-    Query query = _firestore.collection('attendance');
-    if (user != null) {
-      query = query.where('uid', isEqualTo: user.uid);
+    Filter? queryFilter;
+    if (user != null && cleanEmpId.isNotEmpty && cleanEmpId != user.uid) {
+      queryFilter = Filter.or(
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
+    } else if (user != null) {
+      queryFilter = Filter.or(
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: user.uid),
+        Filter('empId', isEqualTo: user.uid),
+      );
     } else if (cleanEmpId.isNotEmpty) {
-      query = query.where('employeeId', isEqualTo: cleanEmpId);
+      queryFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
     }
 
-    return query.snapshots().map((snapshot) {
+    if (queryFilter == null) return const Stream.empty();
+
+    return _firestore.collection('attendance').where(queryFilter).snapshots().map((snapshot) {
       final records = snapshot.docs
           .map((doc) => AttendanceRecord.fromFirestore(doc))
           .toList();
@@ -1548,11 +1564,24 @@ class AttendanceService {
 
     try {
       final user = _auth.currentUser;
+      final empName = await resolveCurrentEmployeeName();
 
       // 1. Check for existing leave requests to prevent duplicates
       final existingLeavesSnapshot = await _firestore
           .collection('leave_requests')
-          .where('employeeId', isEqualTo: cleanEmpId)
+          .where(
+            user != null
+                ? Filter.or(
+                    Filter('employeeId', isEqualTo: cleanEmpId),
+                    Filter('empId', isEqualTo: cleanEmpId),
+                    Filter('userId', isEqualTo: user.uid),
+                    Filter('uid', isEqualTo: user.uid),
+                  )
+                : Filter.or(
+                    Filter('employeeId', isEqualTo: cleanEmpId),
+                    Filter('empId', isEqualTo: cleanEmpId),
+                  ),
+          )
           .get();
 
       for (final doc in existingLeavesSnapshot.docs) {
@@ -1588,7 +1617,12 @@ class AttendanceService {
       await docRef.set({
         'id': docRef.id,
         'userId': user?.uid ?? '',
+        'uid': user?.uid ?? '',
         'employeeId': cleanEmpId,
+        'empId': cleanEmpId,
+        'employeeName': empName,
+        'Username': empName,
+        'name': empName,
         'selectedDates': sortedDates,
         'dates': sortedDates,
         'date': sortedDates.first,
@@ -1611,6 +1645,8 @@ class AttendanceService {
         if (!attendanceDoc.exists) {
           await _firestore.collection('attendance').doc(attendanceId).set({
             'employeeId': cleanEmpId,
+            'empId': cleanEmpId,
+            'uid': user?.uid ?? '',
             'date': date,
             'status': 'Leave',
             'leaveType': leaveType,
@@ -1662,17 +1698,26 @@ class AttendanceService {
 
     try {
       final user = _auth.currentUser;
+      final empName = await resolveCurrentEmployeeName();
 
       // 1. Generate unique request ID so multiple requests/messages can be saved separately for the same date
       final docRef = _firestore.collection('leave_requests').doc();
       await docRef.set({
+        'id': docRef.id,
         'employeeId': cleanEmpId,
+        'empId': cleanEmpId,
+        'employeeName': empName,
+        'Username': empName,
+        'name': empName,
         'date': cleanDate,
         'leaveType': leaveType,
         'reason': reason.trim(),
+        'message': reason.trim(),
         'status': 'Pending',
         'appliedAt': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
         'userId': user?.uid ?? '',
+        'uid': user?.uid ?? '',
       });
 
       // 2. Also register in 'attendance' collection so calendar & attendance queries see this day marked as Leave
@@ -1684,6 +1729,8 @@ class AttendanceService {
       if (!attendanceDoc.exists) {
         await _firestore.collection('attendance').doc(attendanceId).set({
           'employeeId': cleanEmpId,
+          'empId': cleanEmpId,
+          'uid': user?.uid ?? '',
           'date': cleanDate,
           'status': 'Leave',
           'leaveType': leaveType,
@@ -1737,6 +1784,7 @@ class AttendanceService {
       await _firestore.collection('leave_requests').doc(requestId).update({
         'leaveType': leaveType,
         'reason': reason.trim(),
+        'message': reason.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
@@ -1786,10 +1834,36 @@ class AttendanceService {
   /// Watch employee's leave requests stream
   Stream<List<LeaveRequest>> watchLeaveRequests(String employeeId) {
     if (Firebase.apps.isEmpty) return const Stream.empty();
+    final user = _auth.currentUser;
     final cleanEmpId = employeeId.trim();
+
+    Filter? leaveFilter;
+    if (user != null && cleanEmpId.isNotEmpty && cleanEmpId != user.uid) {
+      leaveFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+        Filter('userId', isEqualTo: user.uid),
+        Filter('uid', isEqualTo: user.uid),
+      );
+    } else if (user != null) {
+      leaveFilter = Filter.or(
+        Filter('userId', isEqualTo: user.uid),
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: user.uid),
+        Filter('empId', isEqualTo: user.uid),
+      );
+    } else if (cleanEmpId.isNotEmpty) {
+      leaveFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
+    }
+
+    if (leaveFilter == null) return const Stream.empty();
+
     return _firestore
         .collection('leave_requests')
-        .where('employeeId', isEqualTo: cleanEmpId)
+        .where(leaveFilter)
         .snapshots()
         .map((snapshot) {
           final list = snapshot.docs
@@ -1805,23 +1879,69 @@ class AttendanceService {
     if (Firebase.apps.isEmpty) return;
     final user = _auth.currentUser;
     final cleanEmpId = employeeId?.trim() ?? '';
-    Query query = _firestore.collection('attendance');
-    if (user != null) {
-      query = query.where('uid', isEqualTo: user.uid);
+
+    Filter? queryFilter;
+    if (user != null && cleanEmpId.isNotEmpty && cleanEmpId != user.uid) {
+      queryFilter = Filter.or(
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
+    } else if (user != null) {
+      queryFilter = Filter.or(
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: user.uid),
+        Filter('empId', isEqualTo: user.uid),
+      );
     } else if (cleanEmpId.isNotEmpty) {
-      query = query.where('employeeId', isEqualTo: cleanEmpId);
+      queryFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
     }
-    await query.get(const GetOptions(source: Source.serverAndCache));
+
+    if (queryFilter != null) {
+      await _firestore
+          .collection('attendance')
+          .where(queryFilter)
+          .get(const GetOptions(source: Source.serverAndCache));
+    }
   }
 
   /// Explicitly re-fetch leave requests from server to refresh local Firestore cache
   Future<void> refreshLeaveRequests(String employeeId) async {
     if (Firebase.apps.isEmpty) return;
+    final user = _auth.currentUser;
     final cleanEmpId = employeeId.trim();
-    await _firestore
-        .collection('leave_requests')
-        .where('employeeId', isEqualTo: cleanEmpId)
-        .get(const GetOptions(source: Source.serverAndCache));
+
+    Filter? leaveFilter;
+    if (user != null && cleanEmpId.isNotEmpty && cleanEmpId != user.uid) {
+      leaveFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+        Filter('userId', isEqualTo: user.uid),
+        Filter('uid', isEqualTo: user.uid),
+      );
+    } else if (user != null) {
+      leaveFilter = Filter.or(
+        Filter('userId', isEqualTo: user.uid),
+        Filter('uid', isEqualTo: user.uid),
+        Filter('employeeId', isEqualTo: user.uid),
+        Filter('empId', isEqualTo: user.uid),
+      );
+    } else if (cleanEmpId.isNotEmpty) {
+      leaveFilter = Filter.or(
+        Filter('employeeId', isEqualTo: cleanEmpId),
+        Filter('empId', isEqualTo: cleanEmpId),
+      );
+    }
+
+    if (leaveFilter != null) {
+      await _firestore
+          .collection('leave_requests')
+          .where(leaveFilter)
+          .get(const GetOptions(source: Source.serverAndCache));
+    }
   }
 
   static String _formatTimeOnly(DateTime dt) {

@@ -11,44 +11,50 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // 1. Users collection: Strictly bound to user's Firebase Auth UID.
-    // Protects face biometric embeddings and employee credentials from cross-account reads/writes.
+    // 1. Users collection and subcollections (including notifications)
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if isAuthenticated();
+      match /{document=**} {
+        allow read, write: if isAuthenticated();
+      }
     }
 
-    // 2. Attendance collection: Records must be tied to request.auth.uid
+    // 2. Attendance collection
     match /attendance/{attendanceId} {
-      allow read: if isAuthenticated() && (
-        resource == null || resource.data.uid == request.auth.uid
-      );
-      allow create: if isAuthenticated() && request.resource.data.uid == request.auth.uid;
-      allow update: if isAuthenticated() && 
-        resource.data.uid == request.auth.uid && 
-        request.resource.data.uid == request.auth.uid;
-      allow delete: if false; // Attendance history is immutable
+      allow read, write: if isAuthenticated();
     }
 
     // 3. Leave requests collection
     match /leave_requests/{requestId} {
-      allow read: if isAuthenticated() && (
-        resource.data.uid == request.auth.uid || 
-        resource.data.userId == request.auth.uid
-      );
-      allow create: if isAuthenticated() && (
-        request.resource.data.uid == request.auth.uid || 
-        request.resource.data.userId == request.auth.uid
-      );
-      allow update: if isAuthenticated() && (
-        resource.data.uid == request.auth.uid || 
-        resource.data.userId == request.auth.uid
-      );
-      allow delete: if false;
+      allow read, write: if isAuthenticated();
     }
 
-    // Default deny all other collections
+    // 4. Tasks collection
+    match /tasks/{taskId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 5. Daily EOD reports collection
+    match /eod_reports/{reportId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 6. Chats and messages collection
+    match /chats/{chatId} {
+      allow read, write: if isAuthenticated();
+      match /{document=**} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // 7. General notifications collection
+    match /notifications/{notificationId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Fallback for any other collections for authenticated users
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isAuthenticated();
     }
   }
 }

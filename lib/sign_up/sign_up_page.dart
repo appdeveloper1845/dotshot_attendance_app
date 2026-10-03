@@ -104,16 +104,32 @@ class _SignUpPageState extends State<SignUpPage> {
       );
       final uid = userCredential.user!.uid;
 
+      final String empId = 'EMP-${uid.length >= 6 ? uid.substring(uid.length - 6).toUpperCase() : uid.toUpperCase()}';
+
       // Firestore me Document create kar rahe hain With Joining Date & Birthday
       final Map<String, dynamic> userData = {
         'Username': username,
+        'username': username,
+        'name': username,
         'MobileNumber': mobileNumber,
+        'mobileNumber': mobileNumber,
+        'phone': mobileNumber,
+        'phoneNumber': mobileNumber,
         'EmailAddress': emailAddress,
+        'email': emailAddress,
         'uid': uid,
+        'empId': empId,
+        'employeeId': empId,
+        'role': 'employee',
+        'status': 'Active',
+        'department': 'General',
+        'designation': 'Staff',
         'faceRegistered': false,
         'joiningDate': _selectedJoiningDate != null
             ? Timestamp.fromDate(_selectedJoiningDate!)
             : FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       };
 
       if (_selectedBirthday != null) {
