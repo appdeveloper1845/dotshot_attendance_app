@@ -140,7 +140,11 @@ class _SignUpPageState extends State<SignUpPage> {
 
       // Sync token and trigger signup notification
       NotificationService.instance.updateTokenForCurrentUser();
-      NotificationService.instance.showSignUpSuccessNotification(targetUid: uid);
+      NotificationService.instance.showSignUpSuccessNotification(
+        targetUid: uid,
+        employeeId: empId,
+        employeeName: username,
+      );
 
       if (!mounted) return;
       UIHelpers.showSuccessSnackBar(context, 'Account created successfully!');

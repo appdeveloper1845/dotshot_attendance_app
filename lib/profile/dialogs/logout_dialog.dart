@@ -36,6 +36,14 @@ class _LogoutDialogState extends State<LogoutDialog> {
     });
 
     try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        await NotificationService.instance.showLogoutNotification(
+          targetUid: user.uid,
+          employeeName: user.displayName,
+        );
+      }
+
       // Remove notification token / user notification data.
       await NotificationService.instance.onUserLogout();
 

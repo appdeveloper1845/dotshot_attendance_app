@@ -53,6 +53,12 @@
 -keep class com.google.android.gms.vision.** { *; }
 -dontwarn com.google.android.gms.vision.**
 
+# TensorFlow Lite & tflite_flutter
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
+-keep class com.tflite_flutter.** { *; }
+-dontwarn com.tflite_flutter.**
+
 # Camera Plugin
 -keep class io.flutter.plugins.camera.** { *; }
 -dontwarn io.flutter.plugins.camera.**

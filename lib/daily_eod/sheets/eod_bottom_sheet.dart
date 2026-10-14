@@ -155,10 +155,7 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
 
       if (Firebase.apps.isNotEmpty) {
         final collection = FirebaseFirestore.instance.collection('eod_reports');
-        final bool isCurrentUserDoc = uid != null &&
-            widget.docId != null &&
-            widget.docId!.startsWith('${uid}_');
-        final String docId = isCurrentUserDoc
+        final String docId = (_isEdit && widget.docId != null && widget.docId!.isNotEmpty)
             ? widget.docId!
             : (uid != null
                 ? EodService.getDocId(uid, targetDate)
@@ -193,29 +190,75 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
 
       // Safe notification trigger only after successful write
       if (_isEdit) {
-        NotificationService.instance.showEodUpdatedNotification();
+        NotificationService.instance.showEodUpdatedNotification(
+          project: project,
+          dateStr: targetDate,
+        );
       } else {
-        NotificationService.instance.showEodSentNotification();
+        NotificationService.instance.showEodSentNotification(
+          project: project,
+          dateStr: targetDate,
+        );
       }
 
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.pop(context);
-        _showSnackBar(
-          _isEdit
-              ? 'EOD Report updated successfully!'
-              : 'EOD Report submitted successfully!',
-          const Color(0xFF162A22),
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              _isEdit
+                  ? 'EOD Report updated successfully!'
+                  : 'EOD Report submitted successfully!',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            backgroundColor: const Color(0xFF162A22),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
         );
       }
     } catch (e) {
-      _showSnackBar('Failed to save report: $e', Colors.redAccent);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to save report: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   void _showSnackBar(String message, Color bgColor) {
-    debugPrint('[EOD] $message');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+        ),
+        backgroundColor: bgColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
   }
 
   @override

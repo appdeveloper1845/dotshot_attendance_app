@@ -395,6 +395,15 @@ class LeaveRequest {
   List<String> get dates =>
       selectedDates.isNotEmpty ? selectedDates : (date.isNotEmpty ? [date] : const []);
 
+  /// Whether the leave request has been approved
+  bool get isApproved => status.toLowerCase() == 'approved';
+
+  /// Whether the leave request has been rejected
+  bool get isRejected => status.toLowerCase() == 'rejected';
+
+  /// Whether the leave request is pending review
+  bool get isPending => status.toLowerCase() == 'pending';
+
   factory LeaveRequest.fromFirestore(DocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
 
@@ -1515,6 +1524,96 @@ class AttendanceService {
 
       return records;
     });
+  }
+
+  /// Stream company-wide Week Offs and Office Leaves from the 'attendance' collection.
+  /// Maps 'YYYY-MM-DD' -> 'Week Off' | 'Office Leave'.
+  Stream<Map<String, String>> watchCompanyWeekOffsAndOfficeLeaves() {
+    if (Firebase.apps.isEmpty) return Stream.value(const {});
+
+    return _firestore
+        .collection('attendance')
+        .where(
+          Filter.or(
+            Filter('isWeekOff', isEqualTo: true),
+            Filter('status', isEqualTo: 'Week Off'),
+            Filter('status', isEqualTo: 'Office Leave'),
+          ),
+        )
+        .snapshots()
+        .map((snapshot) {
+      final Map<String, String> companyDays = {};
+
+      for (final doc in snapshot.docs) {
+        final id = doc.id;
+        final data = doc.data();
+
+        String? dateKey = data['date']?.toString() ?? data['dateKey']?.toString();
+        if (dateKey == null || dateKey.isEmpty) {
+          if (id.startsWith('week_off_')) {
+            dateKey = id.replaceFirst('week_off_', '');
+          } else if (id.startsWith('office_leave_')) {
+            dateKey = id.replaceFirst('office_leave_', '');
+          }
+        }
+
+        if (dateKey != null && dateKey.trim().isNotEmpty) {
+          final title = (data['title'] ?? data['leaveType'] ?? data['type'] ?? data['status'] ?? '').toString().toLowerCase();
+          final bool isOffice = id.startsWith('office_leave_') ||
+              data['status'] == 'Office Leave' ||
+              title.contains('office');
+
+          companyDays[dateKey.trim()] = isOffice ? 'Office Leave' : 'Week Off';
+        }
+      }
+
+      return companyDays;
+    }).handleError((e) {
+      debugPrint('[AttendanceService] Error watching company week offs/leaves: $e');
+      return <String, String>{};
+    });
+  }
+
+  /// Fetch company-wide Week Offs and Office Leaves once
+  Future<Map<String, String>> getCompanyWeekOffsAndOfficeLeaves() async {
+    if (Firebase.apps.isEmpty) return const {};
+    try {
+      final snapshot = await _firestore
+          .collection('attendance')
+          .where(
+            Filter.or(
+              Filter('isWeekOff', isEqualTo: true),
+              Filter('status', isEqualTo: 'Week Off'),
+              Filter('status', isEqualTo: 'Office Leave'),
+            ),
+          )
+          .get();
+
+      final Map<String, String> companyDays = {};
+      for (final doc in snapshot.docs) {
+        final id = doc.id;
+        final data = doc.data();
+        String? dateKey = data['date']?.toString() ?? data['dateKey']?.toString();
+        if (dateKey == null || dateKey.isEmpty) {
+          if (id.startsWith('week_off_')) {
+            dateKey = id.replaceFirst('week_off_', '');
+          } else if (id.startsWith('office_leave_')) {
+            dateKey = id.replaceFirst('office_leave_', '');
+          }
+        }
+        if (dateKey != null && dateKey.trim().isNotEmpty) {
+          final title = (data['title'] ?? data['leaveType'] ?? data['type'] ?? data['status'] ?? '').toString().toLowerCase();
+          final bool isOffice = id.startsWith('office_leave_') ||
+              data['status'] == 'Office Leave' ||
+              title.contains('office');
+          companyDays[dateKey.trim()] = isOffice ? 'Office Leave' : 'Week Off';
+        }
+      }
+      return companyDays;
+    } catch (e) {
+      debugPrint('[AttendanceService] Error fetching company week offs/leaves: $e');
+      return const {};
+    }
   }
 
   /// Submit a multi-date leave request for an employee.

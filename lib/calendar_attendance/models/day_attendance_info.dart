@@ -23,7 +23,10 @@ class DayAttendanceInfo {
   LeaveRequest? get leaveRequest =>
       leaveRequests.isNotEmpty ? leaveRequests.first : null;
 
-  /// Whether this day is a week off (e.g. Sunday)
+  /// Whether this day is an office leave
+  bool get isOfficeLeave => status == 'office_leave';
+
+  /// Whether this day is a week off (e.g. Sunday or admin declared Week Off)
   bool get isWeekOff => status == 'week_off' || date.weekday == DateTime.sunday;
 
   /// Whether this day info represents today's date (automatically evaluated, never hard-coded)
@@ -114,6 +117,8 @@ class CalendarAttendanceUtils {
         return appColors.red;
       case 'week_off':
         return appColors.blue;
+      case 'office_leave':
+        return const Color(0xFF06B6D4);
       case 'leave':
         return const Color(0xFFA855F7);
       case 'upcoming':
@@ -132,6 +137,8 @@ class CalendarAttendanceUtils {
         return 'Absent';
       case 'week_off':
         return 'Week Off';
+      case 'office_leave':
+        return 'Office Leave';
       case 'leave':
         return 'Leave';
       case 'upcoming':
@@ -151,6 +158,8 @@ class CalendarAttendanceUtils {
         return Icons.cancel_rounded;
       case 'week_off':
         return Icons.weekend_rounded;
+      case 'office_leave':
+        return Icons.business_center_rounded;
       case 'leave':
         return Icons.event_busy_rounded;
       case 'upcoming':
@@ -165,6 +174,7 @@ class CalendarAttendanceUtils {
     required DateTime selectedMonth,
     required List<AttendanceRecord> attendanceRecords,
     required List<LeaveRequest> leaveRequests,
+    Map<String, String>? companyDaysMap,
   }) {
     final Map<int, DayAttendanceInfo> result = {};
     final days = getDaysInMonth(selectedMonth);
@@ -191,8 +201,27 @@ class CalendarAttendanceUtils {
       // Sort newest submission first
       dayLeaves.sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
 
-      // 1. Sunday check: Every Sunday automatically marked as Week Off
-      if (date.weekday == DateTime.sunday) {
+      // 1. Company-wide Admin Office Leave / Week Off check or Sunday
+      final companyDayType = companyDaysMap?[dateKey];
+      final bool isExplicitOfficeLeave =
+          companyDayType == 'Office Leave' ||
+          (rec != null && (rec.status == 'Office Leave' || (rec.leaveType?.toLowerCase().contains('office') ?? false)));
+      final bool isExplicitWeekOff =
+          companyDayType == 'Week Off' ||
+          (rec != null && (rec.status == 'Week Off' || rec.id.startsWith('week_off_')));
+
+      if (isExplicitOfficeLeave) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'office_leave',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+        continue;
+      }
+
+      if (isExplicitWeekOff || date.weekday == DateTime.sunday) {
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,
@@ -204,7 +233,9 @@ class CalendarAttendanceUtils {
       }
 
       // 2. Explicit Leave check (either from leave_requests or attendance marked as Leave)
-      if ((rec != null && rec.isLeave) || dayLeaves.isNotEmpty) {
+      // Only approved or pending leaves count as Leave. Rejected leaves do NOT count as active Leave.
+      final bool hasActiveLeave = dayLeaves.any((l) => !l.isRejected);
+      if ((rec != null && rec.isLeave) || hasActiveLeave) {
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,

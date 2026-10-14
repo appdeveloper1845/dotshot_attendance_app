@@ -22,6 +22,8 @@ class CalendarStatsSection extends StatelessWidget {
         CalendarAttendanceUtils.countStatus('week_off', monthData);
     final leaveCount =
         CalendarAttendanceUtils.countStatus('leave', monthData);
+    final officeLeaveCount =
+        CalendarAttendanceUtils.countStatus('office_leave', monthData);
 
     return Column(
       children: [
@@ -86,6 +88,38 @@ class CalendarStatsSection extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFFA855F7),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (officeLeaveCount > 0) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF06B6D4)
+                  .withValues(alpha: isDark ? 0.12 : 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFF06B6D4).withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.business_center_rounded,
+                  size: 16,
+                  color: Color(0xFF06B6D4),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Office Leave: $officeLeaveCount day${officeLeaveCount > 1 ? 's' : ''} this month',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF06B6D4),
                   ),
                 ),
               ],

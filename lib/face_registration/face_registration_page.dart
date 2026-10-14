@@ -368,6 +368,8 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       // Trigger Face Registered notification
       NotificationService.instance.showFaceRegisteredNotification(
         targetUid: user.uid,
+        employeeId: empId,
+        employeeName: name,
       );
 
       if (!mounted) return;

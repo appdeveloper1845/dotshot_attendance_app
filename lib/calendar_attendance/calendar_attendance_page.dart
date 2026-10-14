@@ -73,6 +73,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
       await Future.wait([
         AttendanceService.instance.refreshAttendanceHistory(_employeeId),
         AttendanceService.instance.refreshLeaveRequests(_employeeId),
+        AttendanceService.instance.getCompanyWeekOffsAndOfficeLeaves(),
       ]);
     } catch (e) {
       debugPrint('Calendar refresh error: $e');
@@ -103,8 +104,12 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final normalizedTarget =
         DateTime(targetDate.year, targetDate.month, targetDate.day);
 
-    // Week offs (Sundays) are never selectable for leave
-    if (normalizedTarget.weekday == DateTime.sunday) return false;
+    // Week offs (Sundays) and Office Leaves are never selectable for leave
+    if (normalizedTarget.weekday == DateTime.sunday ||
+        monthData[day]?.isWeekOff == true ||
+        monthData[day]?.isOfficeLeave == true) {
+      return false;
+    }
 
     // Past dates cannot be selected for leave
     // Today and future dates ARE selectable
@@ -127,14 +132,15 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     if (!_isLeaveRequestMode) {
       // Switch is currently OFF.
       // Check if this date is a valid leave date:
-      // Valid leave date = NOT past date, NOT Sunday, and NO active leave request.
-      final isSunday = normalizedTarget.weekday == DateTime.sunday ||
-          monthData[day]?.isWeekOff == true;
+      // Valid leave date = NOT past date, NOT Sunday, NOT Office Leave/Week Off, and NO active leave request.
+      final isHoliday = normalizedTarget.weekday == DateTime.sunday ||
+          monthData[day]?.isWeekOff == true ||
+          monthData[day]?.isOfficeLeave == true;
       final isPast = normalizedTarget.isBefore(today);
       final existingLeaves = monthData[day]?.leaveRequests ?? [];
       final hasActiveLeave = existingLeaves.any((r) => r.status != 'Rejected');
 
-      if (!isPast && !isSunday && !hasActiveLeave) {
+      if (!isPast && !isHoliday && !hasActiveLeave) {
         // Valid leave date selected: automatically turn Leave Request switch ON
         // and immediately add the date to the leave-date selection
         setState(() {
@@ -154,7 +160,8 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
 
     // Leave Request Mode validation
     if (normalizedTarget.weekday == DateTime.sunday ||
-        monthData[day]?.isWeekOff == true) {
+        monthData[day]?.isWeekOff == true ||
+        monthData[day]?.isOfficeLeave == true) {
       return;
     }
 
@@ -399,8 +406,11 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                         monthData[_selectedDay!]?.leaveRequests ?? [];
                     final hasActiveLeave =
                         existingLeaves.any((r) => r.status != 'Rejected');
+                    final isHoliday = dt.weekday == DateTime.sunday ||
+                        monthData[_selectedDay!]?.isWeekOff == true ||
+                        monthData[_selectedDay!]?.isOfficeLeave == true;
                     if (!dt.isBefore(today) &&
-                        dt.weekday != DateTime.sunday &&
+                        !isHoliday &&
                         !hasActiveLeave) {
                       _selectedLeaveDates.add(dt);
                     }
@@ -433,28 +443,33 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: StreamBuilder<List<AttendanceRecord>>(
-          stream: AttendanceService.instance.watchAttendanceHistory(
-            _employeeId,
-          ),
-          builder: (context, attendanceSnapshot) {
-            return StreamBuilder<List<LeaveRequest>>(
-              stream: AttendanceService.instance.watchLeaveRequests(
+        child: StreamBuilder<Map<String, String>>(
+          stream: AttendanceService.instance.watchCompanyWeekOffsAndOfficeLeaves(),
+          builder: (context, companyDaysSnapshot) {
+            final companyDaysMap = companyDaysSnapshot.data ?? const {};
+            return StreamBuilder<List<AttendanceRecord>>(
+              stream: AttendanceService.instance.watchAttendanceHistory(
                 _employeeId,
               ),
-              builder: (context, leaveSnapshot) {
-                final attendanceRecords = attendanceSnapshot.data ?? [];
-                final leaveRequests = leaveSnapshot.data ?? [];
+              builder: (context, attendanceSnapshot) {
+                return StreamBuilder<List<LeaveRequest>>(
+                  stream: AttendanceService.instance.watchLeaveRequests(
+                    _employeeId,
+                  ),
+                  builder: (context, leaveSnapshot) {
+                    final attendanceRecords = attendanceSnapshot.data ?? [];
+                    final leaveRequests = leaveSnapshot.data ?? [];
 
-                final monthData = CalendarAttendanceUtils.buildMonthAttendance(
-                  selectedMonth: _selectedMonth,
-                  attendanceRecords: attendanceRecords,
-                  leaveRequests: leaveRequests,
-                );
+                    final monthData = CalendarAttendanceUtils.buildMonthAttendance(
+                      selectedMonth: _selectedMonth,
+                      attendanceRecords: attendanceRecords,
+                      leaveRequests: leaveRequests,
+                      companyDaysMap: companyDaysMap,
+                    );
 
-                final selectedInfo = _selectedDay != null
-                    ? monthData[_selectedDay]
-                    : null;
+                    final selectedInfo = _selectedDay != null
+                        ? monthData[_selectedDay]
+                        : null;
 
                 // Compute selected days in current month for the grid
                 final currentMonthSelectedDays = _isLeaveRequestMode
@@ -550,7 +565,9 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                                   now.day,
                                 );
                                 if (!dt.isBefore(today) &&
-                                    dt.weekday != DateTime.sunday) {
+                                    dt.weekday != DateTime.sunday &&
+                                    monthData[_selectedDay!]?.isWeekOff != true &&
+                                    monthData[_selectedDay!]?.isOfficeLeave != true) {
                                   _selectedLeaveDates.add(dt);
                                 }
                               }
@@ -563,11 +580,13 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
                   ),
                 ),
               );
-              },
-            );
-          },
+                    },
+                  );
+                },
+              );
+            },
+          ),
         ),
-      ),
-    );
-  }
+      );
+    }
 }

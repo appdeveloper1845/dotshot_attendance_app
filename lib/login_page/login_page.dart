@@ -65,6 +65,16 @@ class _LoginPageState extends State<LoginPage> {
             .get();
 
         final data = userDoc.data();
+        final String? employeeId = (data?['employeeId'] ?? data?['empId']) as String?;
+        final String? employeeName = (data?['name'] ?? data?['username'] ?? data?['Username']) as String? ?? firebaseUser.displayName;
+
+        // Trigger Login notification
+        NotificationService.instance.showLoginSuccessNotification(
+          targetUid: firebaseUser.uid,
+          employeeId: employeeId,
+          employeeName: employeeName,
+        );
+
         final bool isCurrentVersion =
             data?['faceModelVersion'] == FaceRecognitionConfig.currentModelVersion;
         final hasFace = userDoc.exists &&

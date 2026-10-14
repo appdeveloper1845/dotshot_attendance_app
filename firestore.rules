@@ -52,6 +52,11 @@ service cloud.firestore {
       allow read, write: if isAuthenticated();
     }
 
+    // 8. Admin notifications collection (synchronized with dot_shot_admin)
+    match /admin_notifications/{notificationId} {
+      allow read, write: if isAuthenticated();
+    }
+
     // Fallback for any other collections for authenticated users
     match /{document=**} {
       allow read, write: if isAuthenticated();

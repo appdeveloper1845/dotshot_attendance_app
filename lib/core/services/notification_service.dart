@@ -402,29 +402,167 @@ class NotificationService {
   }
 
   // ===========================================================================
+  // ADMIN NOTIFICATION DUAL-SYNC (dot_shot_admin integration)
+  // ===========================================================================
+
+  /// Persist notification to 'admin_notifications' collection for dot_shot_admin sync
+  Future<void> syncAdminNotification({
+    required String docId,
+    required String type,
+    required String title,
+    required String message,
+    required String targetPage,
+    String? employeeId,
+    String? employeeName,
+    String? profileImageUrl,
+    Map<String, dynamic>? metadata,
+  }) async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final user = FirebaseAuth.instance.currentUser;
+      final uid = user?.uid ?? '';
+      final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+          ? employeeId.trim()
+          : (user != null ? await _resolveCurrentEmployeeId() : 'EMP001');
+      final empName = (employeeName != null && employeeName.trim().isNotEmpty)
+          ? employeeName.trim()
+          : (user != null ? await _resolveCurrentEmployeeName() : 'Employee');
+
+      await FirebaseFirestore.instance
+          .collection('admin_notifications')
+          .doc(docId)
+          .set({
+        'notificationId': docId,
+        'type': type,
+        'title': title,
+        'message': message,
+        'userId': uid,
+        'employeeId': empId,
+        'employeeName': empName,
+        'profileImageUrl': profileImageUrl ?? '',
+        'targetPage': targetPage,
+        'isRead': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'metadata': metadata ?? {},
+      }, SetOptions(merge: true));
+      debugPrint('[NotificationService] Synced admin notification: $docId ($type)');
+    } catch (e) {
+      debugPrint('[NotificationService] Error syncing admin notification: $e');
+    }
+  }
+
+  String _getTodayDateKey() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _getTimeFormatted([DateTime? dt]) {
+    final time = dt ?? DateTime.now();
+    final hour = time.hour > 12 ? time.hour - 12 : (time.hour == 0 ? 12 : time.hour);
+    final min = time.minute.toString().padLeft(2, '0');
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$min $period';
+  }
+
+  // ===========================================================================
   // ACTION-SPECIFIC NOTIFICATIONS
   // ===========================================================================
 
   /// 8. CHECK-IN NOTIFICATION
-  Future<void> showCheckInNotification() async {
+  Future<void> showCheckInNotification({
+    String? employeeId,
+    String? employeeName,
+    String? dateStr,
+    String? timeStr,
+    bool isLate = false,
+  }) async {
     await showNotification(
       title: 'Check-in Successful',
       body: 'Your attendance has been checked in successfully.',
       payload: jsonEncode({'type': 'check_in'}),
     );
+
+    final date = dateStr ?? _getTodayDateKey();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final checkInStr = timeStr ?? _getTimeFormatted();
+    final docId = 'attendance_in_${date}_$empId';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'attendance',
+      title: isLate ? 'Late Check-In Alert' : '$name Checked In',
+      message: '$name checked in for $date at $checkInStr${isLate ? " (Late Arrival)" : ""}.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'check_in',
+        'isLate': isLate,
+        'status': isLate ? 'HALF DAY' : 'Working',
+      },
+    );
   }
 
   /// 9. CHECK-OUT NOTIFICATION
-  Future<void> showCheckOutNotification() async {
+  Future<void> showCheckOutNotification({
+    String? employeeId,
+    String? employeeName,
+    String? dateStr,
+    String? timeStr,
+    String? workingHours,
+    String? status,
+  }) async {
     await showNotification(
       title: 'Check-out Successful',
       body: 'Your attendance has been checked out successfully.',
       payload: jsonEncode({'type': 'check_out'}),
     );
+
+    final date = dateStr ?? _getTodayDateKey();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final checkOutStr = timeStr ?? _getTimeFormatted();
+    final docId = 'attendance_out_${date}_$empId';
+    final workHoursStr = workingHours ?? '8.5 hrs';
+    final resolvedStatus = status ?? 'FULL DAY';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'attendance',
+      title: '$name Checked Out',
+      message: '$name completed workday: $workHoursStr ($resolvedStatus) at $checkOutStr.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'check_out',
+        'workingHours': workHoursStr,
+        'status': resolvedStatus,
+      },
+    );
   }
 
   /// 10. ADD TASK NOTIFICATION
-  Future<void> showTaskAddedNotification({String? taskTitle}) async {
+  Future<void> showTaskAddedNotification({
+    String? taskTitle,
+    String? taskId,
+    String? employeeId,
+    String? employeeName,
+  }) async {
     final cleanTitle = taskTitle?.trim();
     final bodyText = (cleanTitle != null && cleanTitle.isNotEmpty)
         ? '"$cleanTitle" has been added to your tasks.'
@@ -438,12 +576,37 @@ class NotificationService {
         if (cleanTitle != null && cleanTitle.isNotEmpty) 'taskTitle': cleanTitle,
       }),
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final docId = 'task_created_${taskId ?? DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'task',
+      title: 'Task Assigned: ${cleanTitle ?? "New Task"}',
+      message: 'New task assigned to $name: "${cleanTitle ?? "Untitled Task"}".',
+      targetPage: 'tasks',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'taskId': taskId,
+        'taskTitle': cleanTitle,
+      },
+    );
   }
 
   /// 10b. UPDATE TASK NOTIFICATION
   Future<void> showTaskUpdatedNotification({
     required String taskTitle,
     required String status,
+    String? taskId,
+    String? employeeId,
+    String? employeeName,
   }) async {
     final cleanTitle = taskTitle.trim();
     final bodyText = cleanTitle.isNotEmpty
@@ -459,38 +622,150 @@ class NotificationService {
         'status': status,
       }),
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final docId = 'task_updated_${taskId ?? cleanTitle}_${status.toLowerCase().replaceAll(" ", "_")}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'task',
+      title: 'Task Status Updated: $cleanTitle ($status)',
+      message: '$name updated task "$cleanTitle" status to $status.',
+      targetPage: 'tasks',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'taskId': taskId,
+        'taskTitle': cleanTitle,
+        'status': status,
+      },
+    );
   }
 
   /// 11. PROFILE NOTIFICATION
-  Future<void> showProfileUpdatedNotification() async {
+  Future<void> showProfileUpdatedNotification({
+    String? employeeId,
+    String? employeeName,
+  }) async {
     await showNotification(
       title: 'Profile Updated',
       body: 'Your profile has been updated successfully.',
       payload: jsonEncode({'type': 'profile_updated'}),
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final docId = 'profile_updated_${empId}_${DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'profile',
+      title: '$name Updated Profile',
+      message: '$name updated their employee profile information.',
+      targetPage: 'profile',
+      employeeId: empId,
+      employeeName: name,
+    );
   }
 
   /// 12. EOD UPDATE NOTIFICATION
-  Future<void> showEodUpdatedNotification() async {
+  Future<void> showEodUpdatedNotification({
+    String? employeeId,
+    String? employeeName,
+    String? project,
+    String? dateStr,
+  }) async {
     await showNotification(
       title: 'EOD Updated',
       body: 'Your EOD update has been updated successfully.',
       payload: jsonEncode({'type': 'eod_updated'}),
     );
+
+    final date = dateStr ?? _getTodayDateKey();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final cleanProj = (project != null && project.trim().isNotEmpty)
+        ? project.trim()
+        : 'General';
+    final docId = 'eod_update_${empId}_$date';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'eod',
+      title: 'EOD Report Updated: $name ($cleanProj)',
+      message: '$name updated their daily EOD report for $date.',
+      targetPage: 'eod_reports',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'project': cleanProj,
+        'action': 'eod_updated',
+      },
+    );
   }
 
   /// 13. EOD SEND NOTIFICATION
-  Future<void> showEodSentNotification() async {
+  Future<void> showEodSentNotification({
+    String? employeeId,
+    String? employeeName,
+    String? project,
+    String? dateStr,
+  }) async {
     await showNotification(
       title: 'EOD Sent',
       body: 'Your EOD report has been sent successfully.',
       payload: jsonEncode({'type': 'eod_sent'}),
+    );
+
+    final date = dateStr ?? _getTodayDateKey();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final cleanProj = (project != null && project.trim().isNotEmpty)
+        ? project.trim()
+        : 'General';
+    final docId = 'eod_${empId}_$date';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'eod',
+      title: 'EOD Report: $name ($cleanProj)',
+      message: '$name submitted daily EOD report for $date.',
+      targetPage: 'eod_reports',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'project': cleanProj,
+        'action': 'eod_sent',
+      },
     );
   }
 
   /// 14. LEAVE REQUEST NOTIFICATION
   Future<void> showLeaveRequestSubmittedNotification({
     required String formattedDate,
+    String? leaveId,
+    String? leaveType,
+    String? employeeId,
+    String? employeeName,
   }) async {
     await showNotification(
       title: 'Leave Request Submitted',
@@ -500,11 +775,39 @@ class NotificationService {
         'leaveDate': formattedDate,
       }),
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final cleanType = leaveType ?? 'Leave';
+    final docId = 'leave_req_${leaveId ?? DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'leave',
+      title: 'New Leave Request: $name',
+      message: '$name submitted a $cleanType request for $formattedDate.',
+      targetPage: 'leave_requests',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'leaveId': leaveId,
+        'leaveType': cleanType,
+        'leaveDate': formattedDate,
+      },
+    );
   }
 
   /// 15. LEAVE REQUEST UPDATED NOTIFICATION
   Future<void> showLeaveRequestUpdatedNotification({
     String? formattedDate,
+    String? leaveId,
+    String? leaveType,
+    String? employeeId,
+    String? employeeName,
   }) async {
     final cleanDate = formattedDate?.trim();
     final bodyText = (cleanDate != null && cleanDate.isNotEmpty)
@@ -519,13 +822,44 @@ class NotificationService {
         if (cleanDate != null && cleanDate.isNotEmpty) 'leaveDate': cleanDate,
       }),
     );
-  }
 
-  /// 16. BREAK STARTED NOTIFICATION
-  Future<void> showBreakStartedNotification({String? employeeName}) async {
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
     final name = (employeeName != null && employeeName.trim().isNotEmpty)
         ? employeeName.trim()
         : await _resolveCurrentEmployeeName();
+    final docId = 'leave_update_${leaveId ?? DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'leave',
+      title: 'Leave Request Updated: $name',
+      message: '$name modified their leave request${cleanDate != null ? " for $cleanDate" : ""}.',
+      targetPage: 'leave_requests',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'leaveId': leaveId,
+        'leaveType': leaveType,
+        'leaveDate': cleanDate,
+      },
+    );
+  }
+
+  /// 16. BREAK STARTED NOTIFICATION
+  Future<void> showBreakStartedNotification({
+    String? employeeId,
+    String? employeeName,
+    String? dateStr,
+  }) async {
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final date = dateStr ?? _getTodayDateKey();
 
     await showNotification(
       title: 'Break Started',
@@ -535,13 +869,37 @@ class NotificationService {
         'employeeName': name,
       }),
     );
+
+    final docId = 'break_start_${date}_${empId}_${DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'break',
+      title: '$name Started Break',
+      message: '$name started a break at ${_getTimeFormatted()}.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'break_start',
+      },
+    );
   }
 
   /// 17. WORK RESUMED NOTIFICATION
-  Future<void> showWorkResumedNotification({String? employeeName}) async {
+  Future<void> showWorkResumedNotification({
+    String? employeeId,
+    String? employeeName,
+    String? dateStr,
+  }) async {
     final name = (employeeName != null && employeeName.trim().isNotEmpty)
         ? employeeName.trim()
         : await _resolveCurrentEmployeeName();
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final date = dateStr ?? _getTodayDateKey();
 
     await showNotification(
       title: 'Work Resumed',
@@ -551,10 +909,30 @@ class NotificationService {
         'employeeName': name,
       }),
     );
+
+    final docId = 'break_end_${date}_${empId}_${DateTime.now().millisecondsSinceEpoch}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'break',
+      title: '$name Resumed Work',
+      message: '$name ended their break and resumed work at ${_getTimeFormatted()}.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'break_end',
+      },
+    );
   }
 
   /// 18. LOGIN SUCCESSFUL NOTIFICATION
-  Future<void> showLoginSuccessNotification({String? targetUid}) async {
+  Future<void> showLoginSuccessNotification({
+    String? targetUid,
+    String? employeeId,
+    String? employeeName,
+  }) async {
     await showNotification(
       title: 'Login Successful',
       body: 'You have successfully logged in.',
@@ -562,10 +940,38 @@ class NotificationService {
       type: 'login',
       targetUid: targetUid,
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final now = DateTime.now();
+    final date = _getTodayDateKey();
+    final docId = 'login_${empId}_${date}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}_${now.second.toString().padLeft(2, '0')}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'login',
+      title: '$name Logged In',
+      message: '$name logged into the Dot Shot Attendance app at ${_getTimeFormatted(now)}.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'login',
+      },
+    );
   }
 
   /// 19. SIGNUP SUCCESSFUL NOTIFICATION
-  Future<void> showSignUpSuccessNotification({String? targetUid}) async {
+  Future<void> showSignUpSuccessNotification({
+    String? targetUid,
+    String? employeeId,
+    String? employeeName,
+  }) async {
     await showNotification(
       title: 'Account Created Successfully',
       body: 'Your account has been created successfully.',
@@ -573,10 +979,37 @@ class NotificationService {
       type: 'signup',
       targetUid: targetUid,
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final uid = targetUid ?? FirebaseAuth.instance.currentUser?.uid ?? '';
+    final docId = 'signup_${uid.isNotEmpty ? uid : empId}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'user',
+      title: 'New Employee Registered: $name',
+      message: 'A new employee account has been registered: $name ($empId).',
+      targetPage: 'employees',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'action': 'signup',
+        'userId': uid,
+      },
+    );
   }
 
   /// 20. FACE REGISTRATION NOTIFICATION
-  Future<void> showFaceRegisteredNotification({String? targetUid}) async {
+  Future<void> showFaceRegisteredNotification({
+    String? targetUid,
+    String? employeeId,
+    String? employeeName,
+  }) async {
     await showNotification(
       title: 'Face Registered Successfully',
       body: 'Your face has been successfully registered to your account.',
@@ -584,10 +1017,37 @@ class NotificationService {
       type: 'face_registration',
       targetUid: targetUid,
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final uid = targetUid ?? FirebaseAuth.instance.currentUser?.uid ?? '';
+    final docId = 'face_registered_${uid.isNotEmpty ? uid : empId}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'user',
+      title: 'Face Enrolled: $name',
+      message: '$name has enrolled face biometric ID for attendance verification.',
+      targetPage: 'employees',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'action': 'face_registration',
+        'userId': uid,
+      },
+    );
   }
 
   /// 21. LOGOUT NOTIFICATION
-  Future<void> showLogoutNotification({String? targetUid}) async {
+  Future<void> showLogoutNotification({
+    String? targetUid,
+    String? employeeId,
+    String? employeeName,
+  }) async {
     await showNotification(
       title: 'Logout Successful',
       body: 'You have been logged out successfully.',
@@ -595,6 +1055,53 @@ class NotificationService {
       type: 'logout',
       targetUid: targetUid,
     );
+
+    final empId = (employeeId != null && employeeId.trim().isNotEmpty)
+        ? employeeId.trim()
+        : await _resolveCurrentEmployeeId();
+    final name = (employeeName != null && employeeName.trim().isNotEmpty)
+        ? employeeName.trim()
+        : await _resolveCurrentEmployeeName();
+    final now = DateTime.now();
+    final date = _getTodayDateKey();
+    final docId = 'logout_${empId}_${date}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}_${now.second.toString().padLeft(2, '0')}';
+
+    await syncAdminNotification(
+      docId: docId,
+      type: 'logout',
+      title: '$name Logged Out',
+      message: '$name logged out of the Dot Shot Attendance app at ${_getTimeFormatted(now)}.',
+      targetPage: 'attendance',
+      employeeId: empId,
+      employeeName: name,
+      metadata: {
+        'date': date,
+        'action': 'logout',
+      },
+    );
+  }
+
+  /// Helper to resolve current employee ID
+  Future<String> _resolveCurrentEmployeeId() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return 'EMP001';
+
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      if (doc.exists) {
+        final data = doc.data();
+        final empId = data?['employeeId'] ?? data?['empId'];
+        if (empId != null && empId.toString().trim().isNotEmpty) {
+          return empId.toString().trim();
+        }
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] Error resolving employee ID: $e');
+    }
+    return 'EMP001';
   }
 
   /// Helper to resolve current employee display name

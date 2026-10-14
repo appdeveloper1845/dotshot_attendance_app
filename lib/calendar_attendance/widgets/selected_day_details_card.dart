@@ -418,7 +418,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (isSelectableForLeave && !info.isWeekOff)
+                  if (isSelectableForLeave && !info.isWeekOff && !info.isOfficeLeave)
                     InkWell(
                       onTap: onRequestLeaveTap,
                       borderRadius: BorderRadius.circular(8),
@@ -442,7 +442,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                 ],
               ),
             ),
-          ] else if (status == 'upcoming' && dayLeaves.isEmpty && !info.isWeekOff) ...[
+          ] else if (status == 'upcoming' && dayLeaves.isEmpty && !info.isWeekOff && !info.isOfficeLeave) ...[
             const SizedBox(height: 12),
             Container(
               padding:
@@ -486,6 +486,76 @@ class SelectedDayDetailsCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (status == 'office_leave') ...[
+            const SizedBox(height: 12),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF06B6D4)
+                    .withValues(alpha: isDark ? 0.12 : 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF06B6D4).withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.business_center_rounded,
+                    size: 16,
+                    color: Color(0xFF06B6D4),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Office Leave declared by Admin. You are not required to check in.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (status == 'week_off') ...[
+            const SizedBox(height: 12),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: appColors.blue
+                    .withValues(alpha: isDark ? 0.12 : 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: appColors.blue.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.weekend_rounded,
+                    size: 16,
+                    color: appColors.blue,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      info.date.weekday == DateTime.sunday
+                          ? 'Sunday Week Off. Enjoy your weekend!'
+                          : 'Week Off declared by Admin.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
