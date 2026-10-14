@@ -1,3 +1,5 @@
+import 'fcm_sender_service.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,10 +17,44 @@ import '../../notifications/models/notification_model.dart';
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
+    WidgetsFlutterBinding.ensureInitialized();
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
     }
     debugPrint('[NotificationService] Background message received: ${message.messageId}');
+
+    final notification = message.notification;
+    final data = message.data;
+    final title = notification?.title ?? data['title'] ?? 'Attendance Notification';
+    final body = notification?.body ?? data['message'] ?? data['body'] ?? '';
+
+    // Initialize local notifications in background isolate
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const initSettings = InitializationSettings(android: androidSettings);
+    await localNotifications.initialize(settings: initSettings);
+
+    const androidDetails = AndroidNotificationDetails(
+      NotificationService.channelId,
+      NotificationService.channelName,
+      channelDescription: NotificationService.channelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      icon: '@mipmap/ic_launcher',
+    );
+
+    const platformDetails = NotificationDetails(android: androidDetails);
+    final id = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+    await localNotifications.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: platformDetails,
+      payload: jsonEncode(data),
+    );
   } catch (e) {
     debugPrint('[NotificationService] Background message handler error: $e');
   }
@@ -33,7 +69,7 @@ class NotificationService {
 
   /// Global navigator key to navigate to target tabs/pages from notifications
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-
+-
   final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
   FirebaseMessaging? _messagingInstance;
@@ -61,6 +97,9 @@ class NotificationService {
   int? _pendingNavigationIndex;
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
+  StreamSubscription? _userNotificationsSubscription;
+  final Set<String> _seenUserNotifIds = {};
+  DateTime _sessionStartTime = DateTime.now();
 
   /// Get next safe 32-bit unique notification ID
   int _getNextId() {
@@ -150,10 +189,14 @@ class NotificationService {
           }
         });
 
-        // Listen for Auth changes to auto-sync FCM token
+        // Listen for Auth changes to auto-sync FCM token & live notifications
         _authSubscription = FirebaseAuth.instance.authStateChanges().listen((User? user) async {
           if (user != null) {
             await updateTokenForCurrentUser();
+            _listenForLiveUserNotifications(user.uid);
+          } else {
+            _userNotificationsSubscription?.cancel();
+            _seenUserNotifIds.clear();
           }
         });
       }
@@ -223,11 +266,32 @@ class NotificationService {
   /// Helper to save token in Firestore under users/{uid}
   Future<void> _saveTokenToFirestore(String uid, String token) async {
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'fcmToken': token,
+      final tokenClean = token.trim();
+      final tokenId = tokenClean.length > 20
+          ? tokenClean.substring(tokenClean.length - 20)
+          : tokenClean;
+
+      final fs = FirebaseFirestore.instance;
+
+      // 1. Update users/{uid} fcmToken
+      await fs.collection('users').doc(uid).set({
+        'fcmToken': tokenClean,
         'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-      debugPrint('[NotificationService] Token updated');
+
+      // 2. Save under users/{uid}/fcm_tokens/{tokenId} subcollection for multi-device delivery
+      await fs
+          .collection('users')
+          .doc(uid)
+          .collection('fcm_tokens')
+          .doc(tokenId)
+          .set({
+        'token': tokenClean,
+        'platform': defaultTargetPlatform.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      debugPrint('[NotificationService] Token updated for user $uid');
     } catch (e) {
       debugPrint('[NotificationService] Error persisting token to Firestore: $e');
     }
@@ -238,15 +302,34 @@ class NotificationService {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user != null && Firebase.apps.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
+        final currentToken = await _fcm.getToken().catchError((_) => null);
+        final fs = FirebaseFirestore.instance;
+
+        if (currentToken != null && currentToken.isNotEmpty) {
+          final tokenId = currentToken.trim().length > 20
+              ? currentToken.trim().substring(currentToken.trim().length - 20)
+              : currentToken.trim();
+
+          await fs
+              .collection('users')
+              .doc(user.uid)
+              .collection('fcm_tokens')
+              .doc(tokenId)
+              .delete()
+              .catchError((_) {});
+        }
+
+        await fs.collection('users').doc(user.uid).update({
           'fcmToken': null,
           'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
         }).catchError((_) {});
       }
+      _userNotificationsSubscription?.cancel();
+      _seenUserNotifIds.clear();
       if (Firebase.apps.isNotEmpty) {
         await _fcm.deleteToken().catchError((_) {});
       }
-      debugPrint('[NotificationService] User logged out, token cleaned up');
+      debugPrint('[NotificationService] User logged out, token and live listener cleaned up');
     } catch (e) {
       debugPrint('[NotificationService] Logout token cleanup error: $e');
     }
@@ -446,6 +529,22 @@ class NotificationService {
         'metadata': metadata ?? {},
       }, SetOptions(merge: true));
       debugPrint('[NotificationService] Synced admin notification: $docId ($type)');
+
+      // Direct background FCM push to all admin devices so they wake up even when closed / in background!
+      unawaited(
+        FcmSenderService.instance.sendToAllAdmins(
+          title: title,
+          body: message,
+          channelId: 'admin_notifications',
+          data: {
+            'notificationId': docId,
+            'type': type,
+            'targetPage': targetPage,
+            'employeeId': empId,
+            'employeeName': empName,
+          },
+        ),
+      );
     } catch (e) {
       debugPrint('[NotificationService] Error syncing admin notification: $e');
     }
@@ -1159,11 +1258,17 @@ class NotificationService {
 
   /// Handle structured notification data payload and navigate accordingly
   void handlePayloadData(Map<String, dynamic> data) {
-    final type = data['type']?.toString();
-    if (type == null) return;
+    final type = data['type']?.toString().toLowerCase();
+    final targetPage = data['targetPage']?.toString().toLowerCase();
+    final eventType = data['eventType']?.toString().toLowerCase();
 
     int? targetIndex;
-    switch (type) {
+    final routeKey = targetPage ?? eventType ?? type;
+    if (routeKey == null) return;
+
+    switch (routeKey) {
+      case 'home':
+      case 'attendance':
       case 'check_in':
       case 'check_out':
       case 'break_started':
@@ -1174,19 +1279,30 @@ class NotificationService {
         targetIndex = 0; // Home / Attendance screen
         break;
       case 'eod':
+      case 'eod_reports':
       case 'eod_updated':
       case 'eod_sent':
+      case 'eod_submit':
         targetIndex = 1; // UpdatePage (EOD screen)
         break;
+      case 'task':
+      case 'tasks':
       case 'task_added':
       case 'task_updated':
         targetIndex = 2; // Tasks screen
         break;
+      case 'leave':
+      case 'leave_requests':
       case 'leave_request':
       case 'leave_request_updated':
+      case 'leave_approved':
+      case 'leave_rejected':
         targetIndex = 3; // TabBarScreen (Calendar Attendance)
         break;
+      case 'profile':
+      case 'employees':
       case 'profile_updated':
+      case 'profile_update':
         targetIndex = 4; // Profile screen
         break;
       default:
@@ -1217,7 +1333,62 @@ class NotificationService {
     return pending;
   }
 
-  /// Dispose listeners (used for testing)
+
+  /// Real-time Firestore listener for live user notifications (works on Spark free tier without Cloud Functions)
+  void _listenForLiveUserNotifications(String uid) {
+    _userNotificationsSubscription?.cancel();
+    _sessionStartTime = DateTime.now().subtract(const Duration(minutes: 2));
+
+    _userNotificationsSubscription = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('notifications')
+        .snapshots()
+        .listen((snapshot) {
+      for (final change in snapshot.docChanges) {
+        if (change.type == DocumentChangeType.added) {
+          final doc = change.doc;
+          final docId = doc.id;
+          if (_seenUserNotifIds.contains(docId)) continue;
+          _seenUserNotifIds.add(docId);
+
+          final data = doc.data();
+          if (data == null) continue;
+
+          final isRead = data['isRead'] == true;
+          if (isRead) continue;
+
+          final createdAt = data['createdAt'];
+          DateTime? dt;
+          if (createdAt is Timestamp) {
+            dt = createdAt.toDate();
+          }
+
+          final isRecent = dt == null || dt.isAfter(_sessionStartTime);
+          if (isRecent) {
+            final title = data['title']?.toString() ?? 'Attendance Alert';
+            final body = data['message']?.toString() ?? data['body']?.toString() ?? '';
+            final type = data['type']?.toString();
+            final extraData = data['data'] is Map<String, dynamic> ? data['data'] as Map<String, dynamic> : null;
+
+            debugPrint('[NotificationService] Live employee notification received: $title');
+            showNotification(
+              title: title,
+              body: body,
+              saveToHistory: false,
+              type: type,
+              extraData: extraData,
+              payload: extraData != null ? jsonEncode(extraData) : (type != null ? jsonEncode({'type': type}) : null),
+            );
+          }
+        }
+      }
+    }, onError: (e) {
+      debugPrint('[NotificationService] Live user notifications stream error: $e');
+    });
+  }
+
+    /// Dispose listeners (used for testing)
   void dispose() {
     _authSubscription?.cancel();
     _tokenRefreshSubscription?.cancel();
