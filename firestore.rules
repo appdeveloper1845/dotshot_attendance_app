@@ -11,6 +11,25 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        getUserData().role == 'admin' ||
+        request.auth.token.email == 'admin@dotshot.com' ||
+        request.auth.token.role == 'admin'
+      );
+    }
+
+    function isManager() {
+      return isAuthenticated() && (
+        getUserData().role == 'manager' ||
+        isAdmin()
+      );
+    }
+
     // 1. Users collection and subcollections (including notifications)
     match /users/{userId} {
       allow read, write: if isAuthenticated();
@@ -26,7 +45,31 @@ service cloud.firestore {
 
     // 3. Leave requests collection
     match /leave_requests/{requestId} {
-      allow read, write: if isAuthenticated();
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isAdmin() ||
+        isManager() ||
+        (
+          (request.resource.data.userId == request.auth.uid || request.resource.data.uid == request.auth.uid) &&
+          request.resource.data.status == 'Pending'
+        )
+      );
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        isManager() ||
+        (
+          (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid) &&
+          resource.data.status == 'Pending' &&
+          request.resource.data.status == 'Pending'
+        )
+      );
+      allow delete: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid) &&
+          resource.data.status == 'Pending'
+        )
+      );
     }
 
     // 4. Tasks collection

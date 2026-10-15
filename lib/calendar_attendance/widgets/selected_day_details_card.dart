@@ -886,42 +886,251 @@ class SelectedDayDetailsCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          // Action: Edit Button
-          Align(
-            alignment: Alignment.centerRight,
-            child: InkWell(
-              onTap: () => onEditLeave(leave),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color:
-                      appColors.primary.withValues(alpha: isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: appColors.primary.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.edit_outlined,
-                        size: 14, color: appColors.primary),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Edit',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: appColors.primary,
-                      ),
-                    ),
-                  ],
+          // Admin Response Section (Approved / Rejected feedback or Pending note)
+          if (leave.isApproved) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: appColors.green.withValues(alpha: isDark ? 0.16 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: appColors.green.withValues(alpha: 0.32),
                 ),
               ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 14,
+                        color: appColors.green,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Admin Decision: Approved',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: appColors.green,
+                        ),
+                      ),
+                      if (leave.reviewedBy != null &&
+                          leave.reviewedBy!.trim().isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '• ${leave.reviewedBy!.trim()}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: appColors.textMuted,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    leave.adminResponse?.isNotEmpty ?? false
+                        ? leave.adminResponse!
+                        : 'Your leave application has been approved by the Admin.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: appColors.textPrimary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+          ] else if (leave.isRejected) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: appColors.red.withValues(alpha: isDark ? 0.16 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: appColors.red.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.cancel_rounded,
+                        size: 14,
+                        color: appColors.red,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Admin Decision: Rejected',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: appColors.red,
+                        ),
+                      ),
+                      if (leave.reviewedBy != null &&
+                          leave.reviewedBy!.trim().isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '• ${leave.reviewedBy!.trim()}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: appColors.textMuted,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    leave.adminResponse?.isNotEmpty ?? false
+                        ? leave.adminResponse!
+                        : 'Your leave application was rejected by the Admin.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: appColors.textPrimary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ] else ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: appColors.yellow.withValues(alpha: isDark ? 0.12 : 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: appColors.yellow.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.pending_actions_rounded,
+                    size: 13,
+                    color: appColors.yellow,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Awaiting Admin Review • You may edit this request while pending.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: appColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
+          // Action Row: Edit button while Pending, or Locked Read-Only badge once finalized
+          if (leave.isPending)
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: () => onEditLeave(leave),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: appColors.primary
+                        .withValues(alpha: isDark ? 0.2 : 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: appColors.primary.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.edit_outlined,
+                          size: 14, color: appColors.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Edit',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: appColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.black.withValues(alpha: 0.03),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : appColors.borderLight,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 13,
+                        color: appColors.textMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Finalized • Read Only',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: appColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'No edits allowed',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontStyle: FontStyle.italic,
+                      color: appColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

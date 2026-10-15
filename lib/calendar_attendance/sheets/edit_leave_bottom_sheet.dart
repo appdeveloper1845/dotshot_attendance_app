@@ -64,6 +64,26 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
   }
 
   Future<void> _handleSave() async {
+    final appColors = Theme.of(context).extension<AppThemeColors>() ??
+        (Theme.of(context).brightness == Brightness.dark
+            ? AppThemeColors.dark
+            : AppThemeColors.light);
+
+    if (widget.leave.isFinalized) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Cannot edit request: already ${widget.leave.status} by Admin.',
+            ),
+            backgroundColor: appColors.red,
+          ),
+        );
+        Navigator.pop(context);
+      }
+      return;
+    }
+
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
       return;
@@ -88,6 +108,13 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
         );
         NotificationService.instance.showLeaveRequestUpdatedNotification(
           formattedDate: formattedLeaveDate,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.message),
+            backgroundColor: appColors.red,
+          ),
         );
       }
     }
@@ -181,6 +208,45 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                 ),
               ],
             ),
+            if (widget.leave.isFinalized) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: (widget.leave.isApproved ? appColors.green : appColors.red)
+                      .withValues(alpha: isDark ? 0.16 : 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: (widget.leave.isApproved ? appColors.green : appColors.red)
+                        .withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.leave.isApproved
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.cancel_outlined,
+                      size: 16,
+                      color: widget.leave.isApproved ? appColors.green : appColors.red,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'This request has been finalized (${widget.leave.status}) and is read-only. Edits are disabled.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: widget.leave.isApproved ? appColors.green : appColors.red,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
 
             // Leave Type
@@ -201,11 +267,13 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                 return ChoiceChip(
                   label: Text(type),
                   selected: isSelected,
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _selectedLeaveType = type);
-                    }
-                  },
+                  onSelected: widget.leave.isFinalized
+                      ? null
+                      : (selected) {
+                          if (selected) {
+                            setState(() => _selectedLeaveType = type);
+                          }
+                        },
                   selectedColor: appColors.primary.withValues(alpha: 0.18),
                   backgroundColor: isDark
                       ? const Color(0xFF1B2333)
@@ -244,6 +312,8 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
             const SizedBox(height: 8),
             TextField(
               controller: _reasonController,
+              readOnly: widget.leave.isFinalized,
+              enabled: !widget.leave.isFinalized,
               maxLines: 4,
               style: TextStyle(color: appColors.textPrimary, fontSize: 13),
               decoration: InputDecoration(
@@ -304,10 +374,16 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _handleSave,
+                    onPressed: widget.leave.isFinalized || _isSaving
+                        ? null
+                        : _handleSave,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: appColors.primary,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.06),
+                      disabledForegroundColor: appColors.textMuted,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -323,9 +399,18 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.save_outlined, size: 18),
+                        : Icon(
+                            widget.leave.isFinalized
+                                ? Icons.lock_outline_rounded
+                                : Icons.save_outlined,
+                            size: 18,
+                          ),
                     label: Text(
-                      _isSaving ? 'Saving...' : 'Save Changes',
+                      _isSaving
+                          ? 'Saving...'
+                          : (widget.leave.isFinalized
+                              ? 'Read Only'
+                              : 'Save Changes'),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,

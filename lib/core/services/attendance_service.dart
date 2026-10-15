@@ -122,7 +122,8 @@ class AttendanceRecord {
 
   bool get isWorking => isCheckedIn && !isCompleted;
 
-  bool get isLeave => status.toLowerCase() == 'leave';
+  bool get isLeave =>
+      status.toLowerCase() == 'leave' && leaveStatus?.toLowerCase() != 'rejected';
 
   /// Total sum of all break durations taken today
   Duration get totalBreakDuration {
@@ -378,6 +379,7 @@ class LeaveRequest {
   final String status; // 'Pending', 'Approved', 'Rejected'
   final String? rejectionReason;
   final String? adminComment;
+  final String? adminRemarks;
   final String? reviewedBy;
   final DateTime? reviewedAt;
   final DateTime appliedAt;
@@ -397,6 +399,7 @@ class LeaveRequest {
     required this.status,
     this.rejectionReason,
     this.adminComment,
+    this.adminRemarks,
     this.reviewedBy,
     this.reviewedAt,
     required this.appliedAt,
@@ -415,6 +418,23 @@ class LeaveRequest {
 
   /// Whether the leave request is pending review
   bool get isPending => status.toLowerCase() == 'pending';
+
+  /// Whether this request has reached a final admin decision
+  bool get isFinalized => !isPending;
+
+  /// Effective admin response message or remarks
+  String? get adminResponse {
+    if (adminRemarks != null && adminRemarks!.trim().isNotEmpty) {
+      return adminRemarks!.trim();
+    }
+    if (adminComment != null && adminComment!.trim().isNotEmpty) {
+      return adminComment!.trim();
+    }
+    if (rejectionReason != null && rejectionReason!.trim().isNotEmpty) {
+      return rejectionReason!.trim();
+    }
+    return null;
+  }
 
   factory LeaveRequest.fromFirestore(DocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
@@ -442,6 +462,35 @@ class LeaveRequest {
     final primaryDate = data['date']?.toString() ??
         (selectedDates.isNotEmpty ? selectedDates.first : '');
 
+    final rawStatus = (data['status'] ?? 'Pending').toString().trim();
+    String normalizedStatus = 'Pending';
+    if (rawStatus.toLowerCase() == 'approved') {
+      normalizedStatus = 'Approved';
+    } else if (rawStatus.toLowerCase() == 'rejected') {
+      normalizedStatus = 'Rejected';
+    } else {
+      normalizedStatus = 'Pending';
+    }
+
+    final adminRemarksVal = data['adminRemarks']?.toString() ??
+        data['adminComment']?.toString() ??
+        data['adminNote']?.toString() ??
+        data['rejectionReason']?.toString();
+
+    final reviewedByVal = data['reviewedBy']?.toString() ??
+        data['actionBy']?.toString() ??
+        data['approvedBy']?.toString();
+
+    final reviewedAtVal = data['reviewedAt'] != null
+        ? parseTimestamp(data['reviewedAt'])
+        : (data['approvedAt'] != null
+            ? parseTimestamp(data['approvedAt'])
+            : (data['rejectedAt'] != null
+                ? parseTimestamp(data['rejectedAt'])
+                : (data['updatedAt'] != null && normalizedStatus != 'Pending'
+                    ? parseTimestamp(data['updatedAt'])
+                    : null)));
+
     return LeaveRequest(
       id: doc.id,
       userId: data['userId']?.toString() ?? data['uid']?.toString(),
@@ -457,13 +506,12 @@ class LeaveRequest {
       totalDays: totalDays,
       leaveType: data['leaveType']?.toString() ?? 'Casual Leave',
       reason: data['reason']?.toString() ?? (data['message']?.toString() ?? ''),
-      status: data['status']?.toString() ?? 'Pending',
-      rejectionReason: data['rejectionReason']?.toString(),
-      adminComment: data['adminComment']?.toString() ?? data['adminNote']?.toString(),
-      reviewedBy: data['reviewedBy']?.toString() ?? data['approvedBy']?.toString(),
-      reviewedAt: data['reviewedAt'] != null
-          ? parseTimestamp(data['reviewedAt'])
-          : (data['approvedAt'] != null ? parseTimestamp(data['approvedAt']) : null),
+      status: normalizedStatus,
+      rejectionReason: data['rejectionReason']?.toString() ?? adminRemarksVal,
+      adminComment: data['adminComment']?.toString() ?? adminRemarksVal,
+      adminRemarks: adminRemarksVal,
+      reviewedBy: reviewedByVal,
+      reviewedAt: reviewedAtVal,
       appliedAt: parseTimestamp(data['appliedAt'] ?? data['createdAt']),
       updatedAt: data['updatedAt'] != null
           ? parseTimestamp(data['updatedAt'])
@@ -485,6 +533,7 @@ class LeaveRequest {
     String? status,
     String? rejectionReason,
     String? adminComment,
+    String? adminRemarks,
     String? reviewedBy,
     DateTime? reviewedAt,
     DateTime? appliedAt,
@@ -504,6 +553,7 @@ class LeaveRequest {
       status: status ?? this.status,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       adminComment: adminComment ?? this.adminComment,
+      adminRemarks: adminRemarks ?? this.adminRemarks,
       reviewedBy: reviewedBy ?? this.reviewedBy,
       reviewedAt: reviewedAt ?? this.reviewedAt,
       appliedAt: appliedAt ?? this.appliedAt,
@@ -533,6 +583,7 @@ class LeaveRequest {
       'status': status,
       if (rejectionReason != null) 'rejectionReason': rejectionReason,
       if (adminComment != null) 'adminComment': adminComment,
+      if (adminRemarks != null) 'adminRemarks': adminRemarks,
       if (reviewedBy != null) 'reviewedBy': reviewedBy,
       if (reviewedAt != null) 'reviewedAt': Timestamp.fromDate(reviewedAt!),
       'appliedAt': Timestamp.fromDate(appliedAt),
@@ -2019,7 +2070,7 @@ class AttendanceService {
     }
   }
 
-  /// Update an existing leave request message or type
+  /// Update an existing leave request message or type (Pending requests only)
   Future<AttendanceActionResult> updateLeaveRequest({
     required String requestId,
     required String employeeId,
@@ -2029,28 +2080,47 @@ class AttendanceService {
   }) async {
     final cleanEmpId = employeeId.trim();
     final cleanDate = date.trim();
+    final cleanReason = reason.trim();
     final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
 
     try {
-      // 1. Update the specific leave request document
-      await _firestore.collection('leave_requests').doc(requestId).update({
+      final docRef = _firestore.collection('leave_requests').doc(requestId);
+      final docSnap = await docRef.get();
+      if (!docSnap.exists) {
+        return AttendanceActionResult.fail(message: 'Leave request not found.');
+      }
+
+      final data = docSnap.data() ?? {};
+      final currentStatus = (data['status'] ?? 'Pending').toString();
+      if (currentStatus.toLowerCase() != 'pending') {
+        return AttendanceActionResult.fail(
+          message:
+              'This leave request has been $currentStatus by Admin and cannot be edited. It is now read-only.',
+        );
+      }
+
+      // 1. Update the specific leave request document while maintaining Pending status
+      await docRef.update({
         'leaveType': leaveType,
-        'reason': reason.trim(),
-        'message': reason.trim(),
+        'reason': cleanReason,
+        'message': cleanReason,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // 2. Also update attendance doc summary if it exists
+      // 2. Also update attendance doc summary if it exists and is still Pending
       final attendanceDoc = await _firestore
           .collection('attendance')
           .doc(attendanceId)
           .get();
       if (attendanceDoc.exists) {
-        await _firestore.collection('attendance').doc(attendanceId).set({
-          'leaveType': leaveType,
-          'leaveReason': reason.trim(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        final attStatus = attendanceDoc.data()?['leaveStatus']?.toString() ?? '';
+        if (attStatus.toLowerCase() == 'pending') {
+          await _firestore.collection('attendance').doc(attendanceId).set({
+            'leaveType': leaveType,
+            'leaveReason': cleanReason,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
       }
 
       return AttendanceActionResult.ok(
@@ -2064,14 +2134,42 @@ class AttendanceService {
     }
   }
 
-  /// Delete an existing leave request
+  /// Delete an existing leave request (Pending requests only)
   Future<AttendanceActionResult> deleteLeaveRequest({
     required String requestId,
     required String employeeId,
     required String date,
   }) async {
     try {
-      await _firestore.collection('leave_requests').doc(requestId).delete();
+      final docRef = _firestore.collection('leave_requests').doc(requestId);
+      final docSnap = await docRef.get();
+      if (!docSnap.exists) {
+        return AttendanceActionResult.fail(message: 'Leave request not found.');
+      }
+
+      final data = docSnap.data() ?? {};
+      final currentStatus = (data['status'] ?? 'Pending').toString();
+      if (currentStatus.toLowerCase() != 'pending') {
+        return AttendanceActionResult.fail(
+          message:
+              'Finalized leave requests ($currentStatus) cannot be deleted.',
+        );
+      }
+
+      await docRef.delete();
+
+      // Clean up attendance record if it was merely pending leave
+      final cleanEmpId = employeeId.trim();
+      final cleanDate = date.trim();
+      final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
+      final attDoc = await _firestore.collection('attendance').doc(attendanceId).get();
+      if (attDoc.exists) {
+        final attData = attDoc.data() ?? {};
+        if (attData['status'] == 'Leave' && (attData['leaveStatus'] ?? 'Pending') == 'Pending') {
+          await _firestore.collection('attendance').doc(attendanceId).delete();
+        }
+      }
+
       return AttendanceActionResult.ok(
         message: 'Leave request deleted successfully!',
       );

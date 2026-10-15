@@ -247,7 +247,14 @@ class CalendarAttendanceUtils {
       // 2. Explicit Leave check (either from leave_requests or attendance marked as Leave)
       // Only approved or pending leaves count as Leave. Rejected leaves do NOT count as active Leave.
       final bool hasActiveLeave = dayLeaves.any((l) => !l.isRejected);
-      if ((rec != null && rec.isLeave) || hasActiveLeave) {
+      final bool hasRejectedOnly =
+          dayLeaves.isNotEmpty && dayLeaves.every((l) => l.isRejected);
+      final bool attendanceRecordIsActiveLeave = rec != null &&
+          rec.isLeave &&
+          rec.leaveStatus?.toLowerCase() != 'rejected' &&
+          !hasRejectedOnly;
+
+      if (attendanceRecordIsActiveLeave || hasActiveLeave) {
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,

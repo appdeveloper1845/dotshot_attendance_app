@@ -330,7 +330,7 @@ class NotificationService {
         await _fcm.deleteToken().catchError((_) {});
       }
       debugPrint('[NotificationService] User logged out, token and live listener cleaned up');
-    } catch (e) {
+    }catch (e) {
       debugPrint('[NotificationService] Logout token cleanup error: $e');
     }
   }

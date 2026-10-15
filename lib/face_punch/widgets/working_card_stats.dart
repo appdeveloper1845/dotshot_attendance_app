@@ -66,8 +66,12 @@ class WorkingCardStats extends StatelessWidget {
 
             final Map<String, LeaveRequest> leaveMap = {};
             for (final l in leaves) {
-              if (l.date.startsWith(currentMonthPrefix)) {
-                leaveMap[l.date] = l;
+              if (!l.isRejected) {
+                for (final d in l.dates) {
+                  if (d.startsWith(currentMonthPrefix)) {
+                    leaveMap[d] = l;
+                  }
+                }
               }
             }
 
@@ -100,8 +104,10 @@ class WorkingCardStats extends StatelessWidget {
               final rec = isToday && todayRecord != null
                   ? todayRecord
                   : attendanceMap[dateKey];
-              final bool hasLeave =
-                  leaveMap.containsKey(dateKey) || (rec != null && rec.isLeave);
+              final bool hasLeave = leaveMap.containsKey(dateKey) ||
+                  (rec != null &&
+                      rec.isLeave &&
+                      rec.leaveStatus?.toLowerCase() != 'rejected');
 
               if (hasLeave) {
                 continue;
