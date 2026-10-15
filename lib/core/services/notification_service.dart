@@ -27,7 +27,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     final data = message.data;
     final title = notification?.title ?? data['title'] ?? 'Attendance Notification';
     final body = notification?.body ?? data['message'] ?? data['body'] ?? '';
-
+            
     // Initialize local notifications in background isolate
     final localNotifications = FlutterLocalNotificationsPlugin();
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -69,7 +69,7 @@ class NotificationService {
 
   /// Global navigator key to navigate to target tabs/pages from notifications
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
--
+
   final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
   FirebaseMessaging? _messagingInstance;

@@ -9,6 +9,7 @@ import '../config/face_recognition_config.dart';
 import '../utils/attendance_rules.dart';
 import 'face_recognition_service.dart';
 import 'location_service.dart';
+import 'notification_service.dart';
 
 /// Represents a discrete break interval during the work day.
 class BreakRecord {
@@ -367,13 +368,18 @@ class LeaveRequest {
   final String id;
   final String? userId;
   final String employeeId;
+  final String? employeeName;
+  final String? designation;
   final String date; // YYYY-MM-DD (primary or first date)
   final List<String> selectedDates; // All selected dates in YYYY-MM-DD
   final int totalDays;
-  final String
-  leaveType; // 'Casual Leave', 'Sick Leave', 'Emergency Leave', 'Half Day Leave'
+  final String leaveType; // 'Casual Leave', 'Sick Leave', 'Emergency Leave', 'Half Day Leave', etc.
   final String reason;
   final String status; // 'Pending', 'Approved', 'Rejected'
+  final String? rejectionReason;
+  final String? adminComment;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
   final DateTime appliedAt;
   final DateTime? updatedAt;
 
@@ -381,12 +387,18 @@ class LeaveRequest {
     required this.id,
     this.userId,
     required this.employeeId,
+    this.employeeName,
+    this.designation,
     required this.date,
     this.selectedDates = const [],
     this.totalDays = 1,
     required this.leaveType,
     required this.reason,
     required this.status,
+    this.rejectionReason,
+    this.adminComment,
+    this.reviewedBy,
+    this.reviewedAt,
     required this.appliedAt,
     this.updatedAt,
   });
@@ -432,14 +444,26 @@ class LeaveRequest {
 
     return LeaveRequest(
       id: doc.id,
-      userId: data['userId']?.toString(),
-      employeeId: data['employeeId']?.toString() ?? '',
+      userId: data['userId']?.toString() ?? data['uid']?.toString(),
+      employeeId: data['employeeId']?.toString() ?? data['empId']?.toString() ?? '',
+      employeeName: data['employeeName']?.toString() ??
+          data['Username']?.toString() ??
+          data['name']?.toString(),
+      designation: data['designation']?.toString() ??
+          data['position']?.toString() ??
+          data['role']?.toString(),
       date: primaryDate,
       selectedDates: selectedDates,
       totalDays: totalDays,
       leaveType: data['leaveType']?.toString() ?? 'Casual Leave',
       reason: data['reason']?.toString() ?? (data['message']?.toString() ?? ''),
       status: data['status']?.toString() ?? 'Pending',
+      rejectionReason: data['rejectionReason']?.toString(),
+      adminComment: data['adminComment']?.toString() ?? data['adminNote']?.toString(),
+      reviewedBy: data['reviewedBy']?.toString() ?? data['approvedBy']?.toString(),
+      reviewedAt: data['reviewedAt'] != null
+          ? parseTimestamp(data['reviewedAt'])
+          : (data['approvedAt'] != null ? parseTimestamp(data['approvedAt']) : null),
       appliedAt: parseTimestamp(data['appliedAt'] ?? data['createdAt']),
       updatedAt: data['updatedAt'] != null
           ? parseTimestamp(data['updatedAt'])
@@ -451,12 +475,18 @@ class LeaveRequest {
     String? id,
     String? userId,
     String? employeeId,
+    String? employeeName,
+    String? designation,
     String? date,
     List<String>? selectedDates,
     int? totalDays,
     String? leaveType,
     String? reason,
     String? status,
+    String? rejectionReason,
+    String? adminComment,
+    String? reviewedBy,
+    DateTime? reviewedAt,
     DateTime? appliedAt,
     DateTime? updatedAt,
   }) {
@@ -464,12 +494,18 @@ class LeaveRequest {
       id: id ?? this.id,
       userId: userId ?? this.userId,
       employeeId: employeeId ?? this.employeeId,
+      employeeName: employeeName ?? this.employeeName,
+      designation: designation ?? this.designation,
       date: date ?? this.date,
       selectedDates: selectedDates ?? this.selectedDates,
       totalDays: totalDays ?? this.totalDays,
       leaveType: leaveType ?? this.leaveType,
       reason: reason ?? this.reason,
       status: status ?? this.status,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      adminComment: adminComment ?? this.adminComment,
+      reviewedBy: reviewedBy ?? this.reviewedBy,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
       appliedAt: appliedAt ?? this.appliedAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -479,7 +515,14 @@ class LeaveRequest {
     final effectiveDates = selectedDates.isNotEmpty ? selectedDates : [date];
     return {
       if (userId != null) 'userId': userId,
+      if (userId != null) 'uid': userId,
       'employeeId': employeeId,
+      'empId': employeeId,
+      if (employeeName != null) 'employeeName': employeeName,
+      if (employeeName != null) 'name': employeeName,
+      if (employeeName != null) 'Username': employeeName,
+      if (designation != null) 'designation': designation,
+      if (designation != null) 'position': designation,
       'date': date,
       'selectedDates': effectiveDates,
       'dates': effectiveDates,
@@ -488,6 +531,10 @@ class LeaveRequest {
       'reason': reason,
       'message': reason,
       'status': status,
+      if (rejectionReason != null) 'rejectionReason': rejectionReason,
+      if (adminComment != null) 'adminComment': adminComment,
+      if (reviewedBy != null) 'reviewedBy': reviewedBy,
+      if (reviewedAt != null) 'reviewedAt': Timestamp.fromDate(reviewedAt!),
       'appliedAt': Timestamp.fromDate(appliedAt),
       'createdAt': Timestamp.fromDate(appliedAt),
       if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
@@ -502,6 +549,7 @@ class AttendanceActionResult {
   final AttendanceRecord? record;
   final double? matchPercentage;
   final double? distanceMeters;
+  final dynamic data;
 
   const AttendanceActionResult({
     required this.success,
@@ -509,6 +557,7 @@ class AttendanceActionResult {
     this.record,
     this.matchPercentage,
     this.distanceMeters,
+    this.data,
   });
 
   factory AttendanceActionResult.ok({
@@ -516,12 +565,14 @@ class AttendanceActionResult {
     AttendanceRecord? record,
     double? matchPercentage,
     double? distanceMeters,
+    dynamic data,
   }) => AttendanceActionResult(
     success: true,
     message: message,
     record: record,
     matchPercentage: matchPercentage,
     distanceMeters: distanceMeters,
+    data: data,
   );
 
   factory AttendanceActionResult.fail({
@@ -529,12 +580,14 @@ class AttendanceActionResult {
     AttendanceRecord? record,
     double? matchPercentage,
     double? distanceMeters,
+    dynamic data,
   }) => AttendanceActionResult(
     success: false,
     message: message,
     record: record,
     matchPercentage: matchPercentage,
     distanceMeters: distanceMeters,
+    data: data,
   );
 }
 
@@ -665,6 +718,48 @@ class AttendanceService {
     }
 
     return 'Employee';
+  }
+
+  /// Get current employee designation/position, resolved from users/{uid}
+  Future<String> resolveCurrentEmployeeDesignation() async {
+    final user = _auth.currentUser;
+    if (user == null) return 'Team Member';
+
+    try {
+      final doc = await _firestore.collection('users').doc(user.uid).get();
+      if (doc.exists) {
+        final data = doc.data();
+        final desig = data?['designation'] ??
+            data?['position'] ??
+            data?['role'] ??
+            data?['jobTitle'] ??
+            data?['title'];
+        if (desig != null && desig.toString().trim().isNotEmpty) {
+          return desig.toString().trim();
+        }
+      }
+
+      final query = await _firestore
+          .collection('users')
+          .where('uid', isEqualTo: user.uid)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        final data = query.docs.first.data();
+        final desig = data['designation'] ??
+            data['position'] ??
+            data['role'] ??
+            data['jobTitle'] ??
+            data['title'];
+        if (desig != null && desig.toString().trim().isNotEmpty) {
+          return desig.toString().trim();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error resolving employee designation: $e');
+    }
+
+    return 'Team Member';
   }
 
   /// Register or update user face embedding in Firestore, securely locked to currentUser.uid.
@@ -1616,6 +1711,45 @@ class AttendanceService {
     }
   }
 
+  /// Stream company leave document details (message, reason, title) mapped by dateKey
+  Stream<Map<String, Map<String, dynamic>>> watchCompanyLeaveDetails() {
+    if (Firebase.apps.isEmpty) return Stream.value(const {});
+
+    return _firestore
+        .collection('attendance')
+        .where(
+          Filter.or(
+            Filter('isWeekOff', isEqualTo: true),
+            Filter('status', isEqualTo: 'Week Off'),
+            Filter('status', isEqualTo: 'Office Leave'),
+            Filter('status', isEqualTo: 'Public Holiday'),
+            Filter('status', isEqualTo: 'Emergency Leave'),
+            Filter('status', isEqualTo: 'Custom Leave'),
+            Filter('isCompanyLeave', isEqualTo: true),
+          ),
+        )
+        .snapshots()
+        .map((snapshot) {
+      final Map<String, Map<String, dynamic>> detailsMap = {};
+      for (final doc in snapshot.docs) {
+        final id = doc.id;
+        final data = doc.data();
+        String? dateKey = data['date']?.toString() ?? data['dateKey']?.toString();
+        if (dateKey == null || dateKey.isEmpty) {
+          final match = RegExp(r'\d{4}-\d{2}-\d{2}').firstMatch(id);
+          if (match != null) dateKey = match.group(0);
+        }
+        if (dateKey != null && dateKey.trim().isNotEmpty) {
+          detailsMap[dateKey.trim()] = data;
+        }
+      }
+      return detailsMap;
+    }).handleError((e) {
+      debugPrint('[AttendanceService] Error watching company leave details: $e');
+      return <String, Map<String, dynamic>>{};
+    });
+  }
+
   /// Submit a multi-date leave request for an employee.
   /// Prevents duplicate leave requests for the same date.
   /// Saves to 'leave_requests' and registers in 'attendance' for each date.
@@ -1624,6 +1758,7 @@ class AttendanceService {
     required List<String> selectedDates, // List of YYYY-MM-DD
     required String leaveType,
     required String reason,
+    String? designation,
   }) async {
     final cleanEmpId = employeeId.trim();
     final cleanReason = reason.trim();
@@ -1664,6 +1799,9 @@ class AttendanceService {
     try {
       final user = _auth.currentUser;
       final empName = await resolveCurrentEmployeeName();
+      final empDesignation = (designation != null && designation.trim().isNotEmpty)
+          ? designation.trim()
+          : await resolveCurrentEmployeeDesignation();
 
       // 1. Check for existing leave requests to prevent duplicates
       final existingLeavesSnapshot = await _firestore
@@ -1722,6 +1860,8 @@ class AttendanceService {
         'employeeName': empName,
         'Username': empName,
         'name': empName,
+        'designation': empDesignation,
+        'position': empDesignation,
         'selectedDates': sortedDates,
         'dates': sortedDates,
         'date': sortedDates.first,
@@ -1771,9 +1911,22 @@ class AttendanceService {
         }
       }
 
+      try {
+        await NotificationService.instance.showLeaveRequestSubmittedNotification(
+          formattedDate: sortedDates.join(', '),
+          leaveId: docRef.id,
+          leaveType: leaveType,
+          employeeId: cleanEmpId,
+          employeeName: empName,
+        );
+      } catch (e) {
+        debugPrint('[AttendanceService] Notification error: $e');
+      }
+
       return AttendanceActionResult.ok(
         message:
             'Leave request for ${sortedDates.length} ${sortedDates.length == 1 ? "day" : "days"} submitted successfully!',
+        data: docRef.id,
       );
     } catch (e) {
       debugPrint('Error submitting multi-date leave request: $e');
@@ -1927,6 +2080,110 @@ class AttendanceService {
       return AttendanceActionResult.fail(
         message: 'Failed to delete leave request: $e',
       );
+    }
+  }
+
+  /// Admin method: Approve a leave request and update associated attendance records
+  Future<AttendanceActionResult> approveLeaveRequest({
+    required String requestId,
+    String? adminComment,
+    String? reviewedBy,
+  }) async {
+    try {
+      final docRef = _firestore.collection('leave_requests').doc(requestId);
+      final doc = await docRef.get();
+      if (!doc.exists) {
+        return AttendanceActionResult.fail(message: 'Leave request not found.');
+      }
+      final data = doc.data()!;
+      final nowTimestamp = FieldValue.serverTimestamp();
+      await docRef.update({
+        'status': 'Approved',
+        if (adminComment != null) 'adminComment': adminComment.trim(),
+        if (reviewedBy != null) 'reviewedBy': reviewedBy.trim(),
+        'reviewedAt': nowTimestamp,
+        'approvedAt': nowTimestamp,
+        'updatedAt': nowTimestamp,
+      });
+
+      // Update attendance records for each date
+      final cleanEmpId = data['employeeId']?.toString() ?? data['empId']?.toString() ?? '';
+      final rawDates = data['selectedDates'] ?? data['dates'];
+      final List<String> docDates = [];
+      if (rawDates is List) {
+        docDates.addAll(rawDates.map((e) => e.toString()));
+      } else if (data['date'] != null) {
+        docDates.add(data['date'].toString());
+      }
+
+      for (final date in docDates) {
+        if (cleanEmpId.isNotEmpty) {
+          final attId = getAttendanceId(cleanEmpId, date);
+          await _firestore.collection('attendance').doc(attId).set({
+            'status': 'Leave',
+            'leaveStatus': 'Approved',
+            'leaveType': data['leaveType'] ?? 'Leave',
+            'updatedAt': nowTimestamp,
+          }, SetOptions(merge: true));
+        }
+      }
+
+      return AttendanceActionResult.ok(message: 'Leave request approved successfully.');
+    } catch (e) {
+      debugPrint('Error approving leave request: $e');
+      return AttendanceActionResult.fail(message: 'Failed to approve leave request: $e');
+    }
+  }
+
+  /// Admin method: Reject a leave request and update associated attendance records
+  Future<AttendanceActionResult> rejectLeaveRequest({
+    required String requestId,
+    required String rejectionReason,
+    String? reviewedBy,
+  }) async {
+    try {
+      final docRef = _firestore.collection('leave_requests').doc(requestId);
+      final doc = await docRef.get();
+      if (!doc.exists) {
+        return AttendanceActionResult.fail(message: 'Leave request not found.');
+      }
+      final data = doc.data()!;
+      final nowTimestamp = FieldValue.serverTimestamp();
+      await docRef.update({
+        'status': 'Rejected',
+        'rejectionReason': rejectionReason.trim(),
+        'adminComment': rejectionReason.trim(),
+        if (reviewedBy != null) 'reviewedBy': reviewedBy.trim(),
+        'reviewedAt': nowTimestamp,
+        'rejectedAt': nowTimestamp,
+        'updatedAt': nowTimestamp,
+      });
+
+      // Update attendance records for each date
+      final cleanEmpId = data['employeeId']?.toString() ?? data['empId']?.toString() ?? '';
+      final rawDates = data['selectedDates'] ?? data['dates'];
+      final List<String> docDates = [];
+      if (rawDates is List) {
+        docDates.addAll(rawDates.map((e) => e.toString()));
+      } else if (data['date'] != null) {
+        docDates.add(data['date'].toString());
+      }
+
+      for (final date in docDates) {
+        if (cleanEmpId.isNotEmpty) {
+          final attId = getAttendanceId(cleanEmpId, date);
+          await _firestore.collection('attendance').doc(attId).set({
+            'leaveStatus': 'Rejected',
+            'rejectionReason': rejectionReason.trim(),
+            'updatedAt': nowTimestamp,
+          }, SetOptions(merge: true));
+        }
+      }
+
+      return AttendanceActionResult.ok(message: 'Leave request rejected successfully.');
+    } catch (e) {
+      debugPrint('Error rejecting leave request: $e');
+      return AttendanceActionResult.fail(message: 'Failed to reject leave request: $e');
     }
   }
 

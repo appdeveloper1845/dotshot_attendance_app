@@ -10,6 +10,9 @@ class DayAttendanceInfo {
   final String status;
   final AttendanceRecord? attendanceRecord;
   final List<LeaveRequest> leaveRequests;
+  final String? adminLeaveTitle;
+  final String? adminLeaveMessage;
+  final String? adminLeaveType;
 
   const DayAttendanceInfo({
     required this.day,
@@ -17,6 +20,9 @@ class DayAttendanceInfo {
     required this.status,
     this.attendanceRecord,
     this.leaveRequests = const [],
+    this.adminLeaveTitle,
+    this.adminLeaveMessage,
+    this.adminLeaveType,
   });
 
   /// Primary leave request for backwards compatibility
@@ -25,6 +31,12 @@ class DayAttendanceInfo {
 
   /// Whether this day is an office leave
   bool get isOfficeLeave => status == 'office_leave';
+  bool get isPublicHoliday => status == 'public_holiday';
+  bool get isEmergencyLeave => status == 'emergency_leave';
+  bool get isCustomLeave => status == 'custom_leave';
+  bool get isLeave => status == 'leave';
+  String get primaryStatus => status;
+  String? get leaveStatus => leaveRequest?.status;
 
   /// Whether this day is a week off (e.g. Sunday or admin declared Week Off)
   bool get isWeekOff => status == 'week_off' || date.weekday == DateTime.sunday;
