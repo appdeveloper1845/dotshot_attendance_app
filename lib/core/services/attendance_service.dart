@@ -1,10 +1,8 @@
 import 'dart:async';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-
 import '../config/face_recognition_config.dart';
 import '../utils/attendance_rules.dart';
 import 'face_recognition_service.dart';
@@ -409,6 +407,9 @@ class LeaveRequest {
   /// All dates covered by this leave request
   List<String> get dates =>
       selectedDates.isNotEmpty ? selectedDates : (date.isNotEmpty ? [date] : const []);
+
+  /// Alias for dates
+  List<String> get effectiveDates => dates;
 
   /// Whether the leave request has been approved
   bool get isApproved => status.toLowerCase() == 'approved';

@@ -706,7 +706,7 @@ class NotificationService {
     String? taskId,
     String? employeeId,
     String? employeeName,
-  }) async {
+  }) async {                                                        
     final cleanTitle = taskTitle.trim();
     final bodyText = cleanTitle.isNotEmpty
         ? 'Task "$cleanTitle" status updated to $status.'
@@ -1050,7 +1050,7 @@ class NotificationService {
     final date = _getTodayDateKey();
     final docId = 'login_${empId}_${date}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}_${now.second.toString().padLeft(2, '0')}';
 
-    await syncAdminNotification(
+     await syncAdminNotification(
       docId: docId,
       type: 'login',
       title: '$name Logged In',

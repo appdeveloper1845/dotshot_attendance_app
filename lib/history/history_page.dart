@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../core/services/attendance_service.dart';
 import '../core/utils/attendance_rules.dart';
+import '../core/utils/date_time_utils.dart';
 import '../core/utils/ui_helpers.dart';
 import 'widgets/attendance_history_tile.dart';
 
@@ -135,24 +136,11 @@ class _HistoryPageState extends State<HistoryPage>
   }
 
   String _formatDisplayDate(String dateStr, DateTime? time) {
-    if (time != null) {
-      const months = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-      ];
-      return '${time.day} ${months[(time.month - 1) % 12]} ${time.year}';
-    }
-    return dateStr;
+    return DateTimeUtils.formatHistoryDateString(dateStr, time);
   }
 
   String _formatDisplayDay(String dateStr, DateTime? time) {
-    if (time != null) {
-      const days = [
-        'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
-      ];
-      return days[(time.weekday - 1) % 7];
-    }
-    return '';
+    return DateTimeUtils.getDayOfWeekFromString(dateStr, time);
   }
 
   @override

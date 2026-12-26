@@ -26,7 +26,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
         final month = int.parse(parts[1]);
         final day = int.parse(parts[2]);
         const months = [
-          'Jan',
+            'Jan',
           'Feb',
           'Mar',
           'Apr',
@@ -143,7 +143,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
                               vertical: 2,
-                            ),
+                            ),  
                             decoration: BoxDecoration(
                               color: appColors.primary.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
@@ -445,8 +445,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
           ] else if (status == 'upcoming' && dayLeaves.isEmpty && !info.isWeekOff && !info.isOfficeLeave) ...[
             const SizedBox(height: 12),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: appColors.primary.withValues(alpha: isDark ? 0.12 : 0.08),
                 borderRadius: BorderRadius.circular(12),
@@ -458,7 +457,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
                 children: [
                   Icon(Icons.event_available_rounded,
                       size: 16, color: appColors.primary),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Upcoming working day.',
@@ -498,7 +497,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF06B6D4)
+                color:  Color(0xFF06B6D4)
                     .withValues(alpha: isDark ? 0.12 : 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
@@ -507,12 +506,12 @@ class SelectedDayDetailsCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.business_center_rounded,
                     size: 16,
                     color: Color(0xFF06B6D4),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Office Leave declared by Admin. You are not required to check in.',
@@ -527,10 +526,10 @@ class SelectedDayDetailsCard extends StatelessWidget {
               ),
             ),
           ] else if (status == 'week_off') ...[
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Container(
               padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: appColors.blue
                     .withValues(alpha: isDark ? 0.12 : 0.08),
@@ -779,27 +778,71 @@ class SelectedDayDetailsCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          // Leave Date Row
-          Row(
+          // Selected Dates Section with Highlighted Badges
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.calendar_today_rounded,
-                  size: 13, color: appColors.textMuted),
-              const SizedBox(width: 6),
-              Text(
-                'Leave Date: ',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: appColors.textMuted,
-                ),
+              Row(
+                children: [
+                  Icon(Icons.calendar_today_rounded,
+                      size: 13, color: appColors.textMuted),
+                  const SizedBox(width: 6),
+                  Text(
+                    leave.dates.length > 1
+                        ? 'Selected Dates (${leave.dates.length}):'
+                        : 'Selected Date:',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: appColors.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                formatDateKey(leave.date),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: appColors.textPrimary,
-                ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: leave.dates.map((dateStr) {
+                  final Color chipColor = leave.isApproved
+                      ? const Color(0xFFA855F7)
+                      : (leave.isRejected ? appColors.red : const Color(0xFFF59E0B));
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: chipColor.withValues(alpha: isDark ? 0.18 : 0.10),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: chipColor.withValues(alpha: isDark ? 0.45 : 0.35),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          leave.isApproved
+                              ? Icons.event_available_rounded
+                              : (leave.isRejected
+                                  ? Icons.event_busy_rounded
+                                  : Icons.hourglass_top_rounded),
+                          size: 11,
+                          color: chipColor,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          formatDateKey(dateStr),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: chipColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
               ),
             ],
           ),

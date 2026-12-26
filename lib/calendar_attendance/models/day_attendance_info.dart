@@ -35,6 +35,7 @@ class DayAttendanceInfo {
   bool get isEmergencyLeave => status == 'emergency_leave';
   bool get isCustomLeave => status == 'custom_leave';
   bool get isLeave => status == 'leave';
+  bool get isPendingLeave => status == 'pending_leave';
   String get primaryStatus => status;
   String? get leaveStatus => leaveRequest?.status;
 
@@ -133,6 +134,8 @@ class CalendarAttendanceUtils {
         return const Color(0xFF06B6D4);
       case 'leave':
         return const Color(0xFFA855F7);
+      case 'pending_leave':
+        return const Color(0xFFF59E0B);
       case 'upcoming':
       default:
         return appColors.textMuted;
@@ -153,6 +156,8 @@ class CalendarAttendanceUtils {
         return 'Office Leave';
       case 'leave':
         return 'Leave';
+      case 'pending_leave':
+        return 'Pending Leave';
       case 'upcoming':
         return 'Upcoming';
       default:
@@ -173,7 +178,9 @@ class CalendarAttendanceUtils {
       case 'office_leave':
         return Icons.business_center_rounded;
       case 'leave':
-        return Icons.event_busy_rounded;
+        return Icons.beach_access_rounded;
+      case 'pending_leave':
+        return Icons.hourglass_top_rounded;
       case 'upcoming':
         return Icons.event_available_rounded;
       default:
@@ -245,20 +252,52 @@ class CalendarAttendanceUtils {
       }
 
       // 2. Explicit Leave check (either from leave_requests or attendance marked as Leave)
-      // Only approved or pending leaves count as Leave. Rejected leaves do NOT count as active Leave.
-      final bool hasActiveLeave = dayLeaves.any((l) => !l.isRejected);
-      final bool hasRejectedOnly =
-          dayLeaves.isNotEmpty && dayLeaves.every((l) => l.isRejected);
-      final bool attendanceRecordIsActiveLeave = rec != null &&
-          rec.isLeave &&
-          rec.leaveStatus?.toLowerCase() != 'rejected' &&
-          !hasRejectedOnly;
+      final bool hasApprovedLeave = dayLeaves.any((l) => l.isApproved);
+      final bool hasPendingLeave = dayLeaves.any((l) => l.isPending);
+      final bool hasRejectedLeave = dayLeaves.any((l) => l.isRejected);
 
-      if (attendanceRecordIsActiveLeave || hasActiveLeave) {
+      final bool attIsApproved = rec != null &&
+          rec.isLeave &&
+          rec.leaveStatus?.toLowerCase() == 'approved';
+      final bool attIsPending = rec != null &&
+          (rec.leaveStatus?.toLowerCase() == 'pending' ||
+              (rec.isLeave && rec.leaveStatus == null && hasPendingLeave));
+      final bool attIsRejected = rec != null &&
+          (rec.leaveStatus?.toLowerCase() == 'rejected' ||
+              rec.status.toLowerCase() == 'absent');
+
+      final bool hasCheckInPunch = rec != null && rec.isCheckedIn;
+
+      // When the admin approves the request -> calendar shows Leave (Purple)
+      if (hasApprovedLeave || (attIsApproved && !hasCheckInPunch)) {
         result[d] = DayAttendanceInfo(
           day: d,
           date: date,
           status: 'leave',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+        continue;
+      }
+
+      // Selected dates in a Leave Request -> highlighted with Amber color (Pending Leave)
+      if (hasPendingLeave || (attIsPending && !hasCheckInPunch)) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'pending_leave',
+          attendanceRecord: rec,
+          leaveRequests: dayLeaves,
+        );
+        continue;
+      }
+
+      // When the admin rejects the request -> dates show Absent (Red) unless employee checked in
+      if ((hasRejectedLeave || attIsRejected) && !hasCheckInPunch) {
+        result[d] = DayAttendanceInfo(
+          day: d,
+          date: date,
+          status: 'absent',
           attendanceRecord: rec,
           leaveRequests: dayLeaves,
         );

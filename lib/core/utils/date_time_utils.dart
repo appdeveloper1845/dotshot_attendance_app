@@ -20,6 +20,7 @@ class DateTimeUtils {
     final String hStr = hours.toString().padLeft(2, '0');
     final String mStr = minutes.toString().padLeft(2, '0');
     final String sStr = seconds.toString().padLeft(2, '0');
+    
 
     return '$hStr:$mStr:$sStr';
   }
@@ -48,5 +49,90 @@ class DateTimeUtils {
   /// Formats DateTime into day of week (e.g., 'Friday').
   static String getDayOfWeek(DateTime dateTime) {
     return _daysFull[dateTime.weekday - 1];
+  }
+
+  /// Formats DateTime into 'D MMM YYYY' format without zero-padding day (e.g., 17 Oct 2026 or 1 Oct 2026).
+  static String formatHistoryDate(DateTime dateTime) {
+    final int day = dateTime.day;
+    final String month = _monthsShort[dateTime.month - 1];
+    final int year = dateTime.year;
+    return '$day $month $year';
+  }
+
+  /// Parses date string (e.g., 'YYYY-MM-DD' or ISO) and formats into 'D MMM YYYY' (e.g., 17 Oct 2026 or 1 Oct 2026).
+  static String formatHistoryDateString(String dateStr, [DateTime? fallbackTime]) {
+    final trimmed = dateStr.trim();
+    if (trimmed.isEmpty && fallbackTime != null) {
+      return formatHistoryDate(fallbackTime);
+    }
+
+    final ymdMatch = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})').firstMatch(trimmed);
+    if (ymdMatch != null) {
+      final y = int.tryParse(ymdMatch.group(1)!);
+      final m = int.tryParse(ymdMatch.group(2)!);
+      final d = int.tryParse(ymdMatch.group(3)!);
+      if (y != null && m != null && d != null) {
+        return '$d ${_monthsShort[m - 1]} $y';
+      }
+    }
+
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed != null) {
+      return formatHistoryDate(parsed);
+    }
+
+    // Check if it's already in D MMM YYYY or DD MMM YYYY
+    final dmyMatch = RegExp(r'^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})').firstMatch(trimmed);
+    if (dmyMatch != null) {
+      final d = int.tryParse(dmyMatch.group(1)!);
+      final monthStr = dmyMatch.group(2)!.toLowerCase();
+      final y = int.tryParse(dmyMatch.group(3)!);
+      final mIndex = _monthsShort.indexWhere((m) => monthStr.startsWith(m.toLowerCase()));
+      if (d != null && y != null && mIndex != -1) {
+        return '$d ${_monthsShort[mIndex]} $y';
+      }
+    }
+
+    if (fallbackTime != null) {
+      return formatHistoryDate(fallbackTime);
+    }
+
+    return dateStr;
+  }
+
+  /// Extracts the day of the week from a date string (e.g. '2026-10-17' -> 'Saturday')
+  static String getDayOfWeekFromString(String dateStr, [DateTime? fallbackTime]) {
+    final trimmed = dateStr.trim();
+    final ymdMatch = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})').firstMatch(trimmed);
+    if (ymdMatch != null) {
+      final y = int.tryParse(ymdMatch.group(1)!);
+      final m = int.tryParse(ymdMatch.group(2)!);
+      final d = int.tryParse(ymdMatch.group(3)!);
+      if (y != null && m != null && d != null) {
+        return _daysFull[DateTime(y, m, d).weekday - 1];
+      }
+    }
+
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed != null) {
+      return _daysFull[parsed.weekday - 1];
+    }
+
+    final dmyMatch = RegExp(r'^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})').firstMatch(trimmed);
+    if (dmyMatch != null) {
+      final d = int.tryParse(dmyMatch.group(1)!);
+      final monthStr = dmyMatch.group(2)!.toLowerCase();
+      final y = int.tryParse(dmyMatch.group(3)!);
+      final mIndex = _monthsShort.indexWhere((m) => monthStr.startsWith(m.toLowerCase()));
+      if (d != null && y != null && mIndex != -1) {
+        return _daysFull[DateTime(y, mIndex + 1, d).weekday - 1];
+      }
+    }
+
+    if (fallbackTime != null) {
+      return _daysFull[fallbackTime.weekday - 1];
+    }
+
+    return '';
   }
 }

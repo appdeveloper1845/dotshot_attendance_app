@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/attendance_rules.dart';
+import '../../core/utils/date_time_utils.dart';
 
 class AnimatedAttendanceTile extends StatelessWidget {
   final Map<String, dynamic> log;
@@ -161,7 +161,7 @@ class _AttendanceTileState extends State<AttendanceTile> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.log['date'],
+                          DateTimeUtils.formatHistoryDateString(widget.log['date']?.toString() ?? ''),
                           style: TextStyle(
                             color: appColors.textPrimary,
                             fontSize: 14,
@@ -170,7 +170,9 @@ class _AttendanceTileState extends State<AttendanceTile> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          widget.log['day'],
+                          (widget.log['day'] != null && widget.log['day'].toString().trim().isNotEmpty)
+                              ? widget.log['day'].toString()
+                              : DateTimeUtils.getDayOfWeekFromString(widget.log['date']?.toString() ?? ''),
                           style: TextStyle(
                             color: appColors.textSecondary,
                             fontSize: 11,
