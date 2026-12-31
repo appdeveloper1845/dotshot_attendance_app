@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../chat_box/chat_box_page.dart';
@@ -9,6 +9,7 @@ import '../core/controllers/theme_controller.dart';
 import '../edit_profile/edit_profile_page.dart';
 import '../help_and_support/help_and_support_page.dart';
 import '../privacy_policy/privacy_policy_page.dart';
+import 'controllers/profile_controller.dart';
 import 'dialogs/logout_dialog.dart';
 import 'models/user_profile_data.dart';
 import 'widgets/logout_button.dart';
@@ -34,8 +35,7 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _profileStream;
-  String? _subscribedUid;
+  late final ProfileController _profile;
 
   User? get _currentUser =>
       Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
@@ -43,31 +43,10 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    _initProfileStream();
-  }
-
-  void _initProfileStream() {
-    final user = _currentUser;
-    if (user == null || Firebase.apps.isEmpty) {
-      _subscribedUid = null;
-      _profileStream = null;
-      return;
-    }
-
-    if (_subscribedUid == user.uid && _profileStream != null) return;
-    _subscribedUid = user.uid;
-
-    _profileStream = FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .snapshots();
-  }
-
-  void _checkUserChanges() {
-    final currentUid = _currentUser?.uid;
-    if (currentUid != _subscribedUid) {
-      _initProfileStream();
-    }
+    _profile = Get.isRegistered<ProfileController>()
+        ? Get.find<ProfileController>()
+        : Get.put<ProfileController>(ProfileController());
+    _profile.initProfileSync();
   }
 
   static void _navigateInstant(BuildContext context, Widget page) {
@@ -83,8 +62,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    _checkUserChanges();
-
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final themeController = ThemeController.of(context);
@@ -118,38 +95,29 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
       body: SafeArea(
-        child: _profileStream == null
-            ? _buildScrollableBody(
-                context,
-                profile: UserProfileData.fromFirestore(null, _currentUser),
-                themeController: themeController,
-              )
-            : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                stream: _profileStream,
-                builder: (context, snapshot) {
-                  final isLoading =
-                      snapshot.connectionState == ConnectionState.waiting &&
-                      !snapshot.hasData;
+        child: Obx(() {
+          final isLoading = _profile.isLoading.value;
+          final error = _profile.errorMessage.value;
+          final loadedProfile = _profile.profile.value;
 
-                  if (snapshot.hasError) {
-                    return const Center(child: Text('Error loading profile'));
-                  }
+          if (error != null && loadedProfile == null) {
+            return Center(child: Text(error));
+          }
 
-                  final userData = snapshot.data?.data();
-                  final profile = isLoading
-                      ? UserProfileData.placeholder()
-                      : UserProfileData.fromFirestore(userData, _currentUser);
+          final profile = isLoading
+              ? UserProfileData.placeholder()
+              : (loadedProfile ??
+                  UserProfileData.fromFirestore(null, _currentUser));
 
-                  return Skeletonizer(
-                    enabled: isLoading,
-                    child: _buildScrollableBody(
-                      context,
-                      profile: profile,
-                      themeController: themeController,
-                    ),
-                  );
-                },
-              ),
+          return Skeletonizer(
+            enabled: isLoading,
+            child: _buildScrollableBody(
+              context,
+              profile: profile,
+              themeController: themeController,
+            ),
+          );
+        }),
       ),
     );
   }

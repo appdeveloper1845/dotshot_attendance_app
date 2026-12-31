@@ -20,9 +20,11 @@ void showAuthenticationFailedDialog(
         children: [
           Icon(Icons.gpp_bad_rounded, color: Colors.redAccent, size: 28),
           SizedBox(width: 10),
-          Text(
-            'Face Auth Rejected',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Flexible(
+            child: Text(
+              'Face Auth Rejected',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),

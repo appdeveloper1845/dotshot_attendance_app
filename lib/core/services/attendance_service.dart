@@ -84,6 +84,11 @@ class AttendanceRecord {
   final String? leaveType;
   final String? leaveReason;
   final String? leaveStatus;
+  final bool isAutoCheckout;
+  final String? checkoutType;
+  final String? checkoutSource;
+  final String? autoCheckoutReason;
+  final bool payrollRequiresReview;
 
   const AttendanceRecord({
     required this.id,
@@ -112,11 +117,28 @@ class AttendanceRecord {
     this.leaveType,
     this.leaveReason,
     this.leaveStatus,
+    this.isAutoCheckout = false,
+    this.checkoutType,
+    this.checkoutSource,
+    this.autoCheckoutReason,
+    this.payrollRequiresReview = false,
   });
 
   bool get isCheckedIn => checkInTime != null;
 
-  bool get isCompleted => checkOutTime != null;
+  /// True when the record was finalized automatically at 10:00 PM IST.
+  bool get isForgotCheckout => AttendanceRules.isAutoCheckoutRecord(
+        isAutoCheckout: isAutoCheckout,
+        checkoutType: checkoutType,
+        checkoutSource: checkoutSource,
+        status: status,
+      );
+
+  /// True when checked out manually or finalized automatically.
+  bool get isCompleted => checkOutTime != null || isForgotCheckout;
+
+  /// True when checked out manually (verified working duration).
+  bool get isVerifiedCheckout => checkOutTime != null && !isForgotCheckout;
 
   bool get isWorking => isCheckedIn && !isCompleted;
 
@@ -132,12 +154,18 @@ class AttendanceRecord {
     return Duration(milliseconds: totalMs);
   }
 
-  /// Net working duration after subtracting all break durations
+  /// Net working duration after subtracting all break durations.
+  /// For legacy auto-checkout records lacking a checkout timestamp, falls back
+  /// to the fixed 10:00 PM IST cutoff for [date] instead of `DateTime.now()`.
   Duration get effectiveWorkingDuration {
     if (checkInTime == null) return Duration.zero;
+    final effectiveOut = checkOutTime ??
+        (isForgotCheckout
+            ? AttendanceRules.getAutoCheckoutUtcInstant(date)
+            : null);
     return AttendanceRules.calculateWorkingDuration(
       checkInTime: checkInTime!,
-      checkOutTime: checkOutTime,
+      checkOutTime: effectiveOut,
       totalBreakDuration: totalBreakDuration,
     );
   }
@@ -158,8 +186,10 @@ class AttendanceRecord {
   /// Extra break duration beyond 45 minutes
   Duration get extraBreakDuration => Duration(minutes: extraBreakMinutes);
 
-  /// Overtime duration worked after 07:00 PM
+  /// Overtime duration worked after 07:00 PM.
+  /// Always [Duration.zero] for automatic (Forgot Checkout) records.
   Duration get overtimeDuration {
+    if (isForgotCheckout) return Duration.zero;
     if (checkOutTime != null) {
       return AttendanceRules.calculateOvertime(checkOutTime!);
     }
@@ -175,11 +205,14 @@ class AttendanceRecord {
 
   /// Whether attendance satisfies full day requirements
   bool get isFullDay =>
-      status.toUpperCase() == AttendanceRules.statusFullDay ||
-      status.toLowerCase() == 'present';
+      !isForgotCheckout &&
+      (status.toUpperCase() == AttendanceRules.statusFullDay ||
+          status.toLowerCase() == 'present');
 
   /// Whether attendance resulted in half day
-  bool get isHalfDay => status.toUpperCase() == AttendanceRules.statusHalfDay;
+  bool get isHalfDay =>
+      !isForgotCheckout &&
+      status.toUpperCase() == AttendanceRules.statusHalfDay;
 
   /// Formatted working hours vs standard shift slash display: "07h 30m / 08h 30m"
   String get slashWorkingTimeDisplay {
@@ -246,22 +279,37 @@ class AttendanceRecord {
     final double? outLat = (data['checkOutLatitude'] as num?)?.toDouble();
     final double? outLon = (data['checkOutLongitude'] as num?)?.toDouble();
 
-    // Extra / Overtime calculation fallback
-    final int overtimeMins =
-        (data['extraTimeMinutes'] as num?)?.toInt() ??
-        (data['overtimeMinutes'] as num?)?.toInt() ??
-        (checkOut != null
-            ? AttendanceRules.calculateOvertime(checkOut).inMinutes
-            : 0);
-
-    final String overtimeStr =
-        data['extraTime']?.toString() ??
-        data['overtime']?.toString() ??
-        AttendanceRules.formatOvertime(Duration(minutes: overtimeMins));
-
     final String rawStatus = data['status']?.toString() ?? 'Working';
+    final bool isAutoFlag = data['isAutoCheckout'] == true;
+    final String? checkoutTypeVal = data['checkoutType']?.toString();
+    final String? checkoutSourceVal = data['checkoutSource']?.toString();
+    final String? autoCheckoutReasonVal = data['autoCheckoutReason']?.toString();
+    final bool isAuto = AttendanceRules.isAutoCheckoutRecord(
+      isAutoCheckout: isAutoFlag,
+      checkoutType: checkoutTypeVal,
+      checkoutSource: checkoutSourceVal,
+      status: rawStatus,
+    );
+
+    // Extra / Overtime calculation fallback — strictly zero for auto-checkout.
+    final int overtimeMins = isAuto
+        ? 0
+        : ((data['extraTimeMinutes'] as num?)?.toInt() ??
+            (data['overtimeMinutes'] as num?)?.toInt() ??
+            (checkOut != null
+                ? AttendanceRules.calculateOvertime(checkOut).inMinutes
+                : 0));
+
+    final String overtimeStr = isAuto
+        ? '+00h 00m'
+        : (data['extraTime']?.toString() ??
+            data['overtime']?.toString() ??
+            AttendanceRules.formatOvertime(Duration(minutes: overtimeMins)));
+
     final String resolvedStatus;
-    if (rawStatus.toLowerCase() == 'leave') {
+    if (isAuto) {
+      resolvedStatus = AttendanceRules.statusForgotCheckout;
+    } else if (rawStatus.toLowerCase() == 'leave') {
       resolvedStatus = AttendanceRules.statusLeave;
     } else if (checkOut != null && checkIn != null) {
       resolvedStatus = AttendanceRules.calculateFinalStatus(
@@ -271,6 +319,9 @@ class AttendanceRecord {
     } else {
       resolvedStatus = AttendanceRules.normalizeStatus(rawStatus);
     }
+
+    final bool requiresReview =
+        isAuto || data['payrollRequiresReview'] == true;
 
     final String empIdVal =
         data['employeeId']?.toString() ?? data['empId']?.toString() ?? '';
@@ -309,6 +360,14 @@ class AttendanceRecord {
       leaveType: data['leaveType']?.toString(),
       leaveReason: data['leaveReason']?.toString(),
       leaveStatus: data['leaveStatus']?.toString(),
+      isAutoCheckout: isAuto,
+      checkoutType: checkoutTypeVal,
+      checkoutSource: checkoutSourceVal ??
+          (isAuto
+              ? AttendanceRules.checkoutSourceAuto
+              : (checkOut != null ? AttendanceRules.checkoutSourceManual : null)),
+      autoCheckoutReason: autoCheckoutReasonVal,
+      payrollRequiresReview: requiresReview,
     );
   }
 
@@ -337,7 +396,7 @@ class AttendanceRecord {
       'checkInLongitude': checkInLongitude,
       'checkOutLatitude': checkOutLatitude,
       'checkOutLongitude': checkOutLongitude,
-      'locationVerified': true,
+      'locationVerified': checkInLatitude != null && checkInLongitude != null,
       'breaks': breaks.map((b) => b.toMap()).toList(),
       'breakSessions': breaks.map((b) => b.toMap()).toList(),
       'isOnBreak': isOnBreak,
@@ -358,6 +417,11 @@ class AttendanceRecord {
       'leaveType': leaveType,
       'leaveReason': leaveReason,
       'leaveStatus': leaveStatus,
+      'isAutoCheckout': isAutoCheckout,
+      if (checkoutType != null) 'checkoutType': checkoutType,
+      if (checkoutSource != null) 'checkoutSource': checkoutSource,
+      if (autoCheckoutReason != null) 'autoCheckoutReason': autoCheckoutReason,
+      'payrollRequiresReview': payrollRequiresReview,
     };
   }
 }
@@ -654,6 +718,31 @@ class AttendanceService {
 
   // Working duration requirement: 8 hours for full-day Present
   static const int fullDayRequiredHours = 8;
+
+  // ===========================================================================
+  // AUTHORITATIVE BACKEND CALLABLE CONTRACTS (dot_shot_admin/functions/index.js)
+  // NOTE: Do NOT switch live client calls to these callables until the
+  // Cloud Functions are deployed and verified on the target Firebase project
+  // (requires `cloud_functions` package addition and user approval).
+  // ===========================================================================
+
+  /// Feature flag reserved for post-deployment cutover to callable Functions.
+  static const bool useServerAttendanceCallables = false;
+
+  /// Callable: `{ name?: string }` -> `{ employeeId: string, assigned: bool }`
+  static const String assignEmployeeIdCallable = 'assignEmployeeId';
+
+  /// Callable: `{ latitude: number, longitude: number, isMocked?: bool }`
+  /// -> `{ success: bool, attendanceId: string, date: string, distanceMeters: number }`
+  /// Note: `isMocked` is treated by the backend strictly as an advisory signal.
+  static const String employeeCheckInCallable = 'employeeCheckIn';
+
+  /// Callable: `{ latitude: number, longitude: number, isMocked?: bool }`
+  /// -> `{ success: bool, attendanceId: string, status: string, workingHours: string, overtimeMinutes: number, extraTime: string }`
+  static const String employeeCheckOutCallable = 'employeeCheckOut';
+
+  /// Callable (Admin/Manager only): `{ requestId: string, decision: 'Approved' | 'Rejected', remarks?: string }`
+  static const String reviewLeaveRequestCallable = 'reviewLeaveRequest';
 
   /// Generate a date key in standard YYYY-MM-DD format
   static String formatDateKey(DateTime date) {
@@ -986,7 +1075,7 @@ class AttendanceService {
   // 1. Authenticate UID from FirebaseAuth.currentUser
   // 2. Resolve canonical employeeId from users/{uid}
   // 3. Load registered face from users/{uid}
-  // 4. Compare scanned embedding against registered face (>= 60%)
+  // 4. Compare scanned embedding against registered face (>= 65%)
   // 5. GPS verification -> distance <= 50m
   // 6. Already checked in check -> Reject duplicate check-in
   // 7. Save Check-In record to Firestore
@@ -1025,7 +1114,7 @@ class AttendanceService {
       );
     }
 
-    // 3. Compare face embeddings (Threshold >= 60%)
+    // 3. Compare face embeddings (Threshold >= 65%)
     final match = FaceRecognitionService.compareEmbeddings(
       scannedEmbedding,
       registeredEmbedding,
@@ -1039,12 +1128,14 @@ class AttendanceService {
       );
     }
 
-    // 4. GPS Verification: distance <= 50m
+    // 4. GPS Verification: distance <= 50m (rejects mocked GPS when checked here).
+    // NOTE: Client-side checks can be bypassed on rooted/modified devices;
+    // authoritative geofencing should run on a trusted backend.
     final LocationCheckResult locationResult =
         precheckedLocation ??
         await LocationService.instance.checkOfficeProximity();
 
-    if (!locationResult.isWithinOffice) {
+    if (locationResult.isMocked || !locationResult.isWithinOffice) {
       return AttendanceActionResult.fail(
         message:
             locationResult.errorMessage ??
@@ -1167,7 +1258,7 @@ class AttendanceService {
   // 1. Authenticate UID from FirebaseAuth.currentUser
   // 2. Resolve canonical employeeId from users/{uid}
   // 3. Load registered face from users/{uid}
-  // 4. Compare scanned embedding against registered face (>= 60%)
+  // 4. Compare scanned embedding against registered face (>= 65%)
   // 5. GPS verification -> distance <= 50m
   // 6. Look up today's attendance record (attendanceId + query fallback)
   // 7. Validate record.uid == user.uid
@@ -1225,12 +1316,12 @@ class AttendanceService {
       );
     }
 
-    // 3. GPS verification: distance <= 50m
+    // 3. GPS verification: distance <= 50m (rejects mocked GPS when checked here).
     final LocationCheckResult locationResult =
         precheckedLocation ??
         await LocationService.instance.checkOfficeProximity();
 
-    if (!locationResult.isWithinOffice) {
+    if (locationResult.isMocked || !locationResult.isWithinOffice) {
       return AttendanceActionResult.fail(
         message:
             locationResult.errorMessage ??
@@ -1280,6 +1371,14 @@ class AttendanceService {
     if (existingRecord.checkInTime == null) {
       return AttendanceActionResult.fail(
         message: 'Check-In is required before Check-Out.',
+      );
+    }
+
+    if (existingRecord.isForgotCheckout) {
+      return AttendanceActionResult.fail(
+        message:
+            'This workday was finalized by automatic checkout (10:00 PM IST). Contact Admin for review.',
+        record: existingRecord,
       );
     }
 
@@ -1359,6 +1458,10 @@ class AttendanceService {
       'checkOutLatitude': locationResult.latitude,
       'checkOutLongitude': locationResult.longitude,
       'locationVerified': true,
+      'isAutoCheckout': false,
+      'checkoutType': AttendanceRules.checkoutTypeManual,
+      'checkoutSource': AttendanceRules.checkoutSourceManual,
+      'payrollRequiresReview': false,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
@@ -1384,6 +1487,10 @@ class AttendanceService {
       extraTime: overtimeStr,
       officeStartTime: AttendanceRules.officeStartTimeFormatted,
       officeEndTime: AttendanceRules.officeEndTimeFormatted,
+      isAutoCheckout: false,
+      checkoutType: AttendanceRules.checkoutTypeManual,
+      checkoutSource: AttendanceRules.checkoutSourceManual,
+      payrollRequiresReview: false,
     );
 
     final String overtimeSummary = overtime.inMinutes > 0
@@ -1441,9 +1548,11 @@ class AttendanceService {
         );
       }
 
-      if (record.isCompleted) {
+      if (record.isForgotCheckout || record.isCompleted) {
         return AttendanceActionResult.fail(
-          message: 'Workday is already completed. Cannot take break.',
+          message: record.isForgotCheckout
+              ? 'Workday was finalized by automatic checkout (10:00 PM IST). Cannot take break.'
+              : 'Workday is already completed. Cannot take break.',
         );
       }
 
@@ -1540,6 +1649,14 @@ class AttendanceService {
         return AttendanceActionResult.fail(
           message:
               'Unauthorized: This attendance record belongs to another user.',
+        );
+      }
+
+      if (record.isForgotCheckout || record.isCompleted) {
+        return AttendanceActionResult.fail(
+          message: record.isForgotCheckout
+              ? 'Workday was finalized by automatic checkout (10:00 PM IST). Cannot resume break.'
+              : 'Workday is already completed. Cannot resume break.',
         );
       }
 
@@ -1951,7 +2068,16 @@ class AttendanceService {
               .data()?['status']
               ?.toString()
               .toLowerCase();
-          if (currentStatus != 'present') {
+          final hasCheckIn = attendanceDoc.data()?['checkInTime'] != null ||
+              attendanceDoc.data()?['checkIn'] != null;
+          const protectedStatuses = {
+            'present',
+            'full day',
+            'half day',
+            'working',
+            'on break',
+          };
+          if (!hasCheckIn && !protectedStatuses.contains(currentStatus)) {
             await _firestore.collection('attendance').doc(attendanceId).set({
               'status': 'Leave',
               'leaveType': leaveType,
@@ -2044,12 +2170,21 @@ class AttendanceService {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } else {
-        // If already exists, update status to Leave if not already Present
+        // If already exists, update status to Leave only if no attendance punch/status is recorded
         final currentStatus = attendanceDoc
             .data()?['status']
             ?.toString()
             .toLowerCase();
-        if (currentStatus != 'present') {
+        final hasCheckIn = attendanceDoc.data()?['checkInTime'] != null ||
+            attendanceDoc.data()?['checkIn'] != null;
+        const protectedStatuses = {
+          'present',
+          'full day',
+          'half day',
+          'working',
+          'on break',
+        };
+        if (!hasCheckIn && !protectedStatuses.contains(currentStatus)) {
           await _firestore.collection('attendance').doc(attendanceId).set({
             'status': 'Leave',
             'leaveType': leaveType,
@@ -2082,7 +2217,6 @@ class AttendanceService {
     final cleanEmpId = employeeId.trim();
     final cleanDate = date.trim();
     final cleanReason = reason.trim();
-    final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
 
     try {
       final docRef = _firestore.collection('leave_requests').doc(requestId);
@@ -2108,19 +2242,30 @@ class AttendanceService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // 2. Also update attendance doc summary if it exists and is still Pending
-      final attendanceDoc = await _firestore
-          .collection('attendance')
-          .doc(attendanceId)
-          .get();
-      if (attendanceDoc.exists) {
-        final attStatus = attendanceDoc.data()?['leaveStatus']?.toString() ?? '';
-        if (attStatus.toLowerCase() == 'pending') {
-          await _firestore.collection('attendance').doc(attendanceId).set({
-            'leaveType': leaveType,
-            'leaveReason': cleanReason,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+      // 2. Also update attendance doc summary for all dates associated with this leave
+      final rawDates = data['selectedDates'] ?? data['dates'];
+      final List<String> datesToUpdate = [];
+      if (rawDates is List && rawDates.isNotEmpty) {
+        datesToUpdate.addAll(rawDates.map((e) => e.toString()));
+      } else if (cleanDate.isNotEmpty) {
+        datesToUpdate.add(cleanDate);
+      }
+
+      for (final d in datesToUpdate) {
+        final targetAttId = getAttendanceId(cleanEmpId, d.trim());
+        final attendanceDoc = await _firestore
+            .collection('attendance')
+            .doc(targetAttId)
+            .get();
+        if (attendanceDoc.exists) {
+          final attStatus = attendanceDoc.data()?['leaveStatus']?.toString() ?? '';
+          if (attStatus.toLowerCase() == 'pending') {
+            await _firestore.collection('attendance').doc(targetAttId).set({
+              'leaveType': leaveType,
+              'leaveReason': cleanReason,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          }
         }
       }
 
@@ -2159,15 +2304,28 @@ class AttendanceService {
 
       await docRef.delete();
 
-      // Clean up attendance record if it was merely pending leave
+      // Clean up attendance records for all dates if they were merely pending leave
       final cleanEmpId = employeeId.trim();
       final cleanDate = date.trim();
-      final attendanceId = getAttendanceId(cleanEmpId, cleanDate);
-      final attDoc = await _firestore.collection('attendance').doc(attendanceId).get();
-      if (attDoc.exists) {
-        final attData = attDoc.data() ?? {};
-        if (attData['status'] == 'Leave' && (attData['leaveStatus'] ?? 'Pending') == 'Pending') {
-          await _firestore.collection('attendance').doc(attendanceId).delete();
+      final rawDates = data['selectedDates'] ?? data['dates'];
+      final List<String> datesToClean = [];
+      if (rawDates is List && rawDates.isNotEmpty) {
+        datesToClean.addAll(rawDates.map((e) => e.toString()));
+      } else if (cleanDate.isNotEmpty) {
+        datesToClean.add(cleanDate);
+      }
+
+      for (final d in datesToClean) {
+        final targetAttId = getAttendanceId(cleanEmpId, d.trim());
+        final attDoc = await _firestore.collection('attendance').doc(targetAttId).get();
+        if (attDoc.exists) {
+          final attData = attDoc.data() ?? {};
+          final hasCheckIn = attData['checkInTime'] != null || attData['checkIn'] != null;
+          if (!hasCheckIn &&
+              attData['status'] == 'Leave' &&
+              (attData['leaveStatus'] ?? 'Pending') == 'Pending') {
+            await _firestore.collection('attendance').doc(targetAttId).delete();
+          }
         }
       }
 
@@ -2182,13 +2340,32 @@ class AttendanceService {
     }
   }
 
-  /// Admin method: Approve a leave request and update associated attendance records
+  /// Helper checking current user's Firestore role for defense-in-depth.
+  /// Real authorization MUST be enforced by Firestore rules / backend.
+  Future<bool> _hasAdminOrManagerRole() async {
+    final user = _auth.currentUser;
+    if (user == null || Firebase.apps.isEmpty) return false;
+    final doc = await _firestore.collection('users').doc(user.uid).get();
+    final role = doc.data()?['role']?.toString().toLowerCase().trim();
+    return role == 'admin' || role == 'manager';
+  }
+
+  /// Admin method: Approve a leave request and update associated attendance records.
+  ///
+  /// Deprecated for employee client usage: move leave approvals strictly to the
+  /// admin app / trusted backend Cloud Function.
+  @Deprecated('Admin-only operation; enforce via backend / admin app.')
   Future<AttendanceActionResult> approveLeaveRequest({
     required String requestId,
     String? adminComment,
     String? reviewedBy,
   }) async {
     try {
+      if (!await _hasAdminOrManagerRole()) {
+        return AttendanceActionResult.fail(
+          message: 'Unauthorized: Only admin or manager accounts can approve leave requests.',
+        );
+      }
       final docRef = _firestore.collection('leave_requests').doc(requestId);
       final doc = await docRef.get();
       if (!doc.exists) {
@@ -2234,13 +2411,22 @@ class AttendanceService {
     }
   }
 
-  /// Admin method: Reject a leave request and update associated attendance records
+  /// Admin method: Reject a leave request and update associated attendance records.
+  ///
+  /// Deprecated for employee client usage: move leave rejections strictly to the
+  /// admin app / trusted backend Cloud Function.
+  @Deprecated('Admin-only operation; enforce via backend / admin app.')
   Future<AttendanceActionResult> rejectLeaveRequest({
     required String requestId,
     required String rejectionReason,
     String? reviewedBy,
   }) async {
     try {
+      if (!await _hasAdminOrManagerRole()) {
+        return AttendanceActionResult.fail(
+          message: 'Unauthorized: Only admin or manager accounts can reject leave requests.',
+        );
+      }
       final docRef = _firestore.collection('leave_requests').doc(requestId);
       final doc = await docRef.get();
       if (!doc.exists) {

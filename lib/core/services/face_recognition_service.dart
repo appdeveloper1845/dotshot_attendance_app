@@ -200,6 +200,30 @@ class FaceRecognitionService {
     return MobileFaceEmbeddingService.l2Normalize(vector);
   }
 
+  /// Averages multiple enrollment embeddings of identical dimension and returns
+  /// the L2-normalized mean vector. Returns `null` if any sample is empty,
+  /// mismatched in dimension, or contains non-finite values.
+  static List<double>? averageNormalizedEmbeddings(List<List<double>> samples) {
+    if (samples.isEmpty) return null;
+    final int dim = samples.first.length;
+    if (dim == 0) return null;
+
+    final sums = List<double>.filled(dim, 0.0);
+    for (final sample in samples) {
+      if (sample.length != dim) return null;
+      for (int i = 0; i < dim; i++) {
+        final v = sample[i];
+        if (v.isNaN || v.isInfinite) return null;
+        sums[i] += v;
+      }
+    }
+
+    final mean = sums.map((v) => v / samples.length).toList();
+    final normalized = l2Normalize(mean);
+    if (normalized.isEmpty) return null;
+    return normalized;
+  }
+
   /// Safely parse dynamic List from Firestore into `List<double>`
   static List<double> parseEmbedding(dynamic raw) {
     if (raw == null) return <double>[];

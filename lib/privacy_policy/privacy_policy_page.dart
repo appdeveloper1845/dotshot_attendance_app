@@ -43,7 +43,7 @@ class PrivacyPolicyPage extends StatelessWidget {
               const PolicySection(
                 title: '2. Biometric Data Processing',
                 content:
-                    'Facial scans processed during check-in/check-out are transformed into encrypted mathematical vector embeddings. Raw biometric photos are not permanently stored on third-party public servers without your corporate encryption standard.',
+                    'Facial scans processed during check-in/check-out are converted on your device into mathematical vector embeddings (not raw face photos). Vector embeddings are transmitted over TLS and stored in Firebase Firestore linked to your account for attendance verification.',
               ),
               const PolicySection(
                 title: '3. Use of Location Services',
@@ -58,7 +58,7 @@ class PrivacyPolicyPage extends StatelessWidget {
               const PolicySection(
                 title: '5. Security Standards',
                 content:
-                    'All transmissions between the mobile app and servers are secured using industry-standard TLS encryption. Biometric vector data is stored using secure server-side encryption hashes.',
+                    'All network transmissions between the mobile app and Firebase servers are protected using TLS encryption. Access to user profiles, attendance records, and biometric templates is governed by Firebase Authentication and Firestore security controls.',
               ),
               const PolicySection(
                 title: '6. User Rights & Data Erasure',

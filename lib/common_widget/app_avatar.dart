@@ -20,6 +20,12 @@ class AppAvatar extends StatelessWidget {
     this.iconSize,
   });
 
+  /// Only permits HTTPS remote avatar URLs (rejects cleartext `http://`).
+  static bool isAllowedNetworkUrl(String url) {
+    final trimmed = url.trim();
+    return trimmed.startsWith('https://');
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveIconSize = iconSize ?? (size * 0.55);
@@ -67,8 +73,8 @@ class AppAvatar extends StatelessWidget {
         }
       }
 
-      // Check if it's Network URL
-      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      // Check if it's a secure HTTPS Network URL
+      if (isAllowedNetworkUrl(trimmed)) {
         return CachedNetworkImage(
           imageUrl: trimmed,
           width: size,

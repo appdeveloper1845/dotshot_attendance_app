@@ -1,9 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../controllers/tasks_controller.dart';
 
 void showTaskDetailsBottomSheet(
   BuildContext context,
@@ -46,20 +47,32 @@ class _TaskDetailsSheetState extends State<_TaskDetailsSheet> {
   Future<void> _updateStatus(String newStatus) async {
     if (newStatus == _currentStatus || _isUpdating) return;
 
-    final taskId = widget.task['id']?.toString();
     final taskTitle = widget.task['title']?.toString() ?? 'Untitled Task';
+    final tasksController = Get.isRegistered<TasksController>()
+        ? Get.find<TasksController>()
+        : Get.put<TasksController>(TasksController());
 
     setState(() {
       _isUpdating = true;
     });
 
     try {
-      if (taskId != null && taskId.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('tasks').doc(taskId).update({
-          'status': newStatus,
-          'isCompleted': newStatus.toLowerCase() == 'completed',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+      final result = await tasksController.updateTaskStatus(
+        task: widget.task,
+        newStatus: newStatus,
+      );
+
+      if (!result.success) {
+        if (mounted) {
+          setState(() => _isUpdating = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result.errorMessage ?? 'Failed to update status'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+        return;
       }
 
       await NotificationService.instance.showTaskUpdatedNotification(

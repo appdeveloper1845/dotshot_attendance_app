@@ -1,13 +1,20 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/ui_helpers.dart';
+import 'controllers/calendar_controller.dart';
+import 'controllers/late_arrival_controller.dart';
+import 'controllers/leave_controller.dart';
 import 'dialogs/employee_leave_dialog.dart';
 import 'models/day_attendance_info.dart';
 import 'sheets/edit_leave_bottom_sheet.dart';
 import 'widgets/calendar_grid_view.dart';
 import 'widgets/calendar_stats_section.dart';
+import 'widgets/late_arrival_message_card.dart';
 import 'widgets/selected_day_details_card.dart';
 export 'models/day_attendance_info.dart';
 
@@ -22,13 +29,10 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     with TickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
 
-  DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  int? _selectedDay;
-
-  late AnimationController _calendarController;
-
-  String _employeeId = 'EMP001';
-  bool _isLoadingEmployee = true;
+  late AnimationController _calendarAnimController;
+  late final CalendarController _calendar;
+  late final LeaveController _leave;
+  late final LateArrivalController _lateArrival;
 
   final List<String> _leaveTypes = [
     'Casual Leave',
@@ -41,34 +45,54 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    if (now.weekday != DateTime.sunday) {
-      _selectedDay = now.day;
-    }
-    _calendarController = AnimationController(
+    _calendar = Get.isRegistered<CalendarController>()
+        ? Get.find<CalendarController>()
+        : Get.put<CalendarController>(CalendarController());
+    _leave = Get.isRegistered<LeaveController>()
+        ? Get.find<LeaveController>()
+        : Get.put<LeaveController>(LeaveController());
+    _lateArrival = Get.isRegistered<LateArrivalController>()
+        ? Get.find<LateArrivalController>()
+        : Get.put<LateArrivalController>(LateArrivalController());
+
+    _calendarAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),
     );
-    _calendarController.forward();
-    _initEmployee();
+    _calendarAnimController.forward();
+    _initSync();
   }
 
-  Future<void> _initEmployee() async {
-    final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-    if (mounted) {
-      setState(() {
-        _employeeId = empId;
-        _isLoadingEmployee = false;
-      });
+  Future<void> _initSync() async {
+    await _calendar.initCalendarSync();
+    if (_calendar.employeeId.value.isNotEmpty) {
+      final uid = Firebase.apps.isNotEmpty
+          ? FirebaseAuth.instance.currentUser?.uid
+          : null;
+      _leave.initLeaveSync(
+        _calendar.employeeId.value,
+        currentUserUid: uid,
+      );
+      final employeeName = Firebase.apps.isNotEmpty
+          ? await AttendanceService.instance.resolveCurrentEmployeeName()
+          : null;
+      await _lateArrival.initSync(
+        employeeId: _calendar.employeeId.value,
+        employeeName: employeeName,
+      );
+    } else {
+      await _lateArrival.initSync();
     }
   }
 
   Future<void> _onRefresh() async {
     try {
       await Future.wait([
-        AttendanceService.instance.refreshAttendanceHistory(_employeeId),
-        AttendanceService.instance.refreshLeaveRequests(_employeeId),
-        AttendanceService.instance.getCompanyWeekOffsAndOfficeLeaves(),
+        _calendar.refreshData(),
+        _leave.refreshLeaves(),
+        _lateArrival.refreshNotice(
+          employeeId: _calendar.employeeId.value,
+        ),
       ]);
     } catch (e) {
       debugPrint('Calendar refresh error: $e');
@@ -81,48 +105,34 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
   @override
   void dispose() {
     _scrollController.dispose();
-    _calendarController.dispose();
+    _calendarAnimController.dispose();
     super.dispose();
   }
 
   bool _isDaySelectable(int day, Map<int, DayAttendanceInfo> monthData) {
-    // In normal mode, all days are selectable to view details
     return true;
   }
 
   void _onDaySelected(int day, Map<int, DayAttendanceInfo> monthData) {
-    setState(() {
-      _selectedDay = day;
-    });
+    _calendar.selectDay(day);
   }
 
   void _changeMonth(int value) {
-    setState(() {
-      _selectedMonth = DateTime(
-        _selectedMonth.year,
-        _selectedMonth.month + value,
-      );
-      final now = DateTime.now();
-      if (_selectedMonth.year == now.year &&
-          _selectedMonth.month == now.month &&
-          now.weekday != DateTime.sunday) {
-        _selectedDay = now.day;
-      } else {
-        _selectedDay = null;
-      }
-      _calendarController.reset();
-      _calendarController.forward();
-    });
+    _calendar.changeMonth(value);
+    _calendarAnimController.reset();
+    _calendarAnimController.forward();
   }
 
   /// Open professional card-style employee leave popup dialog matching Admin Panel
   Future<void> _openLeaveDialog({String? initialDate}) async {
+    final selectedMonth = _calendar.selectedMonth.value;
+    final selectedDay = _calendar.selectedDay.value;
     String? dateToPass = initialDate;
-    if (dateToPass == null && _selectedDay != null) {
+    if (dateToPass == null && selectedDay != null) {
       final dt = DateTime(
-        _selectedMonth.year,
-        _selectedMonth.month,
-        _selectedDay!,
+        selectedMonth.year,
+        selectedMonth.month,
+        selectedDay,
       );
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -134,7 +144,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
 
     final submitted = await EmployeeLeaveDialog.show(
       context,
-      employeeId: _employeeId,
+      employeeId: _calendar.employeeId.value,
       initialDate: dateToPass,
       onSubmitted: () {
         _onRefresh();
@@ -150,7 +160,7 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     EditLeaveBottomSheet.show(
       context,
       leave: leave,
-      employeeId: _employeeId,
+      employeeId: _calendar.employeeId.value,
       leaveTypes: _leaveTypes,
       formatDateKey: SelectedDayDetailsCard.formatDateKey,
     );
@@ -250,112 +260,77 @@ class _CalendarAttendancePageState extends State<CalendarAttendancePage>
     final theme = Theme.of(context);
     final appColors = context.appColors;
 
-    if (_isLoadingEmployee) {
-      return Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        body: Center(
-          child: CircularProgressIndicator(color: appColors.primary),
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
-        child: StreamBuilder<Map<String, String>>(
-          stream: AttendanceService.instance.watchCompanyWeekOffsAndOfficeLeaves(),
-          builder: (context, companyDaysSnapshot) {
-            final companyDaysMap = companyDaysSnapshot.data ?? const {};
-            return StreamBuilder<List<AttendanceRecord>>(
-              stream: AttendanceService.instance.watchAttendanceHistory(
-                _employeeId,
-              ),
-              builder: (context, attendanceSnapshot) {
-                return StreamBuilder<List<LeaveRequest>>(
-                  stream: AttendanceService.instance.watchLeaveRequests(
-                    _employeeId,
-                  ),
-                  builder: (context, leaveSnapshot) {
-                    final attendanceRecords = attendanceSnapshot.data ?? [];
-                    final leaveRequests = leaveSnapshot.data ?? [];
-
-                    final monthData = CalendarAttendanceUtils.buildMonthAttendance(
-                      selectedMonth: _selectedMonth,
-                      attendanceRecords: attendanceRecords,
-                      leaveRequests: leaveRequests,
-                      companyDaysMap: companyDaysMap,
-                    );
-
-                    final selectedInfo = _selectedDay != null
-                        ? monthData[_selectedDay]
-                        : null;
-
-                    return RefreshIndicator(
-                      onRefresh: _onRefresh,
-                      color: appColors.primary,
-                      backgroundColor: theme.cardColor,
-                      child: SingleChildScrollView(
-                        controller: _scrollController,
-                        physics: const AlwaysScrollableScrollPhysics(
-                          parent: BouncingScrollPhysics(),
-                        ),
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Top Statistics Badges
-                            CalendarStatsSection(monthData: monthData),
-                            const SizedBox(height: 14),
-
-                            // Leave Management Bar with simple Leave button (No switch/toggle)
-                            _buildLeaveActionBar(context),
-                            const SizedBox(height: 14),
-
-                            // Interactive Calendar Grid
-                            CalendarGridView(
-                              selectedMonth: _selectedMonth,
-                              selectedDays:
-                                  _selectedDay != null ? {_selectedDay!} : <int>{},
-                              monthData: monthData,
-                              isLeaveMode: false,
-                              isDaySelectable: (day) =>
-                                  _isDaySelectable(day, monthData),
-                              onDaySelected: (day) =>
-                                  _onDaySelected(day, monthData),
-                              onChangeMonth: _changeMonth,
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Day Detail Card
-                            if (selectedInfo != null)
-                              SelectedDayDetailsCard(
-                                info: selectedInfo,
-                                onRequestLeaveTap: () {
-                                  if (_selectedDay != null) {
-                                    final dt = DateTime(
-                                      _selectedMonth.year,
-                                      _selectedMonth.month,
-                                      _selectedDay!,
-                                    );
-                                    final dateKey =
-                                        '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-                                    _openLeaveDialog(initialDate: dateKey);
-                                  } else {
-                                    _openLeaveDialog();
-                                  }
-                                },
-                                onEditLeave: _openEditLeaveSheet,
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
+        child: Obx(() {
+          if (_calendar.isLoadingEmployee.value) {
+            return Center(
+              child: CircularProgressIndicator(color: appColors.primary),
             );
-          },
-        ),
+          }
+
+          final selectedMonth = _calendar.selectedMonth.value;
+          final selectedDay = _calendar.selectedDay.value;
+          final monthData = _calendar.buildMonthData(_leave.leaveRequests);
+          final selectedInfo =
+              selectedDay != null ? monthData[selectedDay] : null;
+
+          return RefreshIndicator(
+            onRefresh: _onRefresh,
+            color: appColors.primary,
+            backgroundColor: theme.cardColor,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CalendarStatsSection(monthData: monthData),
+                  const SizedBox(height: 10),
+                  _buildLeaveActionBar(context),
+                  const SizedBox(height: 10),
+                  CalendarGridView(
+                    selectedMonth: selectedMonth,
+                    selectedDays:
+                        selectedDay != null ? {selectedDay} : <int>{},
+                    monthData: monthData,
+                    isLeaveMode: false,
+                    isDaySelectable: (day) => _isDaySelectable(day, monthData),
+                    onDaySelected: (day) => _onDaySelected(day, monthData),
+                    onChangeMonth: _changeMonth,
+                  ),
+                  const SizedBox(height: 10),
+                  if (selectedInfo != null) ...[
+                    SelectedDayDetailsCard(
+                      info: selectedInfo,
+                      onRequestLeaveTap: () {
+                        if (selectedDay != null) {
+                          final dt = DateTime(
+                            selectedMonth.year,
+                            selectedMonth.month,
+                            selectedDay,
+                          );
+                          final dateKey =
+                              '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+                          _openLeaveDialog(initialDate: dateKey);
+                        } else {
+                          _openLeaveDialog();
+                        }
+                      },
+                      onEditLeave: _openEditLeaveSheet,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  LateArrivalMessageCard(controller: _lateArrival),
+                ],
+              ),
+            ),
+          );
+        }),
       ),
     );
   }

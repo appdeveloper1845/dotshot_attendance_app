@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/face_recognition_config.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -60,7 +61,7 @@ void showCheckOutSuccessDialog(
               ),
               const SizedBox(height: 18),
               Text(
-                'Face Verified (${matchPercentage.toStringAsFixed(1)}% ≥ 60%)',
+                'Face Verified (${matchPercentage.toStringAsFixed(1)}% ≥ ${(FaceRecognitionConfig.matchThreshold * 100).round()}%)',
                 style: TextStyle(
                   color: appColors.textPrimary,
                   fontSize: 16,

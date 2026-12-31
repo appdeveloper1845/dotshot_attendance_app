@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../controllers/leave_controller.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/attendance_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -251,7 +253,10 @@ class _EmployeeLeaveDialogState extends State<EmployeeLeaveDialog> {
     setState(() => _isSubmitting = true);
 
     try {
-      final result = await AttendanceService.instance.submitMultiDateLeaveRequest(
+      final leaveController = Get.isRegistered<LeaveController>()
+          ? Get.find<LeaveController>()
+          : Get.put<LeaveController>(LeaveController());
+      final result = await leaveController.submitMultiDateLeave(
         employeeId: widget.employeeId,
         selectedDates: _selectedDates,
         leaveType: _selectedLeaveType,
@@ -284,7 +289,7 @@ class _EmployeeLeaveDialogState extends State<EmployeeLeaveDialog> {
             margin: const EdgeInsets.all(16),
           ),
         );
-      } else {
+      } else if (result.message != 'Session changed.') {
         setState(() {
           _isSubmitting = false;
           _errorMessage = result.message;

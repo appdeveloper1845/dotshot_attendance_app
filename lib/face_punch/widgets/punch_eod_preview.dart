@@ -10,8 +10,31 @@ import '../../core/theme/app_theme.dart';
 import '../../daily_eod/daily_eod.dart';
 import '../../navigation_bar/navigation_bar_page.dart';
 
-class PunchEodPreview extends StatelessWidget {
+class PunchEodPreview extends StatefulWidget {
   const PunchEodPreview({super.key});
+
+  @override
+  State<PunchEodPreview> createState() => _PunchEodPreviewState();
+}
+
+class _PunchEodPreviewState extends State<PunchEodPreview> {
+  Stream<QuerySnapshot>? _eodStream;
+  String? _cachedUserId;
+
+  void _ensureStream(String? currentUserId) {
+    if (Firebase.apps.isNotEmpty && currentUserId != null) {
+      if (_cachedUserId != currentUserId || _eodStream == null) {
+        _cachedUserId = currentUserId;
+        _eodStream = FirebaseFirestore.instance
+            .collection('eod_reports')
+            .where('userId', isEqualTo: currentUserId)
+            .snapshots();
+      }
+    } else {
+      _cachedUserId = null;
+      _eodStream = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +43,7 @@ class PunchEodPreview extends StatelessWidget {
         ? FirebaseAuth.instance.currentUser
         : null;
     final currentUserId = currentUser?.uid;
+    _ensureStream(currentUserId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,16 +114,17 @@ class PunchEodPreview extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        if (Firebase.apps.isNotEmpty && currentUserId != null)
+        if (_eodStream != null)
           StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('eod_reports')
-                .where('userId', isEqualTo: currentUserId)
-                .snapshots(),
+            stream: _eodStream,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting &&
                   !snapshot.hasData) {
                 return _buildEodLoadingCard(context);
+              }
+
+              if (snapshot.hasError) {
+                return _buildEodEmptyCard(context);
               }
 
               final docs = List<QueryDocumentSnapshot>.from(

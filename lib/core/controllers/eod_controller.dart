@@ -2,71 +2,110 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-/// Flutter native EOD (End of Day) controller using [ChangeNotifier].
-/// Manages EOD reports state and synchronizes updates across screens (e.g. Daily Reports and Home Page).
-class EodController extends ChangeNotifier {
+/// GetX EOD (End of Day) controller managing real-time Firestore report state.
+///
+/// Implements [Listenable] via GetX's [ListenableMixin] so existing
+/// `ListenableBuilder` and [EodScope] consumers remain compatible during
+/// incremental migration.
+class EodController extends GetxController implements Listenable {
   static final EodController instance = EodController._internal();
 
   factory EodController() => instance;
 
   EodController._internal();
 
-  StreamSubscription<QuerySnapshot>? _subscription;
+  StreamSubscription<dynamic>? _subscription;
   String? _syncedUid;
+  int _sessionGeneration = 0;
 
-  final List<Map<String, dynamic>> _reports = [
-    {
-      'project': 'BIOMETRIC ATTENDANCE CORE',
-      'date': '2026-09-01',
-      'tasks': [
-        'Built live face scanning reticle modal',
-        'Implemented dark/light orange theme architecture',
-      ],
-      'blocker': 'None. Ready for sprint demo.',
-      'tomorrow': 'Enhance monthly CSV export formatting.',
-      'hours': '8.5 hrs',
-    },
-  ];
+  /// Optional test hook allowing deterministic stream injection without Firebase.
+  @visibleForTesting
+  Stream<List<Map<String, dynamic>>> Function(String userId)?
+      reportsStreamFactory;
+
+  /// Reactive reports observable for GetX [Obx] consumers.
+  final RxList<Map<String, dynamic>> reportsRx = <Map<String, dynamic>>[].obs;
+
+  /// Reactive loading flag for synchronization lifecycle visibility.
+  final RxBool isSyncing = false.obs;
 
   /// Unmodifiable list of all EOD reports, ordered newest first.
-  List<Map<String, dynamic>> get reports => List.unmodifiable(_reports);
+  List<Map<String, dynamic>> get reports => List.unmodifiable(reportsRx);
 
   /// The most recently submitted or updated EOD report.
   Map<String, dynamic>? get latestReport =>
-      _reports.isNotEmpty ? _reports.first : null;
+      reportsRx.isNotEmpty ? reportsRx.first : null;
 
   /// Whether any reports have been submitted.
-  bool get hasReports => _reports.isNotEmpty;
+  bool get hasReports => reportsRx.isNotEmpty;
 
   /// Total count of reports.
-  int get reportCount => _reports.length;
+  int get reportCount => reportsRx.length;
+
+  /// UID currently bound to the active Firestore listener, if any.
+  String? get syncedUid => _syncedUid;
+
+  /// Whether an active Firestore subscription is currently open.
+  bool get hasActiveSubscription => _subscription != null;
 
   /// Bind controller to a specific user UID and synchronize reports in real time from Firestore.
   void syncWithUser(String? userId) {
-    _subscription?.cancel();
-    _subscription = null;
-
     if (userId == null || userId.isEmpty) {
+      _sessionGeneration++;
+      _cancelSubscription();
       _syncedUid = null;
-      _reports.clear();
-      notifyListeners();
+      isSyncing.value = false;
+      reportsRx.clear();
+      update();
       return;
     }
 
-    if (_syncedUid == userId) return;
-    _syncedUid = userId;
-    _reports.clear();
-    notifyListeners();
+    // Prevent duplicate Firestore listeners for the same UID.
+    if (_syncedUid == userId && _subscription != null) return;
+
+    final int activeGeneration = ++_sessionGeneration;
+    final String activeUid = userId;
+    _cancelSubscription();
+    _syncedUid = activeUid;
+    isSyncing.value = true;
+    reportsRx.clear();
+    update();
+
+    bool isCurrentSession() =>
+        activeGeneration == _sessionGeneration && _syncedUid == activeUid;
 
     try {
+      final customFactory = reportsStreamFactory;
+      if (customFactory != null) {
+        _subscription = customFactory(activeUid).listen(
+          (incoming) {
+            if (!isCurrentSession()) return;
+            reportsRx.assignAll(
+              incoming.map((r) => Map<String, dynamic>.from(r)),
+            );
+            isSyncing.value = false;
+            update();
+          },
+          onError: (err) {
+            if (!isCurrentSession()) return;
+            isSyncing.value = false;
+            debugPrint('EodController sync error: $err');
+            update();
+          },
+        );
+        return;
+      }
+
       if (Firebase.apps.isNotEmpty) {
         _subscription = FirebaseFirestore.instance
             .collection('eod_reports')
-            .where('userId', isEqualTo: userId)
+            .where('userId', isEqualTo: activeUid)
             .snapshots()
             .listen(
           (snapshot) {
+            if (!isCurrentSession()) return;
             final sortedDocs =
                 List<QueryDocumentSnapshot>.from(snapshot.docs);
             sortedDocs.sort((a, b) {
@@ -89,86 +128,110 @@ class EodController extends ChangeNotifier {
               return timeB.compareTo(timeA);
             });
 
-            _reports.clear();
+            final nextReports = <Map<String, dynamic>>[];
             for (final doc in sortedDocs) {
               final data = Map<String, dynamic>.from(
                   doc.data() as Map<String, dynamic>);
               data['docId'] = doc.id;
-              _reports.add(data);
+              nextReports.add(data);
             }
-            notifyListeners();
+            if (!isCurrentSession()) return;
+            reportsRx.assignAll(nextReports);
+            isSyncing.value = false;
+            update();
           },
           onError: (err) {
+            if (!isCurrentSession()) return;
+            isSyncing.value = false;
             debugPrint('EodController sync error: $err');
+            update();
           },
         );
+      } else {
+        isSyncing.value = false;
+        update();
       }
     } catch (e) {
+      if (!isCurrentSession()) return;
+      isSyncing.value = false;
       debugPrint('EodController sync error: $e');
+      update();
     }
   }
 
   /// Bulk replace reports list.
   void setReports(List<Map<String, dynamic>> newReports) {
-    _reports.clear();
-    _reports.addAll(newReports.map((r) => Map<String, dynamic>.from(r)));
-    notifyListeners();
+    reportsRx.assignAll(newReports.map((r) => Map<String, dynamic>.from(r)));
+    update();
   }
 
   /// Add a new EOD report to the top of the list.
   void addReport(Map<String, dynamic> report) {
-    _reports.insert(0, Map<String, dynamic>.from(report));
-    notifyListeners();
+    reportsRx.insert(0, Map<String, dynamic>.from(report));
+    update();
   }
 
   /// Update an existing EOD report at [index].
   void updateReport(int index, Map<String, dynamic> updatedReport) {
-    if (index >= 0 && index < _reports.length) {
-      _reports[index] = Map<String, dynamic>.from(updatedReport);
-      notifyListeners();
+    if (index >= 0 && index < reportsRx.length) {
+      reportsRx[index] = Map<String, dynamic>.from(updatedReport);
+      reportsRx.refresh();
+      update();
     }
   }
 
   /// Delete an EOD report at [index].
   void deleteReport(int index) {
-    if (index >= 0 && index < _reports.length) {
-      _reports.removeAt(index);
-      notifyListeners();
+    if (index >= 0 && index < reportsRx.length) {
+      reportsRx.removeAt(index);
+      update();
     }
   }
 
-  /// Reset reports back to default state (useful for tests or demo resets).
+  /// Reset reports back to empty state (or [defaultReports] when provided for tests).
   void resetReports({List<Map<String, dynamic>>? defaultReports}) {
+    _sessionGeneration++;
+    _cancelSubscription();
+    _syncedUid = null;
+    isSyncing.value = false;
+    reportsRx.clear();
+    if (defaultReports != null) {
+      reportsRx
+          .assignAll(defaultReports.map((r) => Map<String, dynamic>.from(r)));
+    }
+    update();
+  }
+
+  /// Explicitly clears the active employee session and cancels subscriptions.
+  /// Prefer calling this on logout/account switch rather than relying on `onClose()`.
+  void clearSession() {
+    resetReports();
+  }
+
+  void _cancelSubscription() {
     _subscription?.cancel();
     _subscription = null;
-    _syncedUid = null;
-    _reports.clear();
-    if (defaultReports != null) {
-      _reports.addAll(defaultReports.map((r) => Map<String, dynamic>.from(r)));
-    } else {
-      _reports.add({
-        'project': 'BIOMETRIC ATTENDANCE CORE',
-        'date': '2026-09-01',
-        'tasks': [
-          'Built live face scanning reticle modal',
-          'Implemented dark/light orange theme architecture',
-        ],
-        'blocker': 'None. Ready for sprint demo.',
-        'tomorrow': 'Enhance monthly CSV export formatting.',
-        'hours': '8.5 hrs',
-      });
-    }
-    notifyListeners();
   }
 
-  /// Retrieve the active [EodController] from the nearest [EodScope] or fallback to singleton.
+  @override
+  void onClose() {
+    _sessionGeneration++;
+    _cancelSubscription();
+    _syncedUid = null;
+    super.onClose();
+  }
+
+  /// Retrieve the active [EodController] from DI, nearest [EodScope], or singleton.
   static EodController of(BuildContext context) {
+    if (Get.isRegistered<EodController>()) {
+      return Get.find<EodController>();
+    }
     return EodScope.of(context);
   }
 }
 
-/// [InheritedNotifier] that provides [EodController] to the widget tree
-/// and triggers reactive rebuilds on EOD report changes.
+/// Temporary compatibility adapter retaining [EodScope] for existing widgets
+/// while the Employee app migrates incrementally to GetX [Obx]/[GetBuilder].
 class EodScope extends InheritedNotifier<EodController> {
   const EodScope({
     super.key,

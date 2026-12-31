@@ -39,7 +39,9 @@ class SelectedDayDetailsCard extends StatelessWidget {
           'Nov',
           'Dec'
         ];
-        return '$day ${months[month - 1]} $year';
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+          return '$day ${months[month - 1]} $year';
+        }
       }
     } catch (_) {}
     return dateStr;
@@ -169,14 +171,16 @@ class SelectedDayDetailsCard extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          rec != null && rec.isCheckedIn && rec.isCompleted
-                              ? (status == 'present' || rec.isFullDay
-                                  ? 'FULL DAY'
-                                  : 'HALF DAY')
-                              : (info.isToday && (rec == null || !rec.isCheckedIn)
-                                  ? 'NOT CHECKED IN'
-                                  : CalendarAttendanceUtils.getStatusName(status)
-                                      .toUpperCase()),
+                          status == 'forgot_checkout'
+                              ? 'FORGOT CHECKOUT'
+                              : (rec != null && rec.isCheckedIn && rec.isCompleted
+                                  ? (status == 'present' || rec.isFullDay
+                                      ? 'FULL DAY'
+                                      : 'HALF DAY')
+                                  : (info.isToday && (rec == null || !rec.isCheckedIn)
+                                      ? 'NOT CHECKED IN'
+                                      : CalendarAttendanceUtils.getStatusName(status)
+                                          .toUpperCase())),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -186,7 +190,20 @@ class SelectedDayDetailsCard extends StatelessWidget {
                                 : color,
                           ),
                         ),
-                        if (status == 'half_day' &&
+                        if (status == 'forgot_checkout') ...[
+                          const SizedBox(width: 6),
+                          const Flexible(
+                            child: Text(
+                              '(Auto • 10:00 PM IST)',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: Color(0xFFF97316),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ] else if (status == 'half_day' &&
                             (!info.isToday || (rec != null && rec.isCompleted))) ...[
                           const SizedBox(width: 6),
                           Text(
@@ -217,6 +234,7 @@ class SelectedDayDetailsCard extends StatelessWidget {
           // Details depending on status
           if (status == 'present' ||
               status == 'half_day' ||
+              status == 'forgot_checkout' ||
               (rec != null && rec.isCheckedIn)) ...[
             const SizedBox(height: 14),
             Divider(
@@ -251,38 +269,54 @@ class SelectedDayDetailsCard extends StatelessWidget {
                 _buildTimeColumn(
                   context: context,
                   label: 'Check-Out',
-                  time: rec?.checkOutTime != null
-                      ? CalendarAttendanceUtils.formatTimeOnly(
-                          rec!.checkOutTime)
-                      : (rec?.isWorking == true
-                          ? 'Working...'
-                          : '-- : --'),
-                  icon: Icons.logout_rounded,
-                  color: appColors.red,
-                  subtitle: rec?.checkOutTime != null
-                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
-                          ? 'Early Check-Out'
-                          : 'Satisfied')
-                      : (rec?.isWorking == true
-                          ? 'Shift in progress'
+                  time: status == 'forgot_checkout'
+                      ? '10:00 PM IST'
+                      : (rec?.checkOutTime != null
+                          ? CalendarAttendanceUtils.formatTimeOnly(
+                              rec!.checkOutTime)
+                          : (rec?.isWorking == true
+                              ? 'Working...'
+                              : '-- : --')),
+                  icon: status == 'forgot_checkout'
+                      ? Icons.auto_mode_rounded
+                      : Icons.logout_rounded,
+                  color: status == 'forgot_checkout'
+                      ? const Color(0xFFF97316)
+                      : appColors.red,
+                  subtitle: status == 'forgot_checkout'
+                      ? 'Auto Checkout'
+                      : (rec?.checkOutTime != null
+                          ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
+                              ? 'Early Check-Out'
+                              : 'Satisfied')
+                          : (rec?.isWorking == true
+                              ? 'Shift in progress'
+                              : null)),
+                  subtitleColor: status == 'forgot_checkout'
+                      ? const Color(0xFFF97316)
+                      : (rec?.checkOutTime != null
+                          ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
+                              ? appColors.yellow
+                              : appColors.green)
                           : null),
-                  subtitleColor: rec?.checkOutTime != null
-                      ? (AttendanceRules.isEarlyCheckOut(rec!.checkOutTime!)
-                          ? appColors.yellow
-                          : appColors.green)
-                      : null,
                 ),
                 _buildTimeColumn(
                   context: context,
-                  label: 'Working',
+                  label: status == 'forgot_checkout' ? 'Est. Work' : 'Working',
                   time: rec?.workingHours ??
                       (rec?.checkInTime != null
                           ? AttendanceRules.formatDurationHoursMinutes(
                               rec!.effectiveWorkingDuration)
                           : '0h 0m'),
                   icon: Icons.timer_outlined,
-                  color: appColors.primary,
+                  color: status == 'forgot_checkout'
+                      ? const Color(0xFFF97316)
+                      : appColors.primary,
                   isHighlight: true,
+                  subtitle: status == 'forgot_checkout' ? 'Unverified' : null,
+                  subtitleColor: status == 'forgot_checkout'
+                      ? const Color(0xFFF97316)
+                      : null,
                 ),
               ],
             ),
@@ -321,33 +355,79 @@ class SelectedDayDetailsCard extends StatelessWidget {
                   time: AttendanceRules.standardShiftFormatted,
                   icon: Icons.schedule_rounded,
                   color: appColors.blue,
-                  subtitle: rec?.isWorking == true
-                      ? 'Rem: ${AttendanceRules.formatDurationHoursMinutes(AttendanceRules.calculateRemainingStandardTime(rec!.effectiveWorkingDuration))}'
-                      : (rec != null &&
-                              rec.effectiveWorkingDuration.inHours >= 8
-                          ? 'Target Met'
-                          : '8h Shift'),
-                  subtitleColor: appColors.textMuted,
+                  subtitle: status == 'forgot_checkout'
+                      ? 'Review needed'
+                      : (rec?.isWorking == true
+                          ? 'Rem: ${AttendanceRules.formatDurationHoursMinutes(AttendanceRules.calculateRemainingStandardTime(rec!.effectiveWorkingDuration))}'
+                          : (rec != null &&
+                                  rec.effectiveWorkingDuration.inHours >= 8
+                              ? 'Target Met'
+                              : '8h Shift')),
+                  subtitleColor: status == 'forgot_checkout'
+                      ? const Color(0xFFF97316)
+                      : appColors.textMuted,
                 ),
                 _buildTimeColumn(
                   context: context,
                   label: 'Extra Time',
-                  time: rec?.formattedOvertime ?? '+00h 00m',
+                  time: status == 'forgot_checkout'
+                      ? '+00h 00m'
+                      : (rec?.formattedOvertime ?? '+00h 00m'),
                   icon: Icons.more_time_rounded,
                   color: AppColors.orange,
-                  isHighlight: (rec?.overtimeDuration.inMinutes ?? 0) > 0,
-                  subtitle: (rec?.overtimeDuration.inMinutes ?? 0) > 0
-                      ? 'Past 07:00 PM'
-                      : 'No overtime',
-                  subtitleColor:
-                      (rec?.overtimeDuration.inMinutes ?? 0) > 0
+                  isHighlight: status != 'forgot_checkout' &&
+                      (rec?.overtimeDuration.inMinutes ?? 0) > 0,
+                  subtitle: status == 'forgot_checkout'
+                      ? 'Zero overtime'
+                      : ((rec?.overtimeDuration.inMinutes ?? 0) > 0
+                          ? 'Past 07:00 PM'
+                          : 'No overtime'),
+                  subtitleColor: status == 'forgot_checkout'
+                      ? appColors.textMuted
+                      : ((rec?.overtimeDuration.inMinutes ?? 0) > 0
                           ? AppColors.orange
-                          : appColors.textMuted,
+                          : appColors.textMuted),
                 ),
               ],
             ),
-            // Extra Time / Overtime Indicator if user worked after 07:00 PM
-            if ((rec?.overtimeDuration.inMinutes ?? 0) > 0) ...[
+            if (status == 'forgot_checkout') ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('selected_day_forgot_checkout_banner'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF97316)
+                      .withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFFF97316).withValues(alpha: 0.40),
+                  ),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.auto_mode_rounded,
+                      size: 16,
+                      color: Color(0xFFF97316),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Auto Checkout: 10:00 PM IST. Working hours shown are estimated (unverified) with zero overtime and are excluded from verified monthly totals until reviewed by Admin.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFF97316),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if ((rec?.overtimeDuration.inMinutes ?? 0) > 0) ...[
               const SizedBox(height: 12),
               Container(
                 padding:

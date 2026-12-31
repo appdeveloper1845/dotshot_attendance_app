@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/core.dart';
 
@@ -14,6 +15,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   final TextEditingController _currentPasswordController = TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
+  bool _isUpdating = false;
 
   @override
   void dispose() {
@@ -23,10 +25,51 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     super.dispose();
   }
 
-  void _updatePassword() {
-    if (_formKey.currentState!.validate()) {
+  Future<void> _updatePassword() async {
+    if (_isUpdating || !_formKey.currentState!.validate()) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.email == null || user.email!.isEmpty) {
+      UIHelpers.showErrorSnackBar(
+        context,
+        'Please sign in with an email account to change your password.',
+      );
+      return;
+    }
+
+    setState(() => _isUpdating = true);
+    try {
+      final credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: _currentPasswordController.text,
+      );
+      await user.reauthenticateWithCredential(credential);
+      await user.updatePassword(_newPasswordController.text);
+
+      if (!mounted) return;
       UIHelpers.showSuccessSnackBar(context, 'Password updated successfully!');
       Navigator.pop(context);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final message = switch (e.code) {
+        'wrong-password' || 'invalid-credential' =>
+          'Current password is incorrect.',
+        'weak-password' => 'New password is too weak.',
+        'requires-recent-login' =>
+          'Please log out and sign in again before changing your password.',
+        _ => e.message ?? 'Failed to update password.',
+      };
+      UIHelpers.showErrorSnackBar(context, message);
+    } catch (_) {
+      if (!mounted) return;
+      UIHelpers.showErrorSnackBar(
+        context,
+        'Failed to update password. Please try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdating = false);
+      }
     }
   }
 
@@ -114,9 +157,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
                 // Update Button
                 AppButton(
-                  onPressed: _updatePassword,
+                  onPressed: _isUpdating ? null : _updatePassword,
                   text: 'Update Password',
                   height: 52,
+                  isLoading: _isUpdating,
                 ),
               ],
             ),

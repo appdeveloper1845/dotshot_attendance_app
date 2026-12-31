@@ -7,6 +7,7 @@ class LocationCheckResult {
   final double distanceMeters;
   final double? latitude;
   final double? longitude;
+  final bool isMocked;
   final String? errorMessage;
 
   const LocationCheckResult({
@@ -14,6 +15,7 @@ class LocationCheckResult {
     required this.distanceMeters,
     this.latitude,
     this.longitude,
+    this.isMocked = false,
     this.errorMessage,
   });
 
@@ -27,6 +29,7 @@ class LocationCheckResult {
       distanceMeters: distanceMeters,
       latitude: latitude,
       longitude: longitude,
+      isMocked: false,
     );
   }
 
@@ -35,23 +38,30 @@ class LocationCheckResult {
     double distanceMeters = double.infinity,
     double? latitude,
     double? longitude,
+    bool isMocked = false,
   }) {
     return LocationCheckResult(
       isWithinOffice: false,
       distanceMeters: distanceMeters,
       latitude: latitude,
       longitude: longitude,
+      isMocked: isMocked,
       errorMessage: message,
     );
   }
 }
 
-/// Service managing GPS verification within office perimeter (50m threshold)
+/// Service managing GPS verification within office perimeter (50m threshold).
+///
+/// SECURITY NOTE:
+/// Client-side geofence and `isMocked` checks provide defense-in-depth only.
+/// Sophisticated location spoofing or modified APKs require server-side
+/// location validation and Firebase App Check / Play Integrity attestation.
 class LocationService {
   LocationService._();
   static final LocationService instance = LocationService._();
 
-  // Configured Office Coordinates
+  // Configured Office Coordinates (recommended to move server-side)
   static const double officeLatitude = 22.7144855;
   static const double officeLongitude = 75.9123616;
 
@@ -68,6 +78,43 @@ class LocationService {
     );
   }
 
+  /// Pure evaluation helper (unit-testable without platform GPS channels).
+  /// Rejects mock/spoofed positions and positions outside [maxOfficeDistanceMeters].
+  static LocationCheckResult evaluatePosition({
+    required double latitude,
+    required double longitude,
+    required bool isMocked,
+    double? distanceOverrideMeters,
+    double maxAllowedMeters = maxOfficeDistanceMeters,
+  }) {
+    if (isMocked) {
+      return LocationCheckResult.failure(
+        isMocked: true,
+        message:
+            'GPS Verification Failed: Mock or spoofed location detected. Please disable fake GPS apps and try again.',
+      );
+    }
+
+    final double distance =
+        distanceOverrideMeters ?? calculateDistanceToOffice(latitude, longitude);
+
+    if (distance <= maxAllowedMeters) {
+      return LocationCheckResult.success(
+        distanceMeters: distance,
+        latitude: latitude,
+        longitude: longitude,
+      );
+    }
+
+    return LocationCheckResult.failure(
+      distanceMeters: distance,
+      latitude: latitude,
+      longitude: longitude,
+      message:
+          'GPS Verification Failed: You are ${distance.toStringAsFixed(1)} m away from the office. Must be within ${maxAllowedMeters.toInt()} m to proceed.',
+    );
+  }
+
   /// Request permissions and check if device is within 50m of office coordinates
   Future<LocationCheckResult> checkOfficeProximity() async {
     try {
@@ -75,7 +122,8 @@ class LocationService {
       final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         return LocationCheckResult.failure(
-          message: 'Location services are disabled. Please turn on GPS/Location in device settings.',
+          message:
+              'Location services are disabled. Please turn on GPS/Location in device settings.',
         );
       }
 
@@ -85,14 +133,16 @@ class LocationService {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
           return LocationCheckResult.failure(
-            message: 'Location permission was denied. Please allow location access to verify office presence.',
+            message:
+                'Location permission was denied. Please allow location access to verify office presence.',
           );
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
         return LocationCheckResult.failure(
-          message: 'Location permissions are permanently denied. Please enable them in app settings.',
+          message:
+              'Location permissions are permanently denied. Please enable them in app settings.',
         );
       }
 
@@ -106,7 +156,11 @@ class LocationService {
           ),
         );
       } catch (e) {
-        debugPrint('High accuracy position timed out or failed: $e. Retrying with medium accuracy...');
+        if (kDebugMode) {
+          debugPrint(
+            '[LocationService] High accuracy position failed; retrying medium accuracy.',
+          );
+        }
         position = await Geolocator.getLastKnownPosition();
         position ??= await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -116,36 +170,25 @@ class LocationService {
         );
       }
 
-      final double distance = calculateDistanceToOffice(
-        position.latitude,
-        position.longitude,
+      final result = evaluatePosition(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        isMocked: position.isMocked,
       );
 
-      debugPrint(
-        'GPS check: lat=${position.latitude}, lon=${position.longitude}, distance=${distance.toStringAsFixed(1)}m',
-      );
-
-      // 4. Verify distance against 50m perimeter
-      if (distance <= maxOfficeDistanceMeters) {
-        return LocationCheckResult.success(
-          distanceMeters: distance,
-          latitude:
-          position.latitude,
-          longitude: position.longitude,
-        );
-      } else {
-        return LocationCheckResult.failure(
-          distanceMeters: distance,
-          latitude: position.latitude,
-          longitude: position.longitude,
-          message:
-              'GPS Verification Failed: You are ${distance.toStringAsFixed(1)} m away from the office. Must be within ${maxOfficeDistanceMeters.toInt()} m to proceed.',
+      if (kDebugMode) {
+        debugPrint(
+          '[LocationService] Proximity check complete: withinOffice=${result.isWithinOffice}, isMocked=${result.isMocked}, distance=${result.distanceMeters.toStringAsFixed(1)}m',
         );
       }
+
+      return result;
     } catch (e) {
-      debugPrint('Location verification error: $e');
+      if (kDebugMode) {
+        debugPrint('[LocationService] Location verification error: $e');
+      }
       return LocationCheckResult.failure(
-        message: 'Could not obtain GPS location: $e',
+        message: 'Could not obtain GPS location. Please try again.',
       );
     }
   }

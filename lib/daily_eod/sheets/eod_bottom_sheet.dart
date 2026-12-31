@@ -1,14 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/controllers/eod_controller.dart';
-import '../../core/services/attendance_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/notification_service.dart';
-import '../services/eod_service.dart';
+import '../controllers/eod_feature_controller.dart';
 
 void showEodBottomSheet(
   BuildContext context, {
@@ -90,10 +86,15 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
   }
 
   Future<void> _submitEodReport() async {
-    final String project = _projectController.text.trim();
+    final eodFeature = Get.isRegistered<EodFeatureController>()
+        ? Get.find<EodFeatureController>()
+        : Get.put<EodFeatureController>(EodFeatureController());
 
+    if (_isLoading || eodFeature.isSubmitting.value) return;
+
+    final String project = _projectController.text.trim();
     if (project.isEmpty) {
-      _showSnackBar('Please enter a project name', const Color(0xFF11281E));
+      _showSnackBar('Please enter a project name', Colors.redAccent);
       return;
     }
 
@@ -110,83 +111,27 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
     setState(() => _isLoading = true);
 
     try {
-      final DateTime now = DateTime.now();
-      final String dateStr =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final String targetDate = widget.initialData?['date'] ?? dateStr;
+      final result = await eodFeature.submitReport(
+        project: project,
+        tasks: tasks,
+        remark: _blockerController.text,
+        tomorrow: _tomorrowController.text,
+        docId: widget.docId,
+        initialData: widget.initialData,
+      );
 
-      final User? currentUser = Firebase.apps.isNotEmpty
-          ? FirebaseAuth.instance.currentUser
-          : null;
-      final String? uid = currentUser?.uid;
-
-      if (Firebase.apps.isNotEmpty && uid == null) {
-        _showSnackBar(
-          'Please sign in to submit your EOD report',
-          Colors.redAccent,
-        );
+      if (!result.success) {
+        if (result.errorMessage != 'Session changed.') {
+          _showSnackBar(
+            result.errorMessage ?? 'Failed to submit EOD report.',
+            Colors.redAccent,
+          );
+        }
         return;
       }
 
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      final empName = await AttendanceService.instance.resolveCurrentEmployeeName();
-
-      final Map<String, dynamic> reportData = {
-        'userId': uid ?? '',
-        'uid': uid ?? '',
-        'employeeId': empId,
-        'empId': empId,
-        'employeeName': empName,
-        'Username': empName,
-        'name': empName,
-        'project': project.toUpperCase(),
-        'date': targetDate,
-        'tasks': tasks,
-        'remark': _blockerController.text.trim().isEmpty
-            ? 'None'
-            : _blockerController.text.trim(),
-        'tomorrow': _tomorrowController.text.trim().isEmpty
-            ? 'No plan added.'
-            : _tomorrowController.text.trim(),
-        'hours': widget.initialData?['hours'] ?? '8.5 hrs',
-        'status': 'Submitted',
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      if (Firebase.apps.isNotEmpty) {
-        final collection = FirebaseFirestore.instance.collection('eod_reports');
-        final String docId = (_isEdit && widget.docId != null && widget.docId!.isNotEmpty)
-            ? widget.docId!
-            : (uid != null
-                ? EodService.getDocId(uid, targetDate)
-                : (widget.docId ?? collection.doc().id));
-
-        if (!_isEdit && widget.docId == null) {
-          reportData['createdAt'] = FieldValue.serverTimestamp();
-        }
-
-        await collection.doc(docId).set(reportData, SetOptions(merge: true));
-        reportData['docId'] = docId;
-      }
-
-      if (_isEdit) {
-        final reports = EodController.instance.reports;
-        int targetIdx = -1;
-        for (int i = 0; i < reports.length; i++) {
-          if (reports[i]['docId'] == widget.docId ||
-              reports[i]['date'] == targetDate) {
-            targetIdx = i;
-            break;
-          }
-        }
-        if (targetIdx != -1) {
-          EodController.instance.updateReport(targetIdx, reportData);
-        } else {
-          EodController.instance.addReport(reportData);
-        }
-      } else {
-        EodController.instance.addReport(reportData);
-      }
+      final targetDate =
+          result.reportData?['date']?.toString() ?? widget.initialData?['date']?.toString();
 
       // Safe notification trigger only after successful write
       if (_isEdit) {

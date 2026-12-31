@@ -24,6 +24,8 @@ class CalendarStatsSection extends StatelessWidget {
         CalendarAttendanceUtils.countStatus('leave', monthData);
     final officeLeaveCount =
         CalendarAttendanceUtils.countStatus('office_leave', monthData);
+    final forgotCheckoutCount =
+        CalendarAttendanceUtils.countStatus('forgot_checkout', monthData);
 
     return Column(
       children: [
@@ -126,6 +128,41 @@ class CalendarStatsSection extends StatelessWidget {
             ),
           ),
         ],
+        if (forgotCheckoutCount > 0) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('calendar_stats_forgot_checkout_banner'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF97316)
+                  .withValues(alpha: isDark ? 0.12 : 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFFF97316).withValues(alpha: 0.30),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.auto_mode_rounded,
+                  size: 16,
+                  color: Color(0xFFF97316),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Forgot Checkout: $forgotCheckoutCount day${forgotCheckoutCount > 1 ? 's' : ''} (Auto 10:00 PM IST • Review required)',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFF97316),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -142,10 +179,10 @@ class CalendarStatsSection extends StatelessWidget {
 
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         decoration: BoxDecoration(
           color: appColors.card,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.06)
@@ -163,17 +200,16 @@ class CalendarStatsSection extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(icon, size: 18, color: color),
+            Icon(icon, size: 16, color: color),
             const SizedBox(height: 6),
             Text(
               '$count',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: appColors.textPrimary,
               ),
             ),
-            const SizedBox(height: 2),
             Text(
               title,
               maxLines: 1,

@@ -36,6 +36,7 @@ class DayAttendanceInfo {
   bool get isCustomLeave => status == 'custom_leave';
   bool get isLeave => status == 'leave';
   bool get isPendingLeave => status == 'pending_leave';
+  bool get isForgotCheckout => status == 'forgot_checkout';
   String get primaryStatus => status;
   String? get leaveStatus => leaveRequest?.status;
 
@@ -126,6 +127,8 @@ class CalendarAttendanceUtils {
         return appColors.green;
       case 'half_day':
         return appColors.yellow;
+      case 'forgot_checkout':
+        return const Color(0xFFF97316);
       case 'absent':
         return appColors.red;
       case 'week_off':
@@ -148,6 +151,8 @@ class CalendarAttendanceUtils {
         return 'Present';
       case 'half_day':
         return 'Half Day';
+      case 'forgot_checkout':
+        return 'Forgot Checkout';
       case 'absent':
         return 'Absent';
       case 'week_off':
@@ -171,6 +176,8 @@ class CalendarAttendanceUtils {
         return Icons.check_circle_rounded;
       case 'half_day':
         return Icons.timelapse_rounded;
+      case 'forgot_checkout':
+        return Icons.auto_mode_rounded;
       case 'absent':
         return Icons.cancel_rounded;
       case 'week_off':
@@ -305,12 +312,22 @@ class CalendarAttendanceUtils {
       }
 
       // 3. Attendance punch check
-      if (rec != null && rec.isCheckedIn) {
+      if (rec != null && (rec.isCheckedIn || rec.isForgotCheckout)) {
         final isCurrentDay = date.year == today.year &&
             date.month == today.month &&
             date.day == today.day;
 
-        if (rec.isCompleted) {
+        if (rec.isForgotCheckout) {
+          // Automatic 10:00 PM IST checkout — always keep distinct from
+          // Present / Half Day / Absent and flag for admin review.
+          result[d] = DayAttendanceInfo(
+            day: d,
+            date: date,
+            status: 'forgot_checkout',
+            attendanceRecord: rec,
+            leaveRequests: dayLeaves,
+          );
+        } else if (rec.isCompleted) {
           // Completed workday: Check-In <= 10:45 AM AND Check-Out >= 07:00 PM -> FULL DAY
           final finalStatus = rec.checkInTime != null && rec.checkOutTime != null
               ? AttendanceRules.calculateFinalStatus(

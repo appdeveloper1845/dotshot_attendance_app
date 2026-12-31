@@ -6,14 +6,50 @@ import '../theme/app_theme.dart';
 class UIHelpers {
   UIHelpers._();
 
-  /// Logs a success notification to the console instead of displaying a SnackBar.
+  /// Displays a floating success SnackBar to provide user feedback.
   static void showSuccessSnackBar(BuildContext context, String message) {
     debugPrint('[SUCCESS] $message');
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor: const Color(0xFF059669),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
-  /// Logs an error notification to the console instead of displaying a SnackBar.
+  /// Displays a floating error SnackBar to provide user feedback.
   static void showErrorSnackBar(BuildContext context, String message) {
     debugPrint('[ERROR] $message');
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor: const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   /// Displays a user-friendly floating SnackBar when a pull-to-refresh action fails.

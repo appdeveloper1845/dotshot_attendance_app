@@ -96,3 +96,73 @@ class LivenessService {
     return yaw <= maxAngle && pitch <= maxAngle && roll <= maxAngle;
   }
 }
+
+/// Stateful tracker requiring a complete open → closed → open eye blink
+/// sequence so static photos (either eyes-open or eyes-closed) cannot pass.
+///
+/// NOTE: Heuristic software liveness reduces trivial photo replay attacks,
+/// but does NOT replace certified server-side presentation-attack detection.
+class BlinkLivenessTracker {
+  bool _sawEyesOpen = false;
+  bool _sawEyesClosed = false;
+  bool _completed = false;
+
+  bool get isPassed => _completed;
+  bool get isAwaitingReopen => _sawEyesOpen && _sawEyesClosed && !_completed;
+
+  static const double _openThreshold = 0.60;
+  static const double _closedThreshold = 0.25;
+
+  /// Processes eye-open probabilities (`[0.0, 1.0]`).
+  /// Returns `true` once a full open → closed → open blink transition finishes.
+  bool update({
+    required double? leftEyeOpenProbability,
+    required double? rightEyeOpenProbability,
+  }) {
+    if (_completed) return true;
+    if (leftEyeOpenProbability == null || rightEyeOpenProbability == null) {
+      return false;
+    }
+
+    final bothOpen = leftEyeOpenProbability >= _openThreshold &&
+        rightEyeOpenProbability >= _openThreshold;
+    final bothClosed = leftEyeOpenProbability <= _closedThreshold &&
+        rightEyeOpenProbability <= _closedThreshold;
+
+    if (!_sawEyesOpen) {
+      if (bothOpen) {
+        _sawEyesOpen = true;
+      }
+      return false;
+    }
+
+    if (!_sawEyesClosed) {
+      if (bothClosed) {
+        _sawEyesClosed = true;
+      }
+      return false;
+    }
+
+    if (bothOpen) {
+      _completed = true;
+      return true;
+    }
+
+    return false;
+  }
+
+  /// Resets blink tracking state (e.g. when face leaves frame or changes).
+  void reset() {
+    _sawEyesOpen = false;
+    _sawEyesClosed = false;
+    _completed = false;
+  }
+
+  /// User-facing prompt describing the next expected action.
+  String get instruction {
+    if (_completed) return 'Liveness confirmed';
+    if (!_sawEyesOpen) return 'Look straight with eyes open';
+    if (!_sawEyesClosed) return 'Blink your eyes once';
+    return 'Open your eyes';
+  }
+}

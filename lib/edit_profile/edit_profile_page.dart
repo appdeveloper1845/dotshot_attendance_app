@@ -12,7 +12,10 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../common_widget/app_date_scroll_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/ui_helpers.dart';
+import '../core/utils/validators.dart';
 import '../core/widgets/app_button.dart';
+import '../profile/controllers/profile_controller.dart';
 import '../services/notification_service.dart';
 import 'sheets/image_source_bottom_sheet.dart';
 import 'widgets/profile_avatar_selector.dart';
@@ -44,7 +47,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   File? _selectedImage;
   String? _currentPhotoUrl;
   final ImagePicker _picker = ImagePicker();
-  DateTime _joiningDate = DateTime(2026, 9, 7);
+  DateTime _joiningDate = DateTime.now();
+  bool _hasJoiningDateFromFirestore = false;
   DateTime? _birthdayDate;
   bool _isBirthdayLocked = false;
 
@@ -237,10 +241,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _selectedDepartment = firestoreDepartment;
         }
 
-        // Designation
+        // Designation (do not fall back to authorization 'role' field)
         final String firestoreDesignation = (data['Designation'] ??
                 data['designation'] ??
-                data['role'] ??
                 data['position'] ??
                 data['title'])
             ?.toString()
@@ -261,14 +264,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
         if (rawJoiningDate != null) {
           if (rawJoiningDate is Timestamp) {
             _joiningDate = rawJoiningDate.toDate();
+            _hasJoiningDateFromFirestore = true;
           } else if (rawJoiningDate is DateTime) {
             _joiningDate = rawJoiningDate;
+            _hasJoiningDateFromFirestore = true;
           } else if (rawJoiningDate is int) {
             _joiningDate = DateTime.fromMillisecondsSinceEpoch(rawJoiningDate);
+            _hasJoiningDateFromFirestore = true;
           } else if (rawJoiningDate is String) {
             final parsedDate = DateTime.tryParse(rawJoiningDate);
             if (parsedDate != null) {
               _joiningDate = parsedDate;
+              _hasJoiningDateFromFirestore = true;
             }
           }
         }
@@ -346,6 +353,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
       return;
     }
 
+    final targetUid = currentUser.uid;
+    bool isActiveSession() =>
+        FirebaseAuth.instance.currentUser?.uid == targetUid;
+
     if (_isSaving) return;
 
     setState(() {
@@ -361,62 +372,85 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       // Agar user ne nayi photo select ki hai to upload / save karein
       if (_selectedImage != null) {
-        bool uploadedToStorage = false;
+        final bytes = await _selectedImage!.readAsBytes();
+        if (!isActiveSession()) return;
 
-        // 1. Koshish: Configured bucket
+        final avatarError = ProfileController.validateAvatar(
+          fileName: _selectedImage!.path,
+          byteLength: bytes.length,
+          bytes: bytes,
+        );
+        if (avatarError != null) {
+          if (mounted) {
+            UIHelpers.showErrorSnackBar(context, avatarError);
+          }
+          return;
+        }
+
+        // Storage path profile_images/{uid}.jpg strictly stores JPEG bytes
+        // matching ImageCropper's ImageCompressFormat.jpg output.
+        final detectedMime = ProfileController.detectImageMimeType(bytes);
+        if (detectedMime != 'image/jpeg') {
+          if (mounted) {
+            UIHelpers.showErrorSnackBar(
+              context,
+              'Profile photo must be JPEG format for upload. Please re-select and crop your image.',
+            );
+          }
+          return;
+        }
+
+        bool uploadedToStorage = false;
+        String? candidatePhotoUrl;
+
+        // 1. Upload via default Firebase Storage instance
         try {
-          final storage = FirebaseStorage.instanceFor(
-            bucket: 'dotshot-digital-attendance.firebasestorage.app',
-          );
-          final storageRef = storage
+          final defaultRef = FirebaseStorage.instance
               .ref()
               .child('profile_images')
-              .child('${currentUser.uid}.jpg');
+              .child('$targetUid.jpg');
 
-          final uploadTask = await storageRef.putFile(
+          final uploadTask = await defaultRef.putFile(
             _selectedImage!,
-            SettableMetadata(contentType: 'image/jpeg'),
+            SettableMetadata(contentType: detectedMime),
           );
-
-          photoUrlToSave = await uploadTask.ref.getDownloadURL();
+          if (!isActiveSession()) return;
+          candidatePhotoUrl = await uploadTask.ref.getDownloadURL();
+          if (!isActiveSession()) return;
           uploadedToStorage = true;
-          debugPrint(
-            'Uploaded to Firebase Storage (custom bucket): $photoUrlToSave',
-          );
+          debugPrint('Uploaded profile photo to Firebase Storage');
         } catch (e1) {
-          debugPrint(
-            'Firebase Storage custom bucket upload failed: $e1. Trying default instance...',
-          );
-          // 2. Koshish: Default instance
-          try {
-            final defaultRef = FirebaseStorage.instance
-                .ref()
-                .child('profile_images')
-                .child('${currentUser.uid}.jpg');
+          debugPrint('Firebase Storage upload failed: $e1');
+        }
 
-            final uploadTask = await defaultRef.putFile(
-              _selectedImage!,
-              SettableMetadata(contentType: 'image/jpeg'),
-            );
-            photoUrlToSave = await uploadTask.ref.getDownloadURL();
-            uploadedToStorage = true;
-            debugPrint(
-              'Uploaded to Firebase Storage (default): $photoUrlToSave',
-            );
-          } catch (e2) {
-            debugPrint('Firebase Storage default upload failed: $e2');
+        // 2. Fallback: small Base64 image only if well under Firestore 1 MiB doc limit
+        if (!uploadedToStorage) {
+          if (!isActiveSession()) return;
+          final inlineUri = ProfileController.buildInlineAvatarDataUri(
+            base64Payload: base64Encode(bytes),
+            bytes: bytes,
+          );
+          if (inlineUri != null) {
+            debugPrint('Falling back to compact Base64 profile image...');
+            candidatePhotoUrl = inlineUri;
+          } else {
+            if (mounted) {
+              UIHelpers.showErrorSnackBar(
+                context,
+                'Photo upload failed and image is too large for inline fallback. Saving other profile details.',
+              );
+            }
           }
         }
 
-        // 3. Fallback: Base64 string in Firestore
-        if (!uploadedToStorage) {
-          debugPrint('Falling back to Firestore Base64 image storage...');
-          final bytes = await _selectedImage!.readAsBytes();
-          photoUrlToSave = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        // Only replace the existing avatar URL when upload/fallback succeeded.
+        if (candidatePhotoUrl != null && candidatePhotoUrl.isNotEmpty) {
+          photoUrlToSave = candidatePhotoUrl;
+          _currentPhotoUrl = photoUrlToSave;
         }
-
-        _currentPhotoUrl = photoUrlToSave;
       }
+
+      if (!isActiveSession()) return;
 
       final Map<String, dynamic> updateData = {
         'Username': name,
@@ -433,7 +467,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
         'department': _selectedDepartment ?? '',
         'Designation': _selectedDesignation ?? '',
         'designation': _selectedDesignation ?? '',
-        'joiningDate': Timestamp.fromDate(_joiningDate),
+        if (_hasJoiningDateFromFirestore)
+          'joiningDate': Timestamp.fromDate(_joiningDate),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -443,34 +478,53 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
 
       if (photoUrlToSave != null && photoUrlToSave.isNotEmpty) {
+        final isInlineBase64 = photoUrlToSave.startsWith('data:image');
         updateData['photoUrl'] = photoUrlToSave;
-        updateData['photoURL'] = photoUrlToSave;
-        updateData['profileImage'] = photoUrlToSave;
-        updateData['profile_image'] = photoUrlToSave;
+        if (!isInlineBase64) {
+          updateData['photoURL'] = photoUrlToSave;
+          updateData['profileImage'] = photoUrlToSave;
+          updateData['profile_image'] = photoUrlToSave;
+        }
       }
+
+      // Enforce client-side ownership check and strip protected identity fields
+      if (!ProfileController.canEditProfile(
+        targetUid: targetUid,
+        currentUid: FirebaseAuth.instance.currentUser?.uid,
+      )) {
+        return;
+      }
+      final safeUpdateData = ProfileController.stripProtectedFields(updateData);
 
       // Firebase Firestore me data save karein
       await FirebaseFirestore.instance
           .collection('users')
-          .doc(currentUser.uid)
-          .set(updateData, SetOptions(merge: true));
+          .doc(targetUid)
+          .set(safeUpdateData, SetOptions(merge: true));
+
+      if (!isActiveSession()) return;
 
       // Auth display name aur photo URL update karein
       await currentUser.updateDisplayName(name);
+      if (!isActiveSession()) return;
       if (photoUrlToSave != null && photoUrlToSave.startsWith('http')) {
         await currentUser.updatePhotoURL(photoUrlToSave);
       }
 
-      if (!mounted) return;
+      if (!mounted || !isActiveSession()) return;
 
       // Trigger profile update notification
       NotificationService.instance.showProfileUpdatedNotification();
 
-      debugPrint('[EditProfile] Profile updated successfully!');
+      UIHelpers.showSuccessSnackBar(context, 'Profile updated successfully!');
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       debugPrint('[EditProfile Error] Failed to update profile: $e');
+      UIHelpers.showErrorSnackBar(
+        context,
+        'Failed to update profile. Please try again.',
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -530,6 +584,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
     } catch (e) {
       if (!mounted) return;
       debugPrint('[EditProfile Error] Failed to pick or crop image: $e');
+      UIHelpers.showErrorSnackBar(
+        context,
+        'Failed to select or crop image. Please try again.',
+      );
     }
   }
 
@@ -628,17 +686,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     icon: Icons.email_outlined,
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter your email';
-                      }
-                      if (!RegExp(
-                        r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                      ).hasMatch(value.trim())) {
-                        return 'Enter a valid email address';
-                      }
-                      return null;
-                    },
+                    validator: AppValidators.validateEmail,
                   ),
                   const SizedBox(height: 8),
                   CustomInputField(

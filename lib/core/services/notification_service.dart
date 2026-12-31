@@ -1,4 +1,3 @@
-import 'fcm_sender_service.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -92,11 +91,119 @@ class NotificationService {
   );
 
   bool _isInitialized = false;
+
+  /// Feature flag coordinating ownership of `admin_notifications` writes.
+  ///
+  /// Keep `false` while `dot_shot_admin/functions/index.js` triggers are not
+  /// yet deployed so the Employee App continues syncing admin alerts.
+  /// Flip to `true` once Cloud Functions are deployed so triggers exclusively
+  /// own server-side admin alerts and duplicate notifications are eliminated.
+  static bool useServerAdminNotificationTriggers = false;
+
+  /// Event types emitted automatically by `dot_shot_admin/functions/index.js`
+  /// Firestore triggers (`onAttendanceWritten`, `onLeaveRequestWritten`,
+  /// `onEodReportWritten`, `onTaskWritten`, `onUserWritten`).
+  static const Set<String> serverOwnedAdminNotificationTypes = {
+    'attendance',
+    'break',
+    'leave',
+    'eod',
+    'task',
+    'profile',
+    'login',
+    'logout',
+  };
+
+  /// Notification type and target route used by Today's Late Arrival Message.
+  ///
+  /// PENDING SERVER-SIDE WORK (in `dot_shot_admin/functions/index.js`):
+  /// Once a Firestore trigger on `late_arrival_notices/{noticeId}` is deployed
+  /// to emit `admin_notifications` (on create) and `users/{uid}/notifications`
+  /// (on admin Approve/Reject), add `lateArrivalNotificationType` to
+  /// [serverOwnedAdminNotificationTypes] so duplicate alerts are prevented.
+  static const String lateArrivalNotificationType = 'late_arrival';
+  static const String lateArrivalTargetPage = 'late_arrival_notices';
+  static const String lateArrivalNotificationTitle = 'Late Arrival Message';
+
+  /// Deterministic `admin_notifications` doc ID for an employee's monthly late
+  /// arrival message, preventing duplicate admin notifications.
+  static String lateArrivalAdminNotificationDocId({
+    required String uid,
+    required String monthKey,
+  }) {
+    return 'late_arrival_${uid.trim()}_${monthKey.trim()}';
+  }
+
+  /// Builds the Firestore payload for `admin_notifications` matching the
+  /// existing schema (and compatible with `firestore.rules.proposed`).
+  ///
+  /// Reusable by atomic [WriteBatch] writes in `LateArrivalService` so a failed
+  /// notice creation never emits an orphaned admin alert.
+  static Map<String, dynamic> buildLateArrivalAdminNotificationData({
+    required String docId,
+    required String uid,
+    required String employeeId,
+    required String employeeName,
+    required String noticeId,
+    required String dateKey,
+    required String monthKey,
+    required String message,
+    String profileImageUrl = '',
+    int previewMaxLength = 100,
+  }) {
+    final collapsed = message.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final preview = collapsed.length <= previewMaxLength
+        ? collapsed
+        : '${collapsed.substring(0, previewMaxLength - 3).trimRight()}...';
+
+    return {
+      'notificationId': docId,
+      'type': lateArrivalNotificationType,
+      'title': lateArrivalNotificationTitle,
+      'message': '$employeeName: $preview',
+      'userId': uid,
+      'employeeId': employeeId,
+      'employeeName': employeeName,
+      'profileImageUrl': profileImageUrl,
+      'targetPage': lateArrivalTargetPage,
+      'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+      'metadata': {
+        'noticeId': noticeId,
+        'dateKey': dateKey,
+        'monthKey': monthKey,
+        'action': 'late_arrival_message',
+        'messagePreview': preview,
+      },
+    };
+  }
+
+  /// Determines whether the client should write directly to `admin_notifications`.
+  /// When [serverTriggersEnabled] is true, server-owned event types (and signup)
+  /// are skipped to prevent duplicate `admin_notifications` entries.
+  static bool shouldClientWriteAdminNotification({
+    required String type,
+    Map<String, dynamic>? metadata,
+    bool? serverTriggersEnabled,
+  }) {
+    final useServer = serverTriggersEnabled ?? useServerAdminNotificationTriggers;
+    if (!useServer) return true;
+    final normalizedType = type.trim().toLowerCase();
+    if (serverOwnedAdminNotificationTypes.contains(normalizedType)) {
+      return false;
+    }
+    if (normalizedType == 'user' && metadata?['action'] == 'signup') {
+      return false;
+    }
+    return true;
+  }
   int _idCounter = 1000;
   final Map<String, DateTime> _recentNotifications = {};
   int? _pendingNavigationIndex;
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
+  StreamSubscription<RemoteMessage>? _onMessageSubscription;
+  StreamSubscription<RemoteMessage>? _onMessageOpenedAppSubscription;
   StreamSubscription? _userNotificationsSubscription;
   final Set<String> _seenUserNotifIds = {};
   DateTime _sessionStartTime = DateTime.now();
@@ -165,10 +272,14 @@ class NotificationService {
         await requestPermissions();
 
         // Listen for foreground FCM messages
-        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+        _onMessageSubscription?.cancel();
+        _onMessageSubscription =
+            FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
 
         // Listen for background app tap
-        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _onMessageOpenedAppSubscription?.cancel();
+        _onMessageOpenedAppSubscription =
+            FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
           debugPrint('[NotificationService] Notification opened from background');
           handlePayloadData(message.data);
         });
@@ -291,7 +402,9 @@ class NotificationService {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      debugPrint('[NotificationService] Token updated for user $uid');
+      if (kDebugMode) {
+        debugPrint('[NotificationService] Token updated in Firestore');
+      }
     } catch (e) {
       debugPrint('[NotificationService] Error persisting token to Firestore: $e');
     }
@@ -399,7 +512,9 @@ class NotificationService {
         'data': ?extraData,
       });
 
-      debugPrint('[NotificationService] Saved notification to Firestore: ${docRef.id} ($type)');
+      if (kDebugMode) {
+        debugPrint('[NotificationService] Saved notification ($type)');
+      }
     } catch (e) {
       debugPrint('[NotificationService] Error saving notification to Firestore: $e');
     }
@@ -501,6 +616,12 @@ class NotificationService {
     Map<String, dynamic>? metadata,
   }) async {
     try {
+      if (!shouldClientWriteAdminNotification(type: type, metadata: metadata)) {
+        if (kDebugMode) {
+          debugPrint('[NotificationService] Skipped client admin_notifications write ($type): owned by server trigger');
+        }
+        return;
+      }
       if (Firebase.apps.isEmpty) return;
       final user = FirebaseAuth.instance.currentUser;
       final uid = user?.uid ?? '';
@@ -528,23 +649,14 @@ class NotificationService {
         'createdAt': FieldValue.serverTimestamp(),
         'metadata': metadata ?? {},
       }, SetOptions(merge: true));
-      debugPrint('[NotificationService] Synced admin notification: $docId ($type)');
+      if (kDebugMode) {
+        debugPrint('[NotificationService] Synced admin notification ($type)');
+      }
 
-      // Direct background FCM push to all admin devices so they wake up even when closed / in background!
-      unawaited(
-        FcmSenderService.instance.sendToAllAdmins(
-          title: title,
-          body: message,
-          channelId: 'admin_notifications',
-          data: {
-            'notificationId': docId,
-            'type': type,
-            'targetPage': targetPage,
-            'employeeId': empId,
-            'employeeName': empName,
-          },
-        ),
-      );
+      // Direct client-side FCM dispatch was removed for security (no Admin SDK
+      // credentials may live in the client app). A trusted backend trigger
+      // (e.g. Cloud Function on `admin_notifications/{docId}` creation) must
+      // deliver background FCM pushes to admin devices.
     } catch (e) {
       debugPrint('[NotificationService] Error syncing admin notification: $e');
     }
@@ -635,8 +747,12 @@ class NotificationService {
         : await _resolveCurrentEmployeeName();
     final checkOutStr = timeStr ?? _getTimeFormatted();
     final docId = 'attendance_out_${date}_$empId';
-    final workHoursStr = workingHours ?? '8.5 hrs';
-    final resolvedStatus = status ?? 'FULL DAY';
+    final workHoursStr = (workingHours != null && workingHours.trim().isNotEmpty)
+        ? workingHours.trim()
+        : '00h 00m';
+    final resolvedStatus = (status != null && status.trim().isNotEmpty)
+        ? status.trim()
+        : 'Completed';
 
     await syncAdminNotification(
       docId: docId,
@@ -1297,6 +1413,11 @@ class NotificationService {
       case 'leave_request_updated':
       case 'leave_approved':
       case 'leave_rejected':
+      case 'late_arrival':
+      case 'late_arrival_notices':
+      case 'late_arrival_message':
+      case 'late_arrival_approved':
+      case 'late_arrival_rejected':
         targetIndex = 3; // TabBarScreen (Calendar Attendance)
         break;
       case 'profile':
@@ -1371,7 +1492,9 @@ class NotificationService {
             final type = data['type']?.toString();
             final extraData = data['data'] is Map<String, dynamic> ? data['data'] as Map<String, dynamic> : null;
 
-            debugPrint('[NotificationService] Live employee notification received: $title');
+      if (kDebugMode) {
+        debugPrint('[NotificationService] Live employee notification received');
+      }
             showNotification(
               title: title,
               body: body,
@@ -1392,6 +1515,14 @@ class NotificationService {
   void dispose() {
     _authSubscription?.cancel();
     _tokenRefreshSubscription?.cancel();
+    _onMessageSubscription?.cancel();
+    _onMessageOpenedAppSubscription?.cancel();
+    _userNotificationsSubscription?.cancel();
+    _authSubscription = null;
+    _tokenRefreshSubscription = null;
+    _onMessageSubscription = null;
+    _onMessageOpenedAppSubscription = null;
+    _userNotificationsSubscription = null;
   }
 
   // ===========================================================================

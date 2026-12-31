@@ -4,7 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/services/attendance_service.dart';
 import '../../core/theme/app_theme.dart';
 
-class WorkingCardStats extends StatelessWidget {
+class WorkingCardStats extends StatefulWidget {
   final String employeeId;
   final AttendanceRecord? todayRecord;
   final bool isCheckedInOrOnBreak;
@@ -19,6 +19,27 @@ class WorkingCardStats extends StatelessWidget {
     required this.workSeconds,
     required this.attendanceStatus,
   });
+
+  @override
+  State<WorkingCardStats> createState() => _WorkingCardStatsState();
+}
+
+class _WorkingCardStatsState extends State<WorkingCardStats> {
+  Stream<List<AttendanceRecord>>? _attendanceStream;
+  Stream<List<LeaveRequest>>? _leaveStream;
+  String? _cachedEmployeeId;
+
+  void _ensureStreams() {
+    if (_cachedEmployeeId != widget.employeeId ||
+        _attendanceStream == null ||
+        _leaveStream == null) {
+      _cachedEmployeeId = widget.employeeId;
+      _attendanceStream =
+          AttendanceService.instance.watchAttendanceHistory(widget.employeeId);
+      _leaveStream =
+          AttendanceService.instance.watchLeaveRequests(widget.employeeId);
+    }
+  }
 
   String _getMonthShortName(int month) {
     const months = [
@@ -48,11 +69,13 @@ class WorkingCardStats extends StatelessWidget {
         '${now.year}-${now.month.toString().padLeft(2, '0')}';
     final String monthName = _getMonthShortName(now.month);
 
+    _ensureStreams();
+
     return StreamBuilder<List<AttendanceRecord>>(
-      stream: AttendanceService.instance.watchAttendanceHistory(employeeId),
+      stream: _attendanceStream,
       builder: (context, attendanceSnapshot) {
         return StreamBuilder<List<LeaveRequest>>(
-          stream: AttendanceService.instance.watchLeaveRequests(employeeId),
+          stream: _leaveStream,
           builder: (context, leaveSnapshot) {
             final records = attendanceSnapshot.data ?? [];
             final leaves = leaveSnapshot.data ?? [];
@@ -101,8 +124,8 @@ class WorkingCardStats extends StatelessWidget {
                 continue;
               }
 
-              final rec = isToday && todayRecord != null
-                  ? todayRecord
+              final rec = isToday && widget.todayRecord != null
+                  ? widget.todayRecord
                   : attendanceMap[dateKey];
               final bool hasLeave = leaveMap.containsKey(dateKey) ||
                   (rec != null &&
@@ -134,8 +157,8 @@ class WorkingCardStats extends StatelessWidget {
                   }
                 }
 
-                if (isToday && isCheckedInOrOnBreak) {
-                  final liveMins = workSeconds ~/ 60;
+                if (isToday && widget.isCheckedInOrOnBreak) {
+                  final liveMins = widget.workSeconds ~/ 60;
                   if (liveMins > mins) mins = liveMins;
                 }
 
@@ -143,13 +166,13 @@ class WorkingCardStats extends StatelessWidget {
                 continue;
               }
 
-              if (isToday && isCheckedInOrOnBreak) {
-                if (attendanceStatus.toLowerCase().contains('half')) {
+              if (isToday && widget.isCheckedInOrOnBreak) {
+                if (widget.attendanceStatus.toLowerCase().contains('half')) {
                   halfDayCount++;
                 } else {
                   presentCount++;
                 }
-                totalMonthMinutes += (workSeconds ~/ 60);
+                totalMonthMinutes += (widget.workSeconds ~/ 60);
                 continue;
               }
             }

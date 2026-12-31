@@ -1,22 +1,17 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-import '../../core/controllers/eod_controller.dart';
-import '../../core/services/notification_service.dart';
+import '../../app/routes/app_routes.dart';
 import '../../core/theme/app_theme.dart';
-import '../../login_page/login_page.dart';
+import '../../login_page/controllers/auth_controller.dart';
 
 void showLogoutDialog(BuildContext context) {
   showDialog(
     context: context,
-    barrierDismissible: !_isDialogBusy,
+    barrierDismissible: false,
     builder: (_) => const LogoutDialog(),
   );
 }
-
-// Used only to keep the dialog dismissible by default.
-// The actual logout button handles its own loading state.
-bool _isDialogBusy = false;
 
 class LogoutDialog extends StatefulWidget {
   const LogoutDialog({super.key});
@@ -35,46 +30,22 @@ class _LogoutDialogState extends State<LogoutDialog> {
       _isLoggingOut = true;
     });
 
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        await NotificationService.instance.showLogoutNotification(
-          targetUid: user.uid,
-          employeeName: user.displayName,
-        );
-      }
+    final authController = Get.isRegistered<AuthController>()
+        ? Get.find<AuthController>()
+        : Get.put<AuthController>(AuthController());
+    final result = await authController.logout();
 
-      // Remove notification token / user notification data.
-      await NotificationService.instance.onUserLogout();
-
-      // Sign out Firebase user.
-      await FirebaseAuth.instance.signOut();
-
-      // Clear EOD data from the current session.
-      EodController.instance.resetReports(
-        defaultReports: [],
-      );
-
-      if (!mounted) return;
-
-      // Close dialog and remove all previous pages.
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const LoginPage(),
-        ),
-            (route) => false,
-      );
-    } catch (e) {
-      if (!mounted) return;
-
+    if (!mounted) return;
+    if (result.success) {
+      Get.offAllNamed(result.nextRoute ?? AppRoutes.login);
+    } else {
       setState(() {
         _isLoggingOut = false;
       });
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Unable to sign out. Please try again.',
+            result.errorMessage ?? 'Unable to sign out. Please try again.',
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -93,7 +64,9 @@ class _LogoutDialogState extends State<LogoutDialog> {
     final appColors = context.appColors;
     final isDark = context.isDark;
 
-    return Dialog(
+    return PopScope(
+      canPop: !_isLoggingOut,
+      child: Dialog(
       elevation: 0,
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -253,6 +226,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
           ],
         ),
       ),
+    ),
     );
   }
 }

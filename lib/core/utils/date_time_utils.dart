@@ -71,9 +71,10 @@ class DateTimeUtils {
       final y = int.tryParse(ymdMatch.group(1)!);
       final m = int.tryParse(ymdMatch.group(2)!);
       final d = int.tryParse(ymdMatch.group(3)!);
-      if (y != null && m != null && d != null) {
+      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
         return '$d ${_monthsShort[m - 1]} $y';
       }
+      return fallbackTime != null ? formatHistoryDate(fallbackTime) : dateStr;
     }
 
     final parsed = DateTime.tryParse(trimmed);
@@ -108,9 +109,10 @@ class DateTimeUtils {
       final y = int.tryParse(ymdMatch.group(1)!);
       final m = int.tryParse(ymdMatch.group(2)!);
       final d = int.tryParse(ymdMatch.group(3)!);
-      if (y != null && m != null && d != null) {
+      if (y != null && m != null && d != null && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
         return _daysFull[DateTime(y, m, d).weekday - 1];
       }
+      return fallbackTime != null ? _daysFull[fallbackTime.weekday - 1] : '';
     }
 
     final parsed = DateTime.tryParse(trimmed);
@@ -124,7 +126,7 @@ class DateTimeUtils {
       final monthStr = dmyMatch.group(2)!.toLowerCase();
       final y = int.tryParse(dmyMatch.group(3)!);
       final mIndex = _monthsShort.indexWhere((m) => monthStr.startsWith(m.toLowerCase()));
-      if (d != null && y != null && mIndex != -1) {
+      if (d != null && y != null && mIndex != -1 && d >= 1 && d <= 31) {
         return _daysFull[DateTime(y, mIndex + 1, d).weekday - 1];
       }
     }

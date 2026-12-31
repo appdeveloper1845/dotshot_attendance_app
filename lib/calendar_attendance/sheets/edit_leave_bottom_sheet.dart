@@ -1,7 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import '../../core/services/attendance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../controllers/leave_controller.dart';
 import '../models/day_attendance_info.dart';
 
 class EditLeaveBottomSheet extends StatefulWidget {
@@ -91,12 +95,19 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
 
     setState(() => _isSaving = true);
 
-    final result = await AttendanceService.instance.updateLeaveRequest(
-      requestId: widget.leave.id,
+    final leaveController = Get.isRegistered<LeaveController>()
+        ? Get.find<LeaveController>()
+        : Get.put<LeaveController>(LeaveController());
+    final currentUid = Firebase.apps.isNotEmpty
+        ? FirebaseAuth.instance.currentUser?.uid
+        : null;
+
+    final result = await leaveController.updateLeave(
+      leave: widget.leave,
       employeeId: widget.employeeId,
-      date: widget.leave.date,
       leaveType: _selectedLeaveType,
       reason: reason,
+      currentUserUid: currentUid,
     );
 
     if (mounted) {
@@ -108,8 +119,11 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
         );
         NotificationService.instance.showLeaveRequestUpdatedNotification(
           formattedDate: formattedLeaveDate,
+          leaveId: widget.leave.id,
+          leaveType: _selectedLeaveType,
+          employeeId: widget.employeeId,
         );
-      } else {
+      } else if (result.message != 'Session changed.') {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.message),
@@ -262,7 +276,10 @@ class _EditLeaveBottomSheetState extends State<EditLeaveBottomSheet> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: widget.leaveTypes.map((type) {
+              children: (widget.leaveTypes.contains(widget.leave.leaveType)
+                      ? widget.leaveTypes
+                      : [...widget.leaveTypes, widget.leave.leaveType])
+                  .map((type) {
                 final isSelected = _selectedLeaveType == type;
                 return ChoiceChip(
                   label: Text(type),

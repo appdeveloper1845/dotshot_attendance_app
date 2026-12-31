@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import '../core/constants/app_colors.dart';
 import '../core/models/app_control_config.dart';
 import '../core/services/notification_service.dart';
 import '../core/services/remote_control_service.dart';
 import '../core/theme/app_theme.dart';
-import '../login_page/login_page.dart';
-import '../navigation_bar/navigation_bar_page.dart';
+import 'controllers/splash_controller.dart';
 import 'widgets/announcement_dialog.dart';
 import 'widgets/app_status_page.dart';
 
@@ -27,13 +26,16 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   late Animation<double> _scaleAnimation;
   late Animation<double> _pulseAnimation;
 
-  bool _hasNavigated = false;
+  late final SplashController _splashController;
   Timer? _delayTimer;
   Completer<void>? _delayCompleter;
 
   @override
   void initState() {
     super.initState();
+    _splashController = Get.isRegistered<SplashController>()
+        ? Get.find<SplashController>()
+        : Get.put<SplashController>(SplashController());
     _mainController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -85,62 +87,47 @@ class _SplashScreenPageState extends State<SplashScreenPage>
   }
 
   Future<void> _executeStartup() async {
-    final checkFuture = RemoteControlService.instance.fetchControlConfig();
-
-    AppControlConfig? config;
-    try {
-      config = await checkFuture;
-    } catch (_) {
-      config = null;
-    }
+    final resolutionFuture = _splashController.resolveStartup();
 
     try {
       await _delayCompleter?.future;
     } catch (_) {}
 
-    if (!mounted || _hasNavigated) return;
+    final resolution = await resolutionFuture;
 
-    if (config != null) {
-      if (!config.appEnabled) {
+    if (!mounted || _splashController.hasNavigated.value) return;
+
+    switch (resolution.destination) {
+      case SplashDestination.disabled:
         _navigateToStatus(
           AppStatusType.disabled,
-          title: config.disabledTitle,
-          message: config.disabledBody,
+          title: resolution.title ?? 'App Disabled',
+          message: resolution.message ?? '',
         );
         return;
-      }
-
-      if (config.maintenance) {
+      case SplashDestination.maintenance:
         _navigateToStatus(
           AppStatusType.maintenance,
-          title: config.maintenanceTitle,
-          message: config.maintenanceBody,
+          title: resolution.title ?? 'Maintenance',
+          message: resolution.message ?? '',
         );
         return;
-      }
-
-      final currentVersion =
-          await RemoteControlService.instance.getInstalledVersion();
-      if (RemoteControlService.instance
-          .isVersionLower(currentVersion, config.minimumVersion)) {
+      case SplashDestination.updateRequired:
         _navigateToStatus(
           AppStatusType.updateRequired,
-          title: 'Update Required',
-          message:
-              'A newer version of the app is required to continue. Please update to version ${config.minimumVersion} or higher.',
-          updateUrl: config.updateUrl,
+          title: resolution.title ?? 'Update Required',
+          message: resolution.message ?? '',
+          updateUrl: resolution.updateUrl,
         );
         return;
-      }
-
-      if (config.messageEnabled &&
-          (config.messageTitle.isNotEmpty || config.messageBody.isNotEmpty)) {
-        _proceedToApp(announcementConfig: config);
+      case SplashDestination.home:
+      case SplashDestination.login:
+        _proceedToApp(
+          targetRoute: resolution.targetRoute!,
+          announcementConfig: resolution.config,
+        );
         return;
-      }
     }
-
-    _proceedToApp();
   }
 
   void _navigateToStatus(
@@ -149,73 +136,33 @@ class _SplashScreenPageState extends State<SplashScreenPage>
     required String message,
     String? updateUrl,
   }) {
-    if (!mounted || _hasNavigated) return;
-    _hasNavigated = true;
-    Navigator.pushAndRemoveUntil(
-      context,
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (pageContext, _, _) => AppStatusPage(
-          type: type,
-          title: title,
-          message: message,
-          updateUrl: updateUrl,
-          onRetry: () async {
-            final freshConfig =
-                await RemoteControlService.instance.fetchControlConfig();
-            if (freshConfig != null) {
-              if (freshConfig.appEnabled && !freshConfig.maintenance) {
-                final currentVer =
-                    await RemoteControlService.instance.getInstalledVersion();
-                if (!RemoteControlService.instance
-                    .isVersionLower(currentVer, freshConfig.minimumVersion)) {
-                  final User? user = FirebaseAuth.instance.currentUser;
-                  final targetPage = user != null
-                      ? const NavigationBarPage()
-                      : const LoginPage();
-                  if (!pageContext.mounted) return;
-                  Navigator.pushAndRemoveUntil(
-                    pageContext,
-                    MaterialPageRoute(builder: (_) => targetPage),
-                    (_) => false,
-                  );
-                }
-              }
-            }
-          },
-        ),
-        transitionsBuilder: (_, animation, _, child) => FadeTransition(
-          opacity: animation,
-          child: child,
-        ),
+    if (!mounted || !_splashController.claimNavigation()) return;
+    Get.offAll(
+      () => AppStatusPage(
+        type: type,
+        title: title,
+        message: message,
+        updateUrl: updateUrl,
+        onRetry: () async {
+          final nextRoute = await _splashController.resolveRetryRoute();
+          if (nextRoute != null) {
+            Get.offAllNamed(nextRoute);
+          }
+        },
       ),
-      (route) => false,
+      transition: Transition.fadeIn,
+      duration: const Duration(milliseconds: 500),
     );
   }
 
-  void _proceedToApp({AppControlConfig? announcementConfig}) {
+  void _proceedToApp({
+    required String targetRoute,
+    AppControlConfig? announcementConfig,
+  }) {
     RemoteControlService.verifySubsystemIntegrity();
-    if (!mounted || _hasNavigated) return;
-    _hasNavigated = true;
-    final User? currentUser = FirebaseAuth.instance.currentUser;
-    final Widget targetPage = currentUser != null
-        ? const NavigationBarPage()
-        : const LoginPage();
+    if (!mounted || !_splashController.claimNavigation()) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 800),
-        pageBuilder: (_, _, _) => targetPage,
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: animation,
-            child: child,
-          );
-        },
-      ),
-      (route) => false,
-    );
+    Get.offAllNamed(targetRoute);
 
     if (announcementConfig != null &&
         announcementConfig.messageEnabled &&
@@ -236,7 +183,7 @@ class _SplashScreenPageState extends State<SplashScreenPage>
 
   @override
   void dispose() {
-    _hasNavigated = true;
+    _splashController.claimNavigation();
     _delayTimer?.cancel();
     if (_delayCompleter != null && !_delayCompleter!.isCompleted) {
       _delayCompleter!.complete();

@@ -74,7 +74,12 @@ class PunchCard extends StatelessWidget {
     return '$dayName, ${now.day} $monthName ${now.year}';
   }
 
+  bool get _isForgotCheckout => todayRecord?.isForgotCheckout == true;
+
   Color _getStateColor() {
+    if (workState == WorkState.completed && _isForgotCheckout) {
+      return const Color(0xFFF97316);
+    }
     switch (workState) {
       case WorkState.initial:
         return AppColors.orange;
@@ -88,6 +93,9 @@ class PunchCard extends StatelessWidget {
   }
 
   String _getStateLabel() {
+    if (workState == WorkState.completed && _isForgotCheckout) {
+      return 'FORGOT CHECKOUT';
+    }
     switch (workState) {
       case WorkState.initial:
         return 'READY TO PUNCH';
@@ -101,6 +109,49 @@ class PunchCard extends StatelessWidget {
   }
 
   Widget _buildCompletedButton() {
+    if (_isForgotCheckout) {
+      const accent = Color(0xFFF97316);
+      return Container(
+        key: const Key('punch_card_forgot_checkout_banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: accent.withValues(alpha: 0.45)),
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.auto_mode_rounded, color: accent, size: 18),
+                SizedBox(width: 8),
+                Text(
+                  'FORGOT CHECKOUT • Auto: 10:00 PM IST',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 3),
+            Text(
+              'Duration is unverified (0 overtime) • Admin review required',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: accent,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       height: 53,
       width: double.infinity,
@@ -280,9 +331,10 @@ class PunchCard extends StatelessWidget {
                 ),
               ],
             ),
-            // Extra Time / Overtime Badge
+            // Extra Time / Overtime Badge (strictly suppressed for auto-checkout)
             Builder(
               builder: (context) {
+                if (_isForgotCheckout) return const SizedBox.shrink();
                 final overtime = workState == WorkState.completed
                     ? (todayRecord?.overtimeDuration ??
                         AttendanceRules.calculateOvertime(

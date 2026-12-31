@@ -9,6 +9,8 @@ class AttendanceRules {
   static const int lateCutoffMinute = 45; // 10:45 AM (Full Day Check-In Cutoff)
   static const int officeEndHour = 19; // 07:00 PM (19:00)
   static const int officeEndMinute = 0; // 07:00 PM
+  static const int autoCheckoutHour = 22; // 10:00 PM IST (22:00)
+  static const int autoCheckoutMinute = 0;
   static const int standardWorkingMinutes = 480; // 480 Minutes (8 Hours)
   static const int allowedBreakMinutes = 45; // 45 Minutes per day
 
@@ -16,6 +18,7 @@ class AttendanceRules {
   static const String officeStartTimeFormatted = '10:30 AM';
   static const String officeEndTimeFormatted = '07:00 PM';
   static const String lateCutoffTimeFormatted = '10:45 AM';
+  static const String autoCheckoutTimeFormatted = '10:00 PM';
 
   // Status Constants
   static const String statusFullDay = 'FULL DAY';
@@ -24,6 +27,13 @@ class AttendanceRules {
   static const String statusOnBreak = 'On Break';
   static const String statusNotCheckedIn = 'Not Checked In';
   static const String statusLeave = 'Leave';
+  static const String statusForgotCheckout = 'Forgot Checkout';
+
+  // Checkout Source & Type Constants
+  static const String checkoutSourceAuto = 'AUTO';
+  static const String checkoutSourceManual = 'MANUAL';
+  static const String checkoutTypeAuto = 'auto_checkout';
+  static const String checkoutTypeManual = 'manual';
 
   /// Standard shift string representation: "08h 30m"
   static const String standardShiftFormatted = '08h 30m';
@@ -94,6 +104,21 @@ class AttendanceRules {
     );
   }
 
+  /// Returns the exact UTC instant corresponding to 10:00 PM IST (16:30:00 UTC)
+  /// for a calendar date string formatted as `YYYY-MM-DD`.
+  static DateTime? getAutoCheckoutUtcInstant(String dateKey) {
+    final match = RegExp(r'^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
+        .firstMatch(dateKey.trim());
+    if (match == null) return null;
+    final y = int.parse(match.group(1)!);
+    final m = int.parse(match.group(2)!);
+    final d = int.parse(match.group(3)!);
+    final check = DateTime.utc(y, m, d);
+    if (check.year != y || check.month != m || check.day != d) return null;
+    // 22:00:00 IST == 16:30:00 UTC on the same IST calendar date.
+    return DateTime.utc(y, m, d, 16, 30, 0);
+  }
+
   /// Calculates Overtime / Extra Time strictly worked after 07:00 PM.
   /// Overtime = checkOutTime - 07:00 PM (if > 07:00 PM, else Duration.zero).
   static Duration calculateOvertime(DateTime checkOutTime) {
@@ -102,6 +127,15 @@ class AttendanceRules {
       return checkOutTime.difference(closing);
     }
     return Duration.zero;
+  }
+
+  /// Overtime helper that strictly returns zero for automatic checkouts.
+  static Duration calculateOvertimeForRecord({
+    required DateTime checkOutTime,
+    bool isAutoCheckout = false,
+  }) {
+    if (isAutoCheckout) return Duration.zero;
+    return calculateOvertime(checkOutTime);
   }
 
   /// Overtime while shift is currently ongoing (if current time > 07:00 PM).
@@ -134,6 +168,7 @@ class AttendanceRules {
       final lower = currentStatus.toLowerCase().trim();
       if (lower == 'leave') return statusLeave;
       if (lower == 'absent') return 'Absent';
+      if (isForgotCheckoutStatus(lower)) return statusForgotCheckout;
     }
 
     if (effectiveIn == null) {
@@ -222,6 +257,29 @@ class AttendanceRules {
     return '${formatDurationHoursMinutes(workingDuration)} / $standardShiftFormatted';
   }
 
+  /// Checks if status string represents Forgot Checkout / Auto Checkout.
+  static bool isForgotCheckoutStatus(String? status) {
+    if (status == null) return false;
+    final s = status.trim().toLowerCase();
+    return s == 'forgot checkout' ||
+        s == 'forgot_checkout' ||
+        s == 'auto checkout' ||
+        s == 'auto_checkout';
+  }
+
+  /// Determines whether an attendance record represents an automatic checkout.
+  static bool isAutoCheckoutRecord({
+    bool isAutoCheckout = false,
+    String? checkoutType,
+    String? checkoutSource,
+    String? status,
+  }) {
+    if (isAutoCheckout) return true;
+    if (checkoutType?.trim().toLowerCase() == checkoutTypeAuto) return true;
+    if (checkoutSource?.trim().toUpperCase() == checkoutSourceAuto) return true;
+    return isForgotCheckoutStatus(status);
+  }
+
   /// Checks if status string represents Full Day (e.g. 'FULL DAY', 'Present')
   static bool isFullDayStatus(String status) {
     final s = status.trim().toLowerCase();
@@ -294,6 +352,9 @@ class AttendanceRules {
     }
     if (s == 'leave') {
       return statusLeave;
+    }
+    if (isForgotCheckoutStatus(s)) {
+      return statusForgotCheckout;
     }
     return rawStatus;
   }

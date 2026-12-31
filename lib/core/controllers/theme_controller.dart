@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-/// Flutter native theme controller using [ChangeNotifier].
-/// Manages theme state (Light/Dark) across the entire application without GetX.
-class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
+/// GetX theme controller managing Light, Dark, and System theme modes.
+///
+/// Implements [Listenable] via GetX's [ListenableMixin] so existing
+/// `ListenableBuilder` and [ThemeScope] consumers continue working seamlessly
+/// during incremental migration.
+///
+/// Note: The Employee app does not currently declare `shared_preferences`, so
+/// theme mode remains in-memory with reactive OS brightness tracking matching
+/// prior behavior.
+class ThemeController extends GetxController
+    with WidgetsBindingObserver
+    implements Listenable {
   static final ThemeController instance = ThemeController._internal();
 
   factory ThemeController() => instance;
@@ -11,7 +21,10 @@ class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
     ensureObserverRegistered();
   }
 
-  /// Ensure WidgetsBinding observer is registered to listen for OS brightness changes.
+  /// Reactive theme mode observable for GetX [Obx] widgets.
+  final Rx<ThemeMode> themeModeRx = ThemeMode.system.obs;
+
+  /// Ensure [WidgetsBindingObserver] is registered for OS brightness changes.
   void ensureObserverRegistered() {
     try {
       WidgetsBinding.instance.removeObserver(this);
@@ -20,19 +33,26 @@ class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   @override
-  void dispose() {
+  void onInit() {
+    super.onInit();
+    ensureObserverRegistered();
+  }
+
+  @override
+  void onClose() {
     try {
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {}
-    super.dispose();
+    super.onClose();
   }
 
   @override
   void didChangePlatformBrightness() {
-    // When following system theme, notify listeners so the app updates
-    // immediately when the user toggles Dark Mode on their mobile device.
-    if (_themeMode == ThemeMode.system) {
-      notifyListeners();
+    // When following system theme, notify both Obx and Listenable listeners
+    // immediately when the OS dark/light mode changes.
+    if (themeModeRx.value == ThemeMode.system) {
+      themeModeRx.refresh();
+      update();
     }
   }
 
@@ -44,24 +64,22 @@ class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  ThemeMode _themeMode = ThemeMode.system;
-
   /// Active [ThemeMode] setting (System, Dark, or Light).
-  ThemeMode get themeMode => _themeMode;
+  ThemeMode get themeMode => themeModeRx.value;
 
-  /// Whether dark mode is currently active (evaluates mobile device setting if in system mode).
+  /// Whether dark mode is currently active (evaluates OS setting in system mode).
   bool get isDarkMode {
-    if (_themeMode == ThemeMode.system) {
+    if (themeModeRx.value == ThemeMode.system) {
       return _platformBrightness == Brightness.dark;
     }
-    return _themeMode == ThemeMode.dark;
+    return themeModeRx.value == ThemeMode.dark;
   }
 
   /// Alias for [isDarkMode].
   bool get isDark => isDarkMode;
 
-  /// Whether the app is currently configured to automatically match the device theme.
-  bool get isSystemMode => _themeMode == ThemeMode.system;
+  /// Whether the app is currently configured to follow the device theme.
+  bool get isSystemMode => themeModeRx.value == ThemeMode.system;
 
   /// Toggle between dark and light themes (switches to explicit mode).
   void toggleTheme() {
@@ -82,27 +100,30 @@ class ThemeController extends ChangeNotifier with WidgetsBindingObserver {
     setThemeMode(ThemeMode.light);
   }
 
-  /// Set theme to automatically match the mobile device's Dark Mode setting.
+  /// Set theme to automatically match the device's Dark Mode setting.
   void setSystemTheme() {
     setThemeMode(ThemeMode.system);
   }
 
   /// Set theme mode explicitly ([ThemeMode.system], [ThemeMode.dark], or [ThemeMode.light]).
   void setThemeMode(ThemeMode mode) {
-    if (_themeMode != mode) {
-      _themeMode = mode;
-      notifyListeners();
+    if (themeModeRx.value != mode) {
+      themeModeRx.value = mode;
+      update();
     }
   }
 
-  /// Retrieve the active [ThemeController] from the nearest [ThemeScope].
+  /// Retrieve the active [ThemeController] from DI, nearest [ThemeScope], or singleton.
   static ThemeController of(BuildContext context) {
+    if (Get.isRegistered<ThemeController>()) {
+      return Get.find<ThemeController>();
+    }
     return ThemeScope.of(context);
   }
 }
 
-/// [InheritedNotifier] that provides [ThemeController] to the widget tree
-/// and triggers reactive rebuilds on theme changes.
+/// Temporary compatibility adapter retaining [ThemeScope] for existing widgets
+/// while the Employee app migrates incrementally to GetX [Obx]/[GetBuilder].
 class ThemeScope extends InheritedNotifier<ThemeController> {
   const ThemeScope({
     super.key,
@@ -110,8 +131,6 @@ class ThemeScope extends InheritedNotifier<ThemeController> {
     required super.child,
   });
 
-  /// Access the [ThemeController] and automatically subscribe the caller widget
-  /// to theme change notifications.
   static ThemeController of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<ThemeScope>();
     return scope?.notifier ?? ThemeController.instance;

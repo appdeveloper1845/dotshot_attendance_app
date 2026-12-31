@@ -1,12 +1,9 @@
-import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../core/constants/app_colors.dart';
-import '../core/services/attendance_service.dart';
 import '../core/theme/app_theme.dart';
+import 'controllers/chat_controller.dart';
 import 'models/chat_message.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
@@ -27,33 +24,31 @@ class ChatBoxPage extends StatefulWidget {
 class _ChatBoxPageState extends State<ChatBoxPage> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  bool _isSending = false;
-  String _employeeId = '';
-  String _employeeName = '';
-
-  User? get _currentUser =>
-      Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
-  String get _currentUserId => _currentUser?.uid ?? 'guest_user';
+  late final ChatController _chat;
+  Worker? _messagesWorker;
+  int _lastMessageCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _initEmployee();
-  }
-
-  Future<void> _initEmployee() async {
-    final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-    final empName = await AttendanceService.instance.resolveCurrentEmployeeName();
-    if (mounted) {
-      setState(() {
-        _employeeId = empId;
-        _employeeName = empName;
-      });
-    }
+    _chat = Get.isRegistered<ChatController>()
+        ? Get.find<ChatController>()
+        : Get.put<ChatController>(ChatController());
+    _messagesWorker = ever<List<ChatMessage>>(_chat.messages, (items) {
+      if (items.length != _lastMessageCount) {
+        final shouldScroll = items.length > _lastMessageCount;
+        _lastMessageCount = items.length;
+        if (shouldScroll) {
+          _scrollToBottom();
+        }
+      }
+    });
+    _chat.initChatSync();
   }
 
   @override
   void dispose() {
+    _messagesWorker?.dispose();
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -73,63 +68,29 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
 
   Future<void> _handleSendMessage([String? overrideText]) async {
     final String text = (overrideText ?? _textController.text).trim();
-    if (text.isEmpty || _isSending) return;
+    if (text.isEmpty || _chat.isSending.value) return;
 
-    final String messageId = 'msg_${DateTime.now().millisecondsSinceEpoch}';
-    final senderName = _employeeName.isNotEmpty
-        ? _employeeName
-        : (_currentUser?.displayName ?? _currentUser?.email ?? 'Employee');
-
-    final userMessage = ChatMessage(
-      id: messageId,
-      text: text,
-      senderId: _currentUserId,
-      senderName: senderName,
-      timestamp: DateTime.now(),
-      isMe: true,
-      status: MessageStatus.sent,
-    );
-
-    setState(() {
+    if (overrideText == null) {
       _textController.clear();
-      _isSending = true;
-    });
-
-    _scrollToBottom();
-
-    // Persist to Firestore if user is authenticated
-    if (Firebase.apps.isNotEmpty && _currentUser != null) {
-      try {
-        final chatDocRef = FirebaseFirestore.instance
-            .collection('chats')
-            .doc(_currentUser!.uid);
-
-        final msgDocRef = chatDocRef
-            .collection('messages')
-            .doc(messageId);
-
-        await msgDocRef.set(userMessage.toMap());
-
-        // Update parent chat document for Admin Panel chat list
-        await chatDocRef.set({
-          'lastMessage': text,
-          'lastSender': senderName,
-          'employeeId': _employeeId,
-          'employeeName': senderName,
-          'uid': _currentUser!.uid,
-          'userId': _currentUser!.uid,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      } catch (e) {
-        debugPrint('[ChatBox] Firestore save error: $e');
-      }
     }
 
-    if (mounted) {
-      setState(() {
-        _isSending = false;
-      });
+    final result = await _chat.sendMessage(text);
+    if (!mounted) return;
+
+    if (result.success) {
       _scrollToBottom();
+    } else if (result.errorMessage != null &&
+        result.errorMessage != 'Session changed.') {
+      if (overrideText == null && _textController.text.isEmpty) {
+        _textController.text = text;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage!),
+          backgroundColor: const Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -228,62 +189,41 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
         children: [
           // Messages List with real-time Firestore stream
           Expanded(
-            child: (_currentUser == null || Firebase.apps.isEmpty)
-                ? _buildWelcomeList()
-                : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: FirebaseFirestore.instance
-                        .collection('chats')
-                        .doc(_currentUser!.uid)
-                        .collection('messages')
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting &&
-                          !snapshot.hasData) {
-                        return Center(
-                          child: CircularProgressIndicator(color: AppColors.primary),
-                        );
-                      }
+            child: Obx(() {
+              final isLoading = _chat.isLoading.value;
+              final error = _chat.errorMessage.value;
+              final messages = _chat.messages;
+              final empName = _chat.employeeName.value;
 
-                      if (snapshot.hasError) {
-                        return Center(
-                          child: Text(
-                            'Failed to load messages: ${snapshot.error}',
-                            style: TextStyle(color: appColors.textSecondary),
-                          ),
-                        );
-                      }
+              if (isLoading && messages.isEmpty) {
+                return Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                );
+              }
 
-                      final docs = snapshot.data?.docs ?? [];
-                      if (docs.isEmpty) {
-                        return _buildWelcomeList();
-                      }
-
-                      final messages = docs.map((doc) {
-                        return ChatMessage.fromMap(
-                          doc.data(),
-                          doc.id,
-                          _currentUserId,
-                        );
-                      }).toList();
-
-                      // Sort ascending by timestamp
-                      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        _scrollToBottom();
-                      });
-
-                      return ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) {
-                          final message = messages[index];
-                          return ChatBubble(message: message);
-                        },
-                      );
-                    },
+              if (messages.isEmpty && error != null) {
+                return Center(
+                  child: Text(
+                    error,
+                    style: TextStyle(color: appColors.textSecondary),
                   ),
+                );
+              }
+
+              if (messages.isEmpty) {
+                return _buildWelcomeList(empName);
+              }
+
+              return ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  return ChatBubble(message: message);
+                },
+              );
+            }),
           ),
 
           // Quick Prompt Replies
@@ -295,21 +235,23 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
           const SizedBox(height: 8),
 
           // Bottom Input Bar
-          ChatInputBar(
-            controller: _textController,
-            isSending: _isSending,
-            onSend: _handleSendMessage,
+          Obx(
+            () => ChatInputBar(
+              controller: _textController,
+              isSending: _chat.isSending.value,
+              onSend: _handleSendMessage,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildWelcomeList() {
+  Widget _buildWelcomeList(String employeeName) {
     final welcomeMessage = ChatMessage(
       id: 'msg_welcome',
       text:
-          'Hello ${_employeeName.isNotEmpty ? _employeeName : "there"}! Welcome to DotShot Team Chat. Send a message to connect directly with the Admin Team.',
+          'Hello ${employeeName.isNotEmpty ? employeeName : "there"}! Welcome to DotShot Team Chat. Send a message to connect directly with the Admin Team.',
       senderId: 'admin',
       senderName: 'DotShot Admin',
       timestamp: DateTime.now(),

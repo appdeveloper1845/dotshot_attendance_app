@@ -1,0 +1,595 @@
+rules_version = '2';
+
+// =============================================================================
+// UNIFIED STAGING FIRESTORE SECURITY RULES (DRAFT — NOT DEPLOYED)
+// Synchronized between:
+//   - dot_shot_admin/rules_staging/firestore.rules
+//   - dot_shot_digital_attendance/firestore.rules.proposed
+//
+// Covers:
+//   - Admin Panel (`dot_shot_admin`)
+//   - Employee App (`dot_shot_digital_attendance`)
+//   - Authoritative Cloud Functions (`dot_shot_admin/functions/index.js`)
+//
+// IMPORTANT:
+//   1. Active `firestore.rules` files remain untouched. Do NOT deploy without
+//      human review and Firebase Emulator verification.
+//   2. Migrate admin/manager accounts to Firebase Auth custom claims
+//      (`role: 'admin'` / `role: 'manager'`) before removing Firestore fallback.
+//   3. Hardcoded `admin@dotshot.com` email trust is intentionally REMOVED.
+//   4. Legacy tasks containing ONLY `assignedEmployeeId` (no uid field) should
+//      be backfilled with `assignedToUid` / `userId` before enforcing.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userDocExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.get('role', '') == 'admin' ||
+        (userDocExists() && getUserData().get('role', '') == 'admin')
+      );
+    }
+
+    function isManager() {
+      return isAuthenticated() && (
+        isAdmin() ||
+        request.auth.token.get('role', '') == 'manager' ||
+        (userDocExists() && getUserData().get('role', '') == 'manager')
+      );
+    }
+
+    function ownsRecord(data) {
+      return isAuthenticated() && (
+        data.get('uid', '') == request.auth.uid ||
+        data.get('userId', '') == request.auth.uid
+      );
+    }
+
+    function isCompanyCalendarEvent(data) {
+      return data.get('isWeekOff', false) == true ||
+        data.get('isCompanyLeave', false) == true ||
+        (data.get('status', '') in [
+          'Week Off',
+          'Office Leave',
+          'Public Holiday',
+          'Emergency Leave',
+          'Custom Leave'
+        ]);
+    }
+
+    // Server IST (UTC+05:30) YYYY-MM calculation from request.time.
+    function isCurrentIstMonthKey(monthKey) {
+      let ist = request.time + duration.value(19800, 's');
+      let y = string(ist.year());
+      let m = ist.month() < 10 ? ('0' + string(ist.month())) : string(ist.month());
+      return monthKey == (y + '-' + m);
+    }
+
+    // Server IST (UTC+05:30) YYYY-MM-DD calculation from request.time.
+    function isCurrentIstDateKey(dateKey) {
+      let ist = request.time + duration.value(19800, 's');
+      let y = string(ist.year());
+      let m = ist.month() < 10 ? ('0' + string(ist.month())) : string(ist.month());
+      let d = ist.day() < 10 ? ('0' + string(ist.day())) : string(ist.day());
+      return dateKey == (y + '-' + m + '-' + d);
+    }
+
+    // Blocks employees from modifying authorization, lifecycle, or identity fields.
+    // COMPATIBILITY NOTE: `FaceRegistrationPage` currently writes employeeId/empId
+    // during enrollment; switch that flow to the `assignEmployeeId` callable
+    // Cloud Function before deploying these rules.
+    function nonPrivilegedUserFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'role',
+        'userRole',
+        'isAdmin',
+        'permissions',
+        'uid',
+        'status',
+        'joiningDate',
+        'createdAt',
+        'employeeId',
+        'empId'
+      ]);
+    }
+
+    // 1. Users collection & private user subcollections
+    match /users/{userId} {
+      allow read: if isAdmin() || isManager() || isOwner(userId);
+
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.uid == userId &&
+        (!('role' in request.resource.data) || request.resource.data.role == 'employee') &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'Active')
+      );
+
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        nonPrivilegedUserFieldsUnchanged()
+      );
+
+      allow delete: if isAdmin();
+
+      match /notifications/{notificationId} {
+        allow read, delete: if isAdmin() || isOwner(userId);
+        allow create: if isAdmin() || isManager() || isOwner(userId);
+        allow update: if isAdmin() || (
+          isOwner(userId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        );
+      }
+
+      match /fcm_tokens/{tokenId} {
+        allow read, create, update, delete: if isAdmin() || isOwner(userId);
+      }
+    }
+
+    // 2. Attendance collection (employee punches + auto-checkout & holiday protection)
+    match /attendance/{attendanceId} {
+      allow read: if isAdmin() ||
+        isManager() ||
+        ownsRecord(resource.data) ||
+        (isAuthenticated() && isCompanyCalendarEvent(resource.data));
+
+      allow create: if isAdmin() ||
+        isManager() ||
+        (
+          ownsRecord(request.resource.data) &&
+          !isCompanyCalendarEvent(request.resource.data) &&
+          request.resource.data.get('isAutoCheckout', false) != true &&
+          request.resource.data.get('checkoutType', '') != 'auto_checkout' &&
+          request.resource.data.get('checkoutSource', '') != 'AUTO' &&
+          request.resource.data.get('status', '') != 'Forgot Checkout' &&
+          (!('leaveStatus' in request.resource.data) || request.resource.data.leaveStatus == 'Pending')
+        );
+
+      allow update: if isAdmin() ||
+        isManager() ||
+        (
+          ownsRecord(resource.data) &&
+          ownsRecord(request.resource.data) &&
+          !isCompanyCalendarEvent(resource.data) &&
+          !isCompanyCalendarEvent(request.resource.data) &&
+          resource.data.get('isAutoCheckout', false) != true &&
+          resource.data.get('checkoutType', '') != 'auto_checkout' &&
+          resource.data.get('checkoutSource', '') != 'AUTO' &&
+          resource.data.get('status', '') != 'Forgot Checkout' &&
+          resource.data.get('checkOutTime', null) == null &&
+          request.resource.data.get('isAutoCheckout', false) != true &&
+          request.resource.data.get('checkoutType', '') != 'auto_checkout' &&
+          request.resource.data.get('checkoutSource', '') != 'AUTO' &&
+          request.resource.data.get('status', '') != 'Forgot Checkout' &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'uid',
+            'userId',
+            'isWeekOff',
+            'isCompanyLeave',
+            'approvedBy',
+            'reviewedBy',
+            'autoCheckoutReason',
+            'autoCheckoutScheduledFor',
+            'autoCheckoutAt',
+            'autoCheckoutRunType',
+            'autoCheckoutProcessedAt',
+            'payrollRequiresReview'
+          ]) &&
+          (
+            !('leaveStatus' in request.resource.data) ||
+            request.resource.data.leaveStatus == resource.data.get('leaveStatus', '') ||
+            request.resource.data.leaveStatus == 'Pending'
+          )
+        );
+
+      allow delete: if isAdmin() || (
+        ownsRecord(resource.data) &&
+        resource.data.get('status', '') == 'Leave' &&
+        resource.data.get('leaveStatus', '') == 'Pending' &&
+        resource.data.get('checkInTime', null) == null
+      );
+    }
+
+    // 3. Company holidays & admin-declared leaves (read-only for employees)
+    match /admin_leaves/{leaveId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin() || isManager();
+    }
+
+    // 4. Leave requests collection & immutable review history subcollection
+    match /leave_requests/{requestId} {
+      allow read: if isAdmin() || isManager() || ownsRecord(resource.data);
+
+      allow create: if isAdmin() ||
+        isManager() ||
+        (
+          ownsRecord(request.resource.data) &&
+          request.resource.data.status == 'Pending'
+        );
+
+      allow update: if isAdmin() ||
+        isManager() ||
+        (
+          ownsRecord(resource.data) &&
+          ownsRecord(request.resource.data) &&
+          resource.data.status == 'Pending' &&
+          request.resource.data.status == 'Pending' &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'userId',
+            'uid',
+            'reviewedBy',
+            'reviewedAt',
+            'actionBy',
+            'approvedAt',
+            'rejectedAt',
+            'adminComment',
+            'adminRemarks',
+            'rejectionReason'
+          ])
+        );
+
+      allow delete: if isAdmin() || (
+        ownsRecord(resource.data) &&
+        resource.data.status == 'Pending'
+      );
+
+      // Immutable approval/rejection audit history written by `reviewLeaveRequest`.
+      match /history/{historyId} {
+        allow read: if isManager() ||
+          ownsRecord(get(/databases/$(database)/documents/leave_requests/$(requestId)).data);
+        allow create: if isManager();
+        allow update, delete: if false;
+      }
+    }
+
+    // 5. Tasks collection (admin/manager assignment + employee self-assigned tasks)
+    match /tasks/{taskId} {
+      allow read: if isAdmin() ||
+        isManager() ||
+        (isAuthenticated() && (
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('assignedTo', '') == request.auth.uid ||
+          resource.data.get('assignedToUid', '') == request.auth.uid ||
+          resource.data.get('assignedByUid', '') == request.auth.uid
+        ));
+
+      allow create: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() &&
+          request.resource.data.get('userId', '') == request.auth.uid &&
+          request.resource.data.get('assignedTo', '') == request.auth.uid &&
+          request.resource.data.get('assignedToUid', '') == request.auth.uid &&
+          request.resource.data.get('assignedByUid', '') == request.auth.uid &&
+          request.resource.data.get('assignedBy', '') == 'Self'
+        );
+
+      allow update: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() &&
+          (
+            resource.data.get('userId', '') == request.auth.uid ||
+            resource.data.get('assignedTo', '') == request.auth.uid ||
+            resource.data.get('assignedToUid', '') == request.auth.uid
+          ) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'isCompleted',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isAdmin() || isManager();
+    }
+
+    // 6. Daily EOD reports collection
+    match /eod_reports/{reportId} {
+      allow read: if isAdmin() || isManager() || ownsRecord(resource.data);
+      allow create: if isAdmin() || isManager() || ownsRecord(request.resource.data);
+      allow update: if isAdmin() ||
+        isManager() ||
+        (
+          ownsRecord(resource.data) &&
+          ownsRecord(request.resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'userId',
+            'uid',
+            'employeeId',
+            'empId',
+            'reviewedBy',
+            'reviewedByUid',
+            'reviewedAt'
+          ])
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 7. Chats & messages (per-employee thread keyed by uid)
+    match /chats/{chatId} {
+      allow read: if isAdmin() || isManager() || isOwner(chatId);
+      allow create, update: if isAdmin() ||
+        isManager() ||
+        (isOwner(chatId) && request.resource.data.get('uid', '') == request.auth.uid);
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || isManager() || isOwner(chatId);
+        allow create: if isAdmin() ||
+          isManager() ||
+          (
+            isOwner(chatId) &&
+            request.resource.data.senderId == request.auth.uid &&
+            request.resource.data.get('isAdmin', false) == false
+          );
+        allow update: if isAdmin() || isManager();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 8. Global announcements & admin notification feed
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() ||
+        isManager() ||
+        !('targetUserId' in resource.data) ||
+        resource.data.targetUserId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid
+      );
+      allow create, update, delete: if isAdmin() || isManager();
+    }
+
+    match /admin_notifications/{notificationId} {
+      allow read, update: if isAdmin() || isManager();
+      allow delete: if isAdmin();
+      allow create: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.get('isRead', false) == false
+        );
+    }
+
+    // 9. Spark-compatible push dispatch queue & support tickets
+    match /push_dispatch_queue/{jobId} {
+      allow create: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() &&
+          request.resource.data.get('senderUid', '') == request.auth.uid &&
+          request.resource.data.get('status', '') == 'pending' &&
+          request.resource.data.get('title', '') is string &&
+          request.resource.data.get('title', '').size() > 0 &&
+          request.resource.data.get('title', '').size() <= 200 &&
+          request.resource.data.get('body', '') is string &&
+          request.resource.data.get('body', '').size() <= 1000 &&
+          request.resource.data.get('isAdmin', false) != true &&
+          (
+            request.resource.data.get('targetScope', '') == 'admins' ||
+            (
+              request.resource.data.get('targetScope', '') == 'user' &&
+              request.resource.data.get('targetUserId', '') == request.auth.uid
+            )
+          )
+        );
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'open';
+      allow read: if isAdmin() || isManager() || ownsRecord(resource.data);
+      allow update, delete: if isAdmin() || isManager();
+    }
+
+    // 10. Today Notes (strictly 1 note per employee UID per IST month)
+    match /today_notes/{noteId} {
+      allow read: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() && (
+            noteId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}$') ||
+            (resource != null && resource.data.uid == request.auth.uid)
+          )
+        );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.monthKey is string &&
+        isCurrentIstMonthKey(request.resource.data.monthKey) &&
+        noteId == (request.auth.uid + '_' + request.resource.data.monthKey) &&
+        request.resource.data.note is string &&
+        request.resource.data.note.size() >= 5 &&
+        request.resource.data.note.size() <= 500 &&
+        request.resource.data.employeeId is string &&
+        request.resource.data.employeeId.size() > 0 &&
+        request.resource.data.employeeName is string &&
+        request.resource.data.employeeName.size() > 0 &&
+        request.resource.data.dateKey is string &&
+        request.resource.data.status == 'Pending' &&
+        request.resource.data.submittedAt == request.time &&
+        !exists(/databases/$(database)/documents/today_notes/$(noteId));
+
+      allow update, delete: if isAdmin() || isManager();
+    }
+
+    // 10b. Late Arrival Notices (1 submission per employee UID per IST month,
+    // current IST date only, admin/manager Approve/Reject workflow).
+    match /late_arrival_notices/{noticeId} {
+      allow read: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() && (
+            noticeId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}$') ||
+            (resource != null && resource.data.uid == request.auth.uid)
+          )
+        );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'id',
+          'uid',
+          'employeeId',
+          'employeeName',
+          'message',
+          'dateKey',
+          'monthKey',
+          'status',
+          'submittedAt',
+          'reviewedAt',
+          'reviewedBy',
+          'adminResponse'
+        ]) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.monthKey is string &&
+        isCurrentIstMonthKey(request.resource.data.monthKey) &&
+        request.resource.data.dateKey is string &&
+        isCurrentIstDateKey(request.resource.data.dateKey) &&
+        noticeId == (request.auth.uid + '_' + request.resource.data.monthKey) &&
+        request.resource.data.id == noticeId &&
+        request.resource.data.employeeId is string &&
+        request.resource.data.employeeId.size() > 0 &&
+        request.resource.data.employeeName is string &&
+        request.resource.data.employeeName.size() > 0 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 5 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.message.matches('(?s)^(\\s*\\S){5,}.*$') &&
+        request.resource.data.status == 'Pending' &&
+        request.resource.data.submittedAt == request.time &&
+        request.resource.data.reviewedAt == null &&
+        request.resource.data.reviewedBy == null &&
+        request.resource.data.adminResponse == null &&
+        !exists(/databases/$(database)/documents/late_arrival_notices/$(noticeId));
+
+      allow update: if (isAdmin() || isManager()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'reviewedAt',
+          'reviewedBy',
+          'adminResponse'
+        ]) &&
+        request.resource.data.reviewedBy == request.auth.uid &&
+        request.resource.data.reviewedAt == request.time &&
+        (
+          (
+            request.resource.data.status == 'Approved' &&
+            (
+              request.resource.data.adminResponse == null ||
+              (
+                request.resource.data.adminResponse is string &&
+                request.resource.data.adminResponse.size() <= 500
+              )
+            )
+          ) ||
+          (
+            request.resource.data.status == 'Rejected' &&
+            request.resource.data.adminResponse is string &&
+            request.resource.data.adminResponse.size() >= 1 &&
+            request.resource.data.adminResponse.size() <= 500 &&
+            request.resource.data.adminResponse.matches('(?s).*\\S.*')
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 11. Organization settings (persisted admin-only writes)
+    match /settings/{docId} {
+      allow read: if isAdmin() || isManager();
+      allow write: if isAdmin();
+    }
+
+    // 12. Admin token registry & admin profiles (strictly admin-only for tokens)
+    match /admin_tokens/{tokenId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /admin_users/{adminUid} {
+      allow read, write: if isAdmin() || isOwner(adminUid);
+      match /{document=**} {
+        allow read, write: if isAdmin() || isOwner(adminUid);
+      }
+    }
+
+    // 13. Server-allocated employee ID registry (Admin SDK / Cloud Function `assignEmployeeId`)
+    match /employee_id_registry/{empId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 14. Monthly Employee Payroll Records (strictly admin-only)
+    match /payroll_records/{recordId} {
+      allow read: if isAdmin();
+
+      allow create: if isAdmin() &&
+        request.resource.data.employeeUid is string &&
+        request.resource.data.employeeUid.size() > 0 &&
+        request.resource.data.payrollMonthKey is string &&
+        request.resource.data.payrollMonthKey.matches('^[0-9]{4}_(0[1-9]|1[0-2])$') &&
+        recordId == (request.resource.data.employeeUid + '_' + request.resource.data.payrollMonthKey) &&
+        request.resource.data.monthlySalaryPaise is int &&
+        request.resource.data.monthlySalaryPaise > 0 &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        (request.resource.data.status in ['Draft', 'Calculated', 'Finalized']) &&
+        (
+          request.resource.data.status != 'Finalized' ||
+          request.resource.data.get('unresolvedForgotCheckoutDays', 0) == 0
+        );
+
+      allow update: if isAdmin() &&
+        request.resource.data.employeeUid == resource.data.employeeUid &&
+        request.resource.data.payrollMonthKey == resource.data.payrollMonthKey &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.monthlySalaryPaise is int &&
+        request.resource.data.monthlySalaryPaise > 0 &&
+        (request.resource.data.status in ['Draft', 'Calculated', 'Finalized']) &&
+        (
+          request.resource.data.status != 'Finalized' ||
+          request.resource.data.get('unresolvedForgotCheckoutDays', 0) == 0
+        ) &&
+        (
+          resource.data.status != 'Finalized' ||
+          (
+            request.resource.data.revisionNumber == resource.data.get('revisionNumber', 1) + 1 &&
+            request.resource.data.revisionReason is string &&
+            request.resource.data.revisionReason.size() >= 5
+          )
+        );
+
+      allow delete: if false;
+
+      match /revisions/{revisionId} {
+        allow read, create: if isAdmin();
+        allow update, delete: if false;
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

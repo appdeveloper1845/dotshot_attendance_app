@@ -1,22 +1,20 @@
-import 'dart:async';
-
 import 'package:camera/camera.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
-import '../core/config/face_recognition_config.dart';
 import '../core/constants/app_colors.dart';
-import '../core/services/attendance_service.dart';
 import '../core/services/location_service.dart';
 import '../core/services/notification_service.dart';
 import '../core/utils/attendance_rules.dart';
 import '../core/utils/ui_helpers.dart';
 import '../face_registration/face_registration_page.dart';
 import '../face_scanner_page.dart';
+import 'controllers/attendance_controller.dart';
+import 'controllers/home_controller.dart';
 import 'dialogs/auth_failed_dialog.dart';
 import 'dialogs/checkout_confirmation_dialog.dart';
 import 'dialogs/checkout_success_dialog.dart';
-import 'models/activity_event.dart';
 import 'models/work_state.dart';
 import 'widgets/monthly_summary_stats.dart';
 import 'widgets/punch_app_bar.dart';
@@ -48,186 +46,68 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  WorkState _workState = WorkState.initial;
-
-  Timer? _timer;
-  Timer? _clockTimer;
-  StreamSubscription<AttendanceRecord?>? _attendanceSubscription;
-  AttendanceRecord? _todayRecord;
-  int _workSeconds = 0;
-  DateTime? _checkInTime;
-  DateTime? _checkOutTime;
-  bool _cameraLoading = true;
-  bool _isActionLoading = false;
-  String _currentEmployeeId = 'EMP001';
-  String _currentEmployeeName = 'Employee';
-  String _attendanceStatus = 'Not Checked In';
-  String _recordedWorkingHours = '00h 00m';
-  bool _hasRegisteredFace = false;
-  bool _isAttendanceLoading = true;
+  late final AttendanceController _attendance;
+  late final HomeController _home;
 
   @override
   void initState() {
     super.initState();
-    _initializeCameras();
-    _startLiveClock();
-    _initAttendanceSync();
-  }
+    _attendance = Get.isRegistered<AttendanceController>()
+        ? Get.find<AttendanceController>()
+        : Get.put<AttendanceController>(AttendanceController());
+    _home = Get.isRegistered<HomeController>()
+        ? Get.find<HomeController>()
+        : Get.put<HomeController>(HomeController());
 
-  void _startLiveClock() {
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
+    _initializeCameras();
+    _attendance.initAttendanceSync();
   }
 
   Future<void> _initializeCameras() async {
-    try {
-      cameras = await availableCameras();
-    } catch (e) {
-      debugPrint('Camera Error: $e');
-    }
-    if (mounted) {
-      setState(() {
-        _cameraLoading = false;
-      });
-    }
-  }
-
-  Future<bool> _initAttendanceSync() async {
-    try {
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      final empName =
-          await AttendanceService.instance.resolveCurrentEmployeeName();
-      _currentEmployeeId = empId;
-      _currentEmployeeName = empName;
-
-      final embedding = await AttendanceService.instance
-          .getRegisteredFaceEmbedding(empId);
-      final hasFace = embedding != null && embedding.isNotEmpty;
-
-      final initialRecord = await AttendanceService.instance.getTodayAttendance(
-        empId,
-      );
-
-      if (mounted) {
-        setState(() {
-          _hasRegisteredFace = hasFace;
-          _applyAttendanceRecord(initialRecord);
-          _isAttendanceLoading = false;
-        });
-      }
-
-      await _attendanceSubscription?.cancel();
-      _attendanceSubscription = AttendanceService.instance
-          .watchTodayAttendance(empId)
-          .listen((record) {
-            if (mounted) {
-              setState(() {
-                _applyAttendanceRecord(record);
-                _isAttendanceLoading = false;
-              });
-            }
-          });
-      return true;
-    } catch (e) {
-      debugPrint('Attendance sync error: $e');
-      if (mounted) {
-        setState(() => _isAttendanceLoading = false);
-      }
-      return false;
-    }
+    await _home.loadCameras();
+    cameras = List<CameraDescription>.from(_home.availableCamerasList);
   }
 
   Future<void> _onRefresh() async {
-    final success = await _initAttendanceSync();
+    final success = await _attendance.initAttendanceSync(forceResubscribe: true);
     if (!success && mounted) {
       UIHelpers.showRefreshErrorSnackBar(context);
     }
   }
 
-  void _applyAttendanceRecord(AttendanceRecord? record) {
-    _todayRecord = record;
-    if (record == null) {
-      _workState = WorkState.initial;
-      _workSeconds = 0;
-      _attendanceStatus = 'Not Checked In';
-      _recordedWorkingHours = '00h 00m';
-      _checkInTime = null;
-      _checkOutTime = null;
-      _stopTimer();
-      return;
-    }
-
-    _checkInTime = record.checkInTime;
-    _checkOutTime = record.checkOutTime;
-    _attendanceStatus = record.status;
-    _recordedWorkingHours = record.workingHours;
-    _workSeconds = record.effectiveWorkingDuration.inSeconds;
-
-    if (record.isCompleted) {
-      _workState = WorkState.completed;
-      _stopTimer();
-    } else if (record.isOnBreak) {
-      _workState = WorkState.onBreak;
-      _stopTimer();
-    } else if (record.isWorking) {
-      _workState = WorkState.checkedIn;
-      _startTimer();
-    } else {
-      _workState = WorkState.initial;
-      _stopTimer();
-    }
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _workState == WorkState.checkedIn) {
-        setState(() {
-          _workSeconds++;
-        });
-      }
-    });
-  }
-
-  void _stopTimer() {
-    _timer?.cancel();
-    _timer = null;
-  }
-
-  void _showMessage(String message) {
+  void _showMessage(String message, {bool isError = false}) {
     debugPrint('[HOME] $message');
+    if (!mounted) return;
+    if (isError) {
+      UIHelpers.showErrorSnackBar(context, message);
+    } else {
+      UIHelpers.showSuccessSnackBar(context, message);
+    }
   }
 
   Future<void> _checkIn() async {
-    if (_isActionLoading) return;
-    if (cameras.isEmpty) {
-      _showMessage('Camera not available on device');
+    if (_attendance.isActionLoading.value) return;
+    if (!_home.hasCamera && cameras.isEmpty) {
+      _showMessage('Camera not available on device', isError: true);
       return;
     }
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showMessage('No authenticated user found. Please log in.');
+      _showMessage('No authenticated user found. Please log in.', isError: true);
       return;
     }
 
-    setState(() => _isActionLoading = true);
     try {
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      final registeredEmbedding = await AttendanceService.instance
-          .getRegisteredFaceEmbedding(empId);
+      final empId = await _attendance.resolveEmployeeId();
+      final registeredEmbedding =
+          await _attendance.loadRegisteredFaceEmbedding(empId);
 
       if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
         if (!mounted) return;
-        final version = await AttendanceService.instance
-            .getRegisteredFaceModelVersion(empId);
+        final version = await _attendance.loadRegisteredFaceModelVersion(empId);
         if (!mounted) return;
-        final bool isLegacy =
-            version != null &&
-            version != FaceRecognitionConfig.currentModelVersion;
+        final bool isLegacy = _attendance.isLegacyFaceVersion(version);
 
         final bool? goToEnroll = await showDialog<bool>(
           context: context,
@@ -272,27 +152,28 @@ class _HomePageState extends State<HomePage> {
             ),
           );
           if (enrolled == true) {
-            await _initAttendanceSync();
+            await _attendance.initAttendanceSync(forceResubscribe: true);
           }
         }
         return;
       }
 
-      // 1. GPS Verification (Must be within 50m)
-      final locationResult = await LocationService.instance
-          .checkOfficeProximity();
+      // 1. GPS Verification (Must be within 50m; mock signal advisory policy preserved)
+      final locationResult =
+          await LocationService.instance.checkOfficeProximity();
 
       if (!locationResult.isWithinOffice) {
         _showMessage(
           locationResult.errorMessage ??
               'GPS Check Rejected: You must be within 50m of office to check in.',
+          isError: true,
         );
         return;
       }
 
       if (!mounted) return;
 
-      // 2. Face Scanner (Compare against current user)
+      // 2. Face Scanner (BlinkLivenessTracker + MobileFaceNet verification preserved)
       final FaceScanResult? scanResult = await Navigator.push<FaceScanResult>(
         context,
         MaterialPageRoute(
@@ -312,154 +193,106 @@ class _HomePageState extends State<HomePage> {
         showAuthenticationFailedDialog(
           context,
           actionName: 'Check-In',
-          employeeId: _currentEmployeeId,
+          employeeId: _attendance.currentEmployeeId.value,
         );
         return;
       }
 
-      // 3. Save Check-In to Firestore
-      final actionResult = await AttendanceService.instance.performCheckIn(
+      // 3. Save Check-In via AttendanceController (duplicate-tap guarded)
+      final actionResult = await _attendance.submitCheckIn(
         employeeId: empId,
         scannedEmbedding: scanResult.scannedEmbedding,
         precheckedLocation: locationResult,
       );
 
       if (actionResult.success) {
-        setState(() {
-          _currentEmployeeId = empId;
-          _todayRecord = actionResult.record;
-          _workState = WorkState.checkedIn;
-          _checkInTime = actionResult.record?.checkInTime ?? DateTime.now();
-          _workSeconds =
-              actionResult.record?.effectiveWorkingDuration.inSeconds ?? 0;
-          _attendanceStatus =
-              actionResult.record?.status ?? AttendanceRules.statusWorking;
-        });
-        _startTimer();
+        final checkInTime = actionResult.record?.checkInTime ?? DateTime.now();
         _showMessage(actionResult.message);
-        NotificationService.instance.showCheckInNotification();
+        NotificationService.instance.showCheckInNotification(
+          employeeId: empId,
+          employeeName: _attendance.currentEmployeeName.value,
+          isLate: AttendanceRules.isLateCheckIn(checkInTime),
+        );
       } else {
-        _showMessage(actionResult.message);
+        _showMessage(actionResult.message, isError: true);
       }
     } catch (e) {
       debugPrint('Check-In error: $e');
-      _showMessage('Check-In error: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isActionLoading = false);
-      }
+      _showMessage('Check-In error: $e', isError: true);
     }
   }
 
   Future<void> _toggleBreak() async {
-    if (_isActionLoading) return;
-    setState(() => _isActionLoading = true);
-
-    try {
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      if (_workState == WorkState.checkedIn) {
-        _stopTimer();
-        final res = await AttendanceService.instance.startBreak(empId);
-        if (res.success) {
-          setState(() {
-            _currentEmployeeId = empId;
-            _workState = WorkState.onBreak;
-            _attendanceStatus = AttendanceRules.statusOnBreak;
-            if (res.record != null) {
-              _todayRecord = res.record;
-              _workSeconds = res.record!.effectiveWorkingDuration.inSeconds;
-            }
-          });
-          _showMessage(res.message);
-          NotificationService.instance.showBreakStartedNotification(
-            employeeName: _currentEmployeeName,
-          );
-        } else {
-          _showMessage(res.message);
-          _startTimer();
-        }
-      } else if (_workState == WorkState.onBreak) {
-        final res = await AttendanceService.instance.resumeFromBreak(empId);
-        if (res.success) {
-          setState(() {
-            _currentEmployeeId = empId;
-            _workState = WorkState.checkedIn;
-            _attendanceStatus = AttendanceRules.statusWorking;
-            if (res.record != null) {
-              _todayRecord = res.record;
-              _workSeconds = res.record!.effectiveWorkingDuration.inSeconds;
-            }
-          });
-          _startTimer();
-          _showMessage(res.message);
-          NotificationService.instance.showWorkResumedNotification(
-            employeeName: _currentEmployeeName,
-          );
-        } else {
-          _showMessage(res.message);
-        }
+    final previousState = _attendance.workState.value;
+    final res = await _attendance.toggleBreak();
+    if (!mounted) return;
+    if (res.success) {
+      _showMessage(res.message);
+      if (previousState == WorkState.checkedIn) {
+        NotificationService.instance.showBreakStartedNotification(
+          employeeName: _attendance.currentEmployeeName.value,
+        );
+      } else if (previousState == WorkState.onBreak) {
+        NotificationService.instance.showWorkResumedNotification(
+          employeeName: _attendance.currentEmployeeName.value,
+        );
       }
-    } catch (e) {
-      _showMessage('Break error: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isActionLoading = false);
-      }
+    } else if (res.message != 'Action already in progress.') {
+      _showMessage(res.message, isError: true);
     }
   }
 
   Future<void> _checkOut() async {
-    if (_isActionLoading) return;
+    if (_attendance.isActionLoading.value) return;
 
-    // First show confirmation popup before face scan
     final bool? confirmed = await showCheckOutConfirmationDialog(
       context,
-      workSeconds: _workSeconds,
-      checkInTime: _checkInTime,
+      workSeconds: _attendance.workSeconds.value,
+      checkInTime: _attendance.checkInTime.value,
     );
     if (confirmed != true || !mounted) {
       return;
     }
 
-    if (cameras.isEmpty) {
-      _showMessage('Camera not available on device');
+    if (!_home.hasCamera && cameras.isEmpty) {
+      _showMessage('Camera not available on device', isError: true);
       return;
     }
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showMessage('No authenticated user found. Please log in.');
+      _showMessage('No authenticated user found. Please log in.', isError: true);
       return;
     }
 
-    setState(() => _isActionLoading = true);
     try {
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      final registeredEmbedding = await AttendanceService.instance
-          .getRegisteredFaceEmbedding(empId);
+      final empId = await _attendance.resolveEmployeeId();
+      final registeredEmbedding =
+          await _attendance.loadRegisteredFaceEmbedding(empId);
 
       if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
-        final version = await AttendanceService.instance
-            .getRegisteredFaceModelVersion(empId);
-        if (version != null &&
-            version != FaceRecognitionConfig.currentModelVersion) {
+        final version = await _attendance.loadRegisteredFaceModelVersion(empId);
+        if (_attendance.isLegacyFaceVersion(version)) {
           _showMessage(
             'Biometric format upgraded. Please re-register face profile before checking out.',
           );
         } else {
-          _showMessage('No registered face embedding found. Please enroll face ID.');
+          _showMessage(
+            'No registered face embedding found. Please enroll face ID.',
+          );
         }
         return;
       }
 
-      // 1. GPS Verification (Must be within 50m)
-      final locationResult = await LocationService.instance
-          .checkOfficeProximity();
+      // 1. GPS Verification (Must be within 50m; mock signal advisory policy preserved)
+      final locationResult =
+          await LocationService.instance.checkOfficeProximity();
 
       if (!locationResult.isWithinOffice) {
         _showMessage(
           locationResult.errorMessage ??
               'GPS Check Rejected: You must be within 50m of office to check out.',
+          isError: true,
         );
         return;
       }
@@ -486,153 +319,51 @@ class _HomePageState extends State<HomePage> {
         showAuthenticationFailedDialog(
           context,
           actionName: 'Check-Out',
-          employeeId: _currentEmployeeId,
+          employeeId: _attendance.currentEmployeeId.value,
         );
         return;
       }
 
-      // 3. Save Check-Out in Firestore & calculate duration from timestamps
-      final actionResult = await AttendanceService.instance.performCheckOut(
+      // 3. Save Check-Out via AttendanceController (duplicate-tap guarded)
+      final actionResult = await _attendance.submitCheckOut(
         employeeId: empId,
         scannedEmbedding: scanResult.scannedEmbedding,
         precheckedLocation: locationResult,
       );
 
       if (actionResult.success) {
-        _stopTimer();
-        final rec = actionResult.record;
-        final finalStatus = rec?.status ?? AttendanceRules.statusFullDay;
-        final workingHours =
-            rec?.workingHours ??
-            AttendanceRules.formatDurationHoursMinutes(
-              Duration(seconds: _workSeconds),
-            );
+        final finalStatus = _attendance.attendanceStatus.value;
+        final workingHours = _attendance.recordedWorkingHours.value;
 
-        setState(() {
-          _currentEmployeeId = empId;
-          _todayRecord = rec;
-          _workState = WorkState.completed;
-          _checkOutTime = rec?.checkOutTime ?? DateTime.now();
-          _recordedWorkingHours = workingHours;
-          _attendanceStatus = finalStatus;
-          _workSeconds =
-              rec?.effectiveWorkingDuration.inSeconds ?? _workSeconds;
-        });
-
-        NotificationService.instance.showCheckOutNotification();
+        NotificationService.instance.showCheckOutNotification(
+          employeeId: empId,
+          employeeName: _attendance.currentEmployeeName.value,
+          workingHours: workingHours,
+          status: finalStatus,
+        );
 
         if (!mounted) return;
         showCheckOutSuccessDialog(
           context,
-          finalStatus: _attendanceStatus,
-          workingHours: _recordedWorkingHours,
+          finalStatus: finalStatus,
+          workingHours: workingHours,
           matchPercentage: actionResult.matchPercentage ?? 99.0,
           distanceMeters: locationResult.distanceMeters,
-          checkInTime: _checkInTime,
-          checkOutTime: _checkOutTime,
-          workSeconds: _workSeconds,
+          checkInTime: _attendance.checkInTime.value,
+          checkOutTime: _attendance.checkOutTime.value,
+          workSeconds: _attendance.workSeconds.value,
         );
       } else {
-        _showMessage(actionResult.message);
+        _showMessage(actionResult.message, isError: true);
       }
     } catch (e) {
       debugPrint('Check-Out error: $e');
-      _showMessage('Check-Out error: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isActionLoading = false);
-      }
+      _showMessage('Check-Out error: $e', isError: true);
     }
-  }
-
-  List<ActivityEvent> _buildTodayActivityEvents() {
-    final events = <ActivityEvent>[];
-    final record = _todayRecord;
-    final checkIn = record?.checkInTime ?? _checkInTime;
-    final checkOut = record?.checkOutTime ?? _checkOutTime;
-    final breaks = record?.breaks ?? [];
-
-    // 1. Check In event
-    if (checkIn != null) {
-      const matchStr = 'Face Verified • GPS In-Office (≤ 50m)';
-      events.add(
-        ActivityEvent(
-          title: 'Check In',
-          time: checkIn,
-          subtitle: matchStr,
-          subtitleIcon: Icons.verified_user_rounded,
-          statusBadge: 'CHECKED IN',
-          statusColor: AppColors.green,
-          icon: Icons.login_rounded,
-        ),
-      );
-    }
-
-    // 2. Breaks events
-    for (int i = 0; i < breaks.length; i++) {
-      final b = breaks[i];
-      final breakNumber = i + 1;
-
-      events.add(
-        ActivityEvent(
-          title: 'Break #$breakNumber Started',
-          time: b.startTime,
-          subtitle: b.endTime == null
-              ? 'Timer paused • Currently on break'
-              : 'Timer paused',
-          subtitleIcon: Icons.pause_circle_outline_rounded,
-          statusBadge: b.endTime == null ? 'ON BREAK' : 'BREAK',
-          statusColor: Colors.amber,
-          icon: Icons.free_breakfast_rounded,
-        ),
-      );
-
-      if (b.endTime != null) {
-        events.add(
-          ActivityEvent(
-            title: 'Break #$breakNumber Resumed',
-            time: b.endTime!,
-            subtitle: 'Break duration: ${b.formattedDuration}',
-            subtitleIcon: Icons.play_circle_outline_rounded,
-            statusBadge: 'RESUMED',
-            statusColor: const Color(0xFF3B82F6),
-            icon: Icons.play_arrow_rounded,
-            durationText: b.formattedDuration,
-          ),
-        );
-      }
-    }
-
-    // 3. Check Out event
-    if (checkOut != null) {
-      final status = record?.status ?? _attendanceStatus;
-      final workingHours = record?.workingHours ?? _recordedWorkingHours;
-      final isHalfDay = status.toLowerCase().contains('half');
-
-      events.add(
-        ActivityEvent(
-          title: 'Check Out',
-          time: checkOut,
-          subtitle: 'Net Worked: $workingHours',
-          subtitleIcon: Icons.schedule_rounded,
-          statusBadge: status.toUpperCase(),
-          statusColor: isHalfDay ? Colors.amber : AppColors.green,
-          icon: Icons.logout_rounded,
-          durationText: workingHours,
-        ),
-      );
-    }
-
-    events.sort((a, b) => b.time.compareTo(a.time));
-    return events;
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool checkedInOrBreak =
-        _workState == WorkState.checkedIn || _workState == WorkState.onBreak;
-    final events = _buildTodayActivityEvents();
-
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: const PunchAppBar(),
@@ -646,76 +377,85 @@ class _HomePageState extends State<HomePage> {
               parent: BouncingScrollPhysics(),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            child: Obx(() {
+              final workState = _attendance.workState.value;
+              final todayRecord = _attendance.todayRecord.value;
+              final workSeconds = _attendance.workSeconds.value;
+              final isAttendanceLoading = _attendance.isAttendanceLoading.value;
+              final isCameraLoading = _home.isCameraLoading.value;
+              final isActionLoading = _attendance.isActionLoading.value;
+              final hasRegisteredFace = _attendance.hasRegisteredFace.value;
+              final employeeId = _attendance.currentEmployeeId.value;
+              final recordedWorkingHours =
+                  _attendance.recordedWorkingHours.value;
+              final checkInTime = _attendance.checkInTime.value;
+              final checkOutTime = _attendance.checkOutTime.value;
+              final attendanceStatus = _attendance.attendanceStatus.value;
+              final checkedInOrBreak = _attendance.checkedInOrBreak;
+              final events = _home.buildTodayActivityEvents();
 
-              PunchCard(
-                workState: _workState,
-                todayRecord: _todayRecord,
-                workSeconds: _workSeconds,
-                isAttendanceLoading: _isAttendanceLoading,
-                isCameraLoading: _cameraLoading,
-                isActionLoading: _isActionLoading,
-                hasRegisteredFace: _hasRegisteredFace,
-                currentEmployeeId: _currentEmployeeId,
-                recordedWorkingHours: _recordedWorkingHours,
-                checkInTime: _checkInTime,
-                checkOutTime: _checkOutTime,
-                onCheckIn: _checkIn,
-                onCheckOut: _checkOut,
-                onToggleBreak: _toggleBreak,
-                onRegisterFace: () async {
-                  final res = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FaceRegistrationPage(
-                        initialEmployeeId: _currentEmployeeId,
-                      ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PunchCard(
+                    workState: workState,
+                    todayRecord: todayRecord,
+                    workSeconds: workSeconds,
+                    isAttendanceLoading: isAttendanceLoading,
+                    isCameraLoading: isCameraLoading,
+                    isActionLoading: isActionLoading,
+                    hasRegisteredFace: hasRegisteredFace,
+                    currentEmployeeId: employeeId,
+                    recordedWorkingHours: recordedWorkingHours,
+                    checkInTime: checkInTime,
+                    checkOutTime: checkOutTime,
+                    onCheckIn: _checkIn,
+                    onCheckOut: _checkOut,
+                    onToggleBreak: _toggleBreak,
+                    onRegisterFace: () async {
+                      final res = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FaceRegistrationPage(
+                            initialEmployeeId: employeeId,
+                          ),
+                        ),
+                      );
+                      if (res == true) {
+                        _attendance.initAttendanceSync(forceResubscribe: true);
+                      }
+                    },
+                    workingCardStats: WorkingCardStats(
+                      employeeId: employeeId,
+                      todayRecord: todayRecord,
+                      isCheckedInOrOnBreak: checkedInOrBreak,
+                      workSeconds: workSeconds,
+                      attendanceStatus: attendanceStatus,
                     ),
-                  );
-                  if (res == true) {
-                    _initAttendanceSync();
-                  }
-                },
-                workingCardStats: WorkingCardStats(
-                  employeeId: _currentEmployeeId,
-                  todayRecord: _todayRecord,
-                  isCheckedInOrOnBreak: checkedInOrBreak,
-                  workSeconds: _workSeconds,
-                  attendanceStatus: _attendanceStatus,
-                ),
-              ),
-              const SizedBox(height: 20),
-              MonthlySummaryStats(
-                employeeId: _currentEmployeeId,
-                isAttendanceLoading: _isAttendanceLoading,
-                todayRecord: _todayRecord,
-                isCheckedInOrOnBreak: checkedInOrBreak,
-                workSeconds: _workSeconds,
-              ),
-              const SizedBox(height: 20),
-              const PunchEodPreview(),
-              const SizedBox(height: 20),
-              RecentActivitySection(
-                events: events,
-                isLoading: _isAttendanceLoading,
-                todayRecord: _todayRecord,
-              ),
-              const SizedBox(height: 20),
-            ],
+                  ),
+                  const SizedBox(height: 20),
+                  MonthlySummaryStats(
+                    employeeId: employeeId,
+                    isAttendanceLoading: isAttendanceLoading,
+                    todayRecord: todayRecord,
+                    isCheckedInOrOnBreak: checkedInOrBreak,
+                    workSeconds: workSeconds,
+                  ),
+                  const SizedBox(height: 20),
+                  const PunchEodPreview(),
+                  const SizedBox(height: 20),
+                  RecentActivitySection(
+                    events: events,
+                    isLoading: isAttendanceLoading,
+                    todayRecord: todayRecord,
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              );
+            }),
           ),
         ),
       ),
-    ),
-  );
-}
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _clockTimer?.cancel();
-    _attendanceSubscription?.cancel();
-    super.dispose();
+    );
   }
 }

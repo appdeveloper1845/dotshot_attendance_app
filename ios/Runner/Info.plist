@@ -28,10 +28,10 @@
 		<true/>
 		<key>NSCameraUsageDescription</key>
 		<string>Camera access is required for face registration and attendance face verification.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Photo library access is required to choose a profile picture.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Location access is required to verify that you are within the 50m office perimeter during check-in and check-out.</string>
-		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Location access is required to verify office perimeter for attendance check-in and check-out.</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>

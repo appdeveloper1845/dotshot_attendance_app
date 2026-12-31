@@ -72,7 +72,9 @@ class _AttendanceTileState extends State<AttendanceTile> {
     AppThemeColors appColors,
   ) {
     final lower = status.toLowerCase().trim();
-    if (lower == 'full day' || lower == 'present') {
+    if (AttendanceRules.isForgotCheckoutStatus(lower)) {
+      return const Color(0xFFF97316);
+    } else if (lower == 'full day' || lower == 'present') {
       return appColors.green;
     } else if (lower == 'half day' || lower == 'late') {
       return appColors.yellow;
@@ -88,7 +90,9 @@ class _AttendanceTileState extends State<AttendanceTile> {
 
   IconData _getStatusIcon(String status) {
     final lower = status.toLowerCase().trim();
-    if (lower == 'full day' || lower == 'present') {
+    if (AttendanceRules.isForgotCheckoutStatus(lower)) {
+      return Icons.auto_mode_rounded;
+    } else if (lower == 'full day' || lower == 'present') {
       return Icons.check_circle_rounded;
     } else if (lower == 'half day' || lower == 'late') {
       return Icons.timelapse_rounded;
@@ -106,6 +110,12 @@ class _AttendanceTileState extends State<AttendanceTile> {
   Widget build(BuildContext context) {
     final appColors = context.appColors;
     final status = widget.log['status'] as String;
+    final bool isAutoCheckout = widget.log['isAutoCheckout'] == true ||
+        AttendanceRules.isForgotCheckoutStatus(status) ||
+        widget.log['checkoutSource']?.toString().toUpperCase() ==
+            AttendanceRules.checkoutSourceAuto;
+    final String displayStatus =
+        isAutoCheckout ? 'FORGOT CHECKOUT' : status;
     final statusColor = _getStatusColor(status, appColors);
 
     return GestureDetector(
@@ -208,7 +218,7 @@ class _AttendanceTileState extends State<AttendanceTile> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          status,
+                          displayStatus,
                           style: TextStyle(
                             color: statusColor,
                             fontSize: 10.5,
@@ -244,9 +254,15 @@ class _AttendanceTileState extends State<AttendanceTile> {
                     child: Padding(
                       padding: const EdgeInsets.only(left: 15),
                       child: TimeColumn(
-                        label: 'CHECK OUT',
-                        time: widget.log['outTime'] ?? '-- : --',
-                        icon: Icons.logout_rounded,
+                        label: isAutoCheckout ? 'AUTO OUT' : 'CHECK OUT',
+                        time: isAutoCheckout
+                            ? '10:00 PM IST'
+                            : (widget.log['outTime'] ?? '-- : --'),
+                        icon: isAutoCheckout
+                            ? Icons.auto_mode_rounded
+                            : Icons.logout_rounded,
+                        isHighlight: isAutoCheckout,
+                        highlightColor: const Color(0xFFF97316),
                       ),
                     ),
                   ),
@@ -259,10 +275,13 @@ class _AttendanceTileState extends State<AttendanceTile> {
                     child: Padding(
                       padding: const EdgeInsets.only(left: 15),
                       child: TimeColumn(
-                        label: 'WORKING',
+                        label: isAutoCheckout ? 'EST. WORK' : 'WORKING',
                         time: widget.log['totalHours'] ?? '00h 00m',
                         icon: Icons.timer_outlined,
                         isHighlight: true,
+                        highlightColor: isAutoCheckout
+                            ? const Color(0xFFF97316)
+                            : AppColors.primary,
                       ),
                     ),
                   ),
@@ -309,15 +328,55 @@ class _AttendanceTileState extends State<AttendanceTile> {
                       padding: const EdgeInsets.only(left: 15),
                       child: TimeColumn(
                         label: 'EXTRA TIME',
-                        time: widget.log['extraTime'] ?? '+00h 00m',
+                        time: isAutoCheckout
+                            ? '+00h 00m'
+                            : (widget.log['extraTime'] ?? '+00h 00m'),
                         icon: Icons.more_time_rounded,
-                        isHighlight: widget.log['hasOvertime'] == true,
+                        isHighlight:
+                            !isAutoCheckout && widget.log['hasOvertime'] == true,
                         highlightColor: AppColors.orange,
                       ),
                     ),
                   ),
                 ],
               ),
+              if (isAutoCheckout) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF97316).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFFF97316).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.auto_mode_rounded,
+                        size: 13.5,
+                        color: Color(0xFFF97316),
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Auto Checkout: 10:00 PM IST • Unverified duration • Review required',
+                          style: TextStyle(
+                            color: Color(0xFFF97316),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),

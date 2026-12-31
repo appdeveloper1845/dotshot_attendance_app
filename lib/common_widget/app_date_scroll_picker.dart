@@ -14,6 +14,7 @@ Future<DateTime?> showAppDateScrollPicker(
   DateTime? maximumDate,
   String title = 'Select Birthday',
   IconData titleIcon = Icons.cake_outlined,
+  String? confirmButtonText,
 }) async {
   final appColors = context.appColors;
   final isDark = context.isDark;
@@ -46,6 +47,10 @@ Future<DateTime?> showAppDateScrollPicker(
         maxDate: maxDate,
         title: title,
         titleIcon: titleIcon,
+        confirmButtonText: confirmButtonText ??
+            (title.toLowerCase().contains('birthday')
+                ? 'Confirm Birthday'
+                : 'Confirm Date'),
         isDark: isDark,
       );
     },
@@ -58,6 +63,7 @@ class _DateScrollPickerSheet extends StatefulWidget {
   final DateTime maxDate;
   final String title;
   final IconData titleIcon;
+  final String confirmButtonText;
   final bool isDark;
 
   const _DateScrollPickerSheet({
@@ -66,6 +72,7 @@ class _DateScrollPickerSheet extends StatefulWidget {
     required this.maxDate,
     required this.title,
     required this.titleIcon,
+    required this.confirmButtonText,
     required this.isDark,
   });
 
@@ -298,14 +305,14 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
                   ),
                   shadowColor: AppColors.orange.withValues(alpha: 0.3),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.check_circle_outline_rounded, size: 20),
-                    SizedBox(width: 8),
+                    const Icon(Icons.check_circle_outline_rounded, size: 20),
+                    const SizedBox(width: 8),
                     Text(
-                      'Confirm Birthday',
-                      style: TextStyle(
+                      widget.confirmButtonText,
+                      style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.3,

@@ -30,6 +30,23 @@ service cloud.firestore {
       );
     }
 
+    // Server IST (UTC+05:30) YYYY-MM calculation from request.time.
+    function isCurrentIstMonthKey(monthKey) {
+      let ist = request.time + duration.value(19800, 's');
+      let y = string(ist.year());
+      let m = ist.month() < 10 ? ('0' + string(ist.month())) : string(ist.month());
+      return monthKey == (y + '-' + m);
+    }
+
+    // Server IST (UTC+05:30) YYYY-MM-DD calculation from request.time.
+    function isCurrentIstDateKey(dateKey) {
+      let ist = request.time + duration.value(19800, 's');
+      let y = string(ist.year());
+      let m = ist.month() < 10 ? ('0' + string(ist.month())) : string(ist.month());
+      let d = ist.day() < 10 ? ('0' + string(ist.day())) : string(ist.day());
+      return dateKey == (y + '-' + m + '-' + d);
+    }
+
     // 1. Users collection and subcollections (including notifications)
     match /users/{userId} {
       allow read, write: if isAuthenticated();
@@ -98,6 +115,91 @@ service cloud.firestore {
     // 8. Admin notifications collection (synchronized with dot_shot_admin)
     match /admin_notifications/{notificationId} {
       allow read, write: if isAuthenticated();
+    }
+
+    // 9. Late Arrival Notices (1 submission per employee UID per IST month)
+    // SECURITY WARNING: Effective enforcement requires removing the permissive
+    // `match /{document=**}` fallback below (or migrating to
+    // `firestore.rules.proposed`, which ends with default deny). Because
+    // Firestore ORs overlapping match blocks, that fallback currently overrides
+    // these restrictions while present in active rules.
+    match /late_arrival_notices/{noticeId} {
+      allow read: if isAdmin() ||
+        isManager() ||
+        (
+          isAuthenticated() && (
+            noticeId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}$') ||
+            (resource != null && resource.data.uid == request.auth.uid)
+          )
+        );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'id',
+          'uid',
+          'employeeId',
+          'employeeName',
+          'message',
+          'dateKey',
+          'monthKey',
+          'status',
+          'submittedAt',
+          'reviewedAt',
+          'reviewedBy',
+          'adminResponse'
+        ]) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.monthKey is string &&
+        isCurrentIstMonthKey(request.resource.data.monthKey) &&
+        request.resource.data.dateKey is string &&
+        isCurrentIstDateKey(request.resource.data.dateKey) &&
+        noticeId == (request.auth.uid + '_' + request.resource.data.monthKey) &&
+        request.resource.data.id == noticeId &&
+        request.resource.data.employeeId is string &&
+        request.resource.data.employeeId.size() > 0 &&
+        request.resource.data.employeeName is string &&
+        request.resource.data.employeeName.size() > 0 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 5 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.message.matches('(?s)^(\\s*\\S){5,}.*$') &&
+        request.resource.data.status == 'Pending' &&
+        request.resource.data.submittedAt == request.time &&
+        request.resource.data.reviewedAt == null &&
+        request.resource.data.reviewedBy == null &&
+        request.resource.data.adminResponse == null &&
+        !exists(/databases/$(database)/documents/late_arrival_notices/$(noticeId));
+
+      allow update: if (isAdmin() || isManager()) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'reviewedAt',
+          'reviewedBy',
+          'adminResponse'
+        ]) &&
+        request.resource.data.reviewedBy == request.auth.uid &&
+        request.resource.data.reviewedAt == request.time &&
+        (
+          (
+            request.resource.data.status == 'Approved' &&
+            (
+              request.resource.data.adminResponse == null ||
+              (
+                request.resource.data.adminResponse is string &&
+                request.resource.data.adminResponse.size() <= 500
+              )
+            )
+          ) ||
+          (
+            request.resource.data.status == 'Rejected' &&
+            request.resource.data.adminResponse is string &&
+            request.resource.data.adminResponse.size() >= 1 &&
+            request.resource.data.adminResponse.size() <= 500 &&
+            request.resource.data.adminResponse.matches('(?s).*\\S.*')
+          )
+        );
+
+      allow delete: if isAdmin();
     }
 
     // Fallback for any other collections for authenticated users

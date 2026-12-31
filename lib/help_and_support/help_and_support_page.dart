@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/core.dart';
 import 'widgets/contact_option_card.dart';
@@ -21,6 +22,22 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
   void dispose() {
     _messageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _launchContactUri(String uriString, String errorMessage) async {
+    try {
+      final launched = await launchUrl(
+        Uri.parse(uriString),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        UIHelpers.showErrorSnackBar(context, errorMessage);
+      }
+    } catch (_) {
+      if (mounted) {
+        UIHelpers.showErrorSnackBar(context, errorMessage);
+      }
+    }
   }
 
   void _handleSubmitTicket() {
@@ -70,12 +87,10 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                       icon: Icons.headset_mic_rounded,
                       title: 'Support Call',
                       subtitle: '+91 9201423898',
-                      onTap: () {
-                        UIHelpers.showSuccessSnackBar(
-                          context,
-                          'Calling support helpline...',
-                        );
-                      },
+                      onTap: () => _launchContactUri(
+                        'tel:+919201423898',
+                        'Unable to open dialer on this device.',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -84,12 +99,10 @@ class _HelpAndSupportPageState extends State<HelpAndSupportPage> {
                       icon: Icons.email_outlined,
                       title: 'Email Us',
                       subtitle: 'info@dotshot.com',
-                      onTap: () {
-                        UIHelpers.showSuccessSnackBar(
-                          context,
-                          'Opening email to info@dotshot.com',
-                        );
-                      },
+                      onTap: () => _launchContactUri(
+                        'mailto:info@dotshot.com?subject=DotShot%20Attendance%20Support',
+                        'Unable to open email app on this device.',
+                      ),
                     ),
                   ),
                 ],

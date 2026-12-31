@@ -1,11 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
+import '../app/routes/app_routes.dart';
 import '../core/core.dart';
-import '../face_registration/face_registration_page.dart';
-import '../navigation_bar/navigation_bar_page.dart';
-import '../services/notification_service.dart';
+import 'controllers/auth_controller.dart';
 import 'widgets/login_footer.dart';
 import 'widgets/login_header.dart';
 
@@ -23,8 +21,15 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
+  late final AuthController _authController;
 
-  bool _isLoading = false;
+  @override
+  void initState() {
+    super.initState();
+    _authController = Get.isRegistered<AuthController>()
+        ? Get.find<AuthController>()
+        : Get.put<AuthController>(AuthController());
+  }
 
   @override
   void dispose() {
@@ -38,89 +43,19 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    final result = await _authController.login(
+      email: emailController.text,
+      password: passwordController.text,
+    );
 
-    final email = emailController.text.trim();
-    final password = passwordController.text.trim();
-
-    try {
-      final UserCredential userCredential =
-          await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
+    if (!mounted) return;
+    if (result.success) {
+      Get.offAllNamed(
+        result.nextRoute ?? AppRoutes.home,
+        arguments: result.nextArguments,
       );
-
-      final User? firebaseUser = userCredential.user;
-      if (!mounted) return;
-      if (firebaseUser != null) {
-        // Sync FCM token with Firestore user document
-        NotificationService.instance.updateTokenForCurrentUser();
-
-        // Check whether this UID already has a registered face
-        final userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(firebaseUser.uid)
-            .get();
-
-        final data = userDoc.data();
-        final String? employeeId = (data?['employeeId'] ?? data?['empId']) as String?;
-        final String? employeeName = (data?['name'] ?? data?['username'] ?? data?['Username']) as String? ?? firebaseUser.displayName;
-
-        // Trigger Login notification
-        NotificationService.instance.showLoginSuccessNotification(
-          targetUid: firebaseUser.uid,
-          employeeId: employeeId,
-          employeeName: employeeName,
-        );
-
-        final bool isCurrentVersion =
-            data?['faceModelVersion'] == FaceRecognitionConfig.currentModelVersion;
-        final hasFace = userDoc.exists &&
-            isCurrentVersion &&
-            (data?['faceRegistered'] == true ||
-                (data?['faceEmbedding'] is List &&
-                    (data?['faceEmbedding'] as List).isNotEmpty));
-
-        if (!mounted) return;
-        if (!hasFace) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const FaceRegistrationPage(fromSignUp: true),
-            ),
-          );
-        } else {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const NavigationBarPage(),
-            ),
-          );
-        }
-      }
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Login Error: ${e.code}');
-
-      if (!mounted) return;
-      UIHelpers.showErrorSnackBar(
-        context,
-        e.message ?? 'Login failed',
-      );
-    } catch (e) {
-      debugPrint('Error: $e');
-      if (!mounted) return;
-      UIHelpers.showErrorSnackBar(
-        context,
-        'Something went wrong',
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    } else if (result.errorMessage != null) {
+      UIHelpers.showErrorSnackBar(context, result.errorMessage!);
     }
   }
 
@@ -171,11 +106,14 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 27),
 
                   // Login Button
-                  AppButton(
-                    onPressed: _isLoading ? null : _handleLogin,
-                    text: 'Login',
-                    height: 47,
-                    isLoading: _isLoading,
+                  Obx(
+                    () => AppButton(
+                      onPressed:
+                          _authController.isLoading.value ? null : _handleLogin,
+                      text: 'Login',
+                      height: 47,
+                      isLoading: _authController.isLoading.value,
+                    ),
                   ),
                   const SizedBox(height: 15),
 

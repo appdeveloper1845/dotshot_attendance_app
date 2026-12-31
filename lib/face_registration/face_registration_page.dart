@@ -47,10 +47,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   bool _isCameraReady = false;
   bool _isDetecting = false;
   bool _isRegistering = false;
+  bool _captureRequested = false;
+  bool _isDisposed = false;
   bool _faceDetected = false;
   String _detectionStatus = 'Position your face inside the frame';
-  Face? _lastDetectedFace;
-  CameraImage? _lastCameraImage;
+  final List<List<double>> _capturedSamples = [];
 
   int? _randomIdSuffix;
   bool _hasUserManuallyEditedEmpId = false;
@@ -193,10 +194,9 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
   Future<void> _initializeCamera() async {
     try {
       _cameras = await availableCameras();
+      if (_isDisposed || !mounted) return;
       if (_cameras.isEmpty) {
-        if (mounted) {
-          _showSnackBar('No cameras found on this device', isError: true);
-        }
+        _showSnackBar('No cameras found on this device', isError: true);
         return;
       }
 
@@ -204,28 +204,33 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         (cam) => cam.lensDirection == CameraLensDirection.front,
         orElse: () => _cameras.first,
       );
-      _cameraController = CameraController(
+      final controller = CameraController(
         frontCamera,
         ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.nv21,
       );
-      await _cameraController!.initialize();
-      if (!mounted) return;
+      await controller.initialize();
+      if (_isDisposed || !mounted) {
+        await controller.dispose();
+        return;
+      }
+      _cameraController = controller;
       setState(() {
         _isCameraReady = true;
       });
-      await _cameraController!.startImageStream(_processCameraFrame);
+      await controller.startImageStream(_processCameraFrame);
     } catch (e) {
       debugPrint('Camera init error: $e');
-      if (mounted) {
+      if (!_isDisposed && mounted) {
         _showSnackBar('Failed to initialize camera: $e', isError: true);
       }
     }
   }
 
   Future<void> _processCameraFrame(CameraImage image) async {
-    if (_isDetecting || _isRegistering || !_isCameraReady) return;
+    if (_isDetecting || !_isCameraReady || _isDisposed) return;
+    if (_isRegistering && !_captureRequested) return;
     _isDetecting = true;
 
     try {
@@ -266,13 +271,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
       if (faces.isEmpty) {
         setState(() {
           _faceDetected = false;
-          _lastDetectedFace = null;
           _detectionStatus = 'No face detected. Please look at the camera.';
         });
       } else if (faces.length > 1) {
         setState(() {
           _faceDetected = false;
-          _lastDetectedFace = null;
           _detectionStatus = 'Only one person should be visible.';
         });
       } else {
@@ -285,14 +288,55 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
           maxAngle: FaceRecognitionConfig.maxHeadEulerAngle,
         );
 
+        if (_captureRequested && isGoodSize && isGoodPose) {
+          // Generate embedding synchronously inside the live frame callback
+          // so the CameraImage buffer is guaranteed valid and never reused across frames.
+          final sample = FaceRecognitionService.instance
+              .generateEmbeddingFromCamera(
+                cameraImage: image,
+                face: face,
+                sensorOrientation: frontCamera.sensorOrientation,
+                isFrontCamera:
+                    frontCamera.lensDirection == CameraLensDirection.front,
+              );
+          if (FaceRecognitionService.isValidEmbedding(sample)) {
+            _capturedSamples.add(sample);
+            final target = FaceRecognitionConfig.registrationSampleCount;
+            if (_capturedSamples.length < target) {
+              setState(() {
+                _faceDetected = true;
+                _detectionStatus =
+                    'Capturing sample ${_capturedSamples.length}/$target... Hold still.';
+              });
+              return;
+            }
+            _captureRequested = false;
+            final averaged = FaceRecognitionService.averageNormalizedEmbeddings(
+              _capturedSamples,
+            );
+            _capturedSamples.clear();
+            if (averaged != null) {
+              await _finalizeRegistration(averaged);
+            } else {
+              _isRegistering = false;
+              _showSnackBar(
+                'Captured face samples were inconsistent. Please try again.',
+                isError: true,
+              );
+            }
+            return;
+          }
+        }
+
         setState(() {
           _faceDetected = isGoodSize && isGoodPose;
-          _lastDetectedFace = face;
-          _lastCameraImage = image;
           if (!isGoodSize) {
             _detectionStatus = 'Move closer to the camera';
           } else if (!isGoodPose) {
             _detectionStatus = 'Please look straight at the camera';
+          } else if (_captureRequested) {
+            _detectionStatus =
+                'Hold still (${_capturedSamples.length}/${FaceRecognitionConfig.registrationSampleCount})...';
           } else {
             _detectionStatus = 'Face Detected! Ready to register.';
           }
@@ -309,9 +353,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
     if (!_formKey.currentState!.validate()) return;
     if (_isRegistering) return;
 
-    if (!_faceDetected ||
-        _lastDetectedFace == null ||
-        _lastCameraImage == null) {
+    if (!_faceDetected) {
       _showSnackBar(
         'Please position your face clearly in the circle before capturing.',
         isError: true,
@@ -339,23 +381,30 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
     setState(() {
       _isRegistering = true;
+      _capturedSamples.clear();
+      _captureRequested = true;
+      _detectionStatus =
+          'Hold still to capture ${FaceRecognitionConfig.registrationSampleCount} samples...';
     });
+  }
+
+  Future<void> _finalizeRegistration(List<double> embedding) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          _isRegistering = false;
+          _captureRequested = false;
+        });
+        _showSnackBar(
+          'Authentication required. Please log in first.',
+          isError: true,
+        );
+      }
+      return;
+    }
 
     try {
-      final frontCamera = _cameras.firstWhere(
-        (cam) => cam.lensDirection == CameraLensDirection.front,
-        orElse: () => _cameras.first,
-      );
-
-      final embedding = FaceRecognitionService.instance
-          .generateEmbeddingFromCamera(
-            cameraImage: _lastCameraImage!,
-            face: _lastDetectedFace!,
-            sensorOrientation: frontCamera.sensorOrientation,
-            isFrontCamera:
-                frontCamera.lensDirection == CameraLensDirection.front,
-          );
-
       final String empId = _empIdController.text.trim();
       final String name = _nameController.text.trim();
 
@@ -372,7 +421,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         employeeName: name,
       );
 
-      if (!mounted) return;
+      if (!mounted || _isDisposed) return;
       showFaceRegistrationSuccessDialog(
         context,
         empId: empId,
@@ -380,9 +429,11 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         fromSignUp: widget.fromSignUp,
       );
     } catch (e) {
-      debugPrint('Registration error: $e');
+      if (kDebugMode) {
+        debugPrint('Registration error: $e');
+      }
       final errorMsg = e.toString().replaceAll('Exception: ', '');
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         if (errorMsg.contains('already registered') ||
             errorMsg.contains('rejected')) {
           showDuplicateFaceDialog(context, message: errorMsg);
@@ -391,9 +442,10 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
         }
       }
     } finally {
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         setState(() {
           _isRegistering = false;
+          _captureRequested = false;
         });
       }
     }
@@ -414,6 +466,7 @@ class _FaceRegistrationPageState extends State<FaceRegistrationPage> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _nameController.removeListener(_onNameChanged);
     _empIdController.dispose();
     _nameController.dispose();

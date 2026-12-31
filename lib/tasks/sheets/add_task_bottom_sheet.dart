@@ -1,12 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../core/constants/app_colors.dart';
-import '../../core/services/attendance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../controllers/tasks_controller.dart';
 
 void showAddTaskBottomSheet(BuildContext context) {
   showModalBottomSheet(
@@ -51,43 +49,37 @@ class _AddTaskSheetState extends State<_AddTaskSheet> {
       return;
     }
 
+    final tasksController = Get.isRegistered<TasksController>()
+        ? Get.find<TasksController>()
+        : Get.put<TasksController>(TasksController());
+
+    if (_isLoading || tasksController.isSubmitting.value) return;
+
     setState(() => _isLoading = true);
 
     try {
-      final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-      final now = DateTime.now();
-      final dateFormatted =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final result = await tasksController.createSelfTask(
+        title: title,
+        project: _projectController.text,
+        description: _descController.text,
+        priority: _selectedPriority,
+      );
 
-      final empId = await AttendanceService.instance.resolveCurrentEmployeeId();
-      final empName = await AttendanceService.instance.resolveCurrentEmployeeName();
-
-      if (Firebase.apps.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('tasks').add({
-          'title': title,
-          'project': _projectController.text.trim().isEmpty
-              ? 'General'
-              : _projectController.text.trim(),
-          'description': _descController.text.trim(),
-          'priority': _selectedPriority,
-          'status': 'Pending',
-          'isCompleted': false,
-          'assignedTo': currentUserId ?? '',
-          'assignedToUid': currentUserId ?? '',
-          'assignedEmployeeId': empId,
-          'assignedEmployeeName': empName,
-          'userId': currentUserId ?? '',
-          'assignedBy': 'Self',
-          'assignedByName': empName,
-          'assignedByUid': currentUserId ?? '',
-          'dueDate': dateFormatted,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+      if (!result.success) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result.errorMessage ?? 'Failed to add task'),
+            ),
+          );
+        }
+        return;
       }
 
       // Safe notification trigger only after successful Firestore write
-      await NotificationService.instance.showTaskAddedNotification(taskTitle: title);
+      await NotificationService.instance.showTaskAddedNotification(
+        taskTitle: title,
+      );
 
       if (mounted) {
         Navigator.pop(context);

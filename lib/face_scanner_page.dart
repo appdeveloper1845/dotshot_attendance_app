@@ -49,6 +49,7 @@ class FaceScannerPage extends StatefulWidget {
 class _FaceScannerPageState extends State<FaceScannerPage>
     with SingleTickerProviderStateMixin {
   CameraController? _cameraController;
+  CameraDescription? _selectedCamera;
   late final FaceDetector _faceDetector;
   late final AnimationController _scannerAnimationController;
 
@@ -66,6 +67,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
   String _matchFeedback = 'Loading registered face...';
   Timer? _progressTimer;
 
+  final BlinkLivenessTracker _livenessTracker = BlinkLivenessTracker();
   int _consecutiveMatchFrames = 0;
   static const int _requiredConsecutiveFrames = 3;
 
@@ -198,6 +200,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       (camera) => camera.lensDirection == CameraLensDirection.front,
       orElse: () => cameras.first,
     );
+    _selectedCamera = frontCamera;
 
     final controller = CameraController(
       frontCamera,
@@ -272,10 +275,11 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     try {
       final bytes = _concatenatePlanes(image);
 
-      final camera = cameras.firstWhere(
-        (cam) => cam.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
+      final camera = _selectedCamera ??
+          cameras.firstWhere(
+            (cam) => cam.lensDirection == CameraLensDirection.front,
+            orElse: () => cameras.first,
+          );
 
       final rotation =
           InputImageRotationValue.fromRawValue(camera.sensorOrientation) ??
@@ -305,6 +309,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       // RULE 1: NO FACE DETECTED
       // -----------------------------------------------------------------------
       if (faces.isEmpty) {
+        _livenessTracker.reset();
         _updateScannerState(
           score: 0.0,
           consecutiveFrames: 0,
@@ -317,6 +322,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       // RULE 2: MULTIPLE FACES DETECTED
       // -----------------------------------------------------------------------
       if (faces.length > 1) {
+        _livenessTracker.reset();
         _updateScannerState(
           score: 0.0,
           consecutiveFrames: 0,
@@ -362,6 +368,24 @@ class _FaceScannerPageState extends State<FaceScannerPage>
           feedback: 'Face is not registered for this account.',
         );
         return;
+      }
+
+      // -----------------------------------------------------------------------
+      // RULE 3B: ACTIVE BLINK LIVENESS CHECK (open -> closed -> open)
+      // -----------------------------------------------------------------------
+      if (!_livenessTracker.isPassed) {
+        final passed = _livenessTracker.update(
+          leftEyeOpenProbability: face.leftEyeOpenProbability,
+          rightEyeOpenProbability: face.rightEyeOpenProbability,
+        );
+        if (!passed) {
+          _updateScannerState(
+            score: 0.0,
+            consecutiveFrames: 0,
+            feedback: _livenessTracker.instruction,
+          );
+          return;
+        }
       }
 
       // -----------------------------------------------------------------------
@@ -431,9 +455,10 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         // Any mismatch immediately resets the consecutive match counter
         _consecutiveMatchFrames = 0;
       }
-    } catch (e, stackTrace) {
-      debugPrint('Face detection frame error: $e');
-      debugPrint('$stackTrace');
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Face detection frame error: $e');
+      }
     } finally {
       _isProcessingFrame = false;
     }
@@ -583,7 +608,9 @@ class _FaceScannerPageState extends State<FaceScannerPage>
   Widget build(BuildContext context) {
     final Color statusColor = _getStatusColor();
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_returningResult,
+      child: Scaffold(
       backgroundColor: const Color(0xFF05080C),
       body: Stack(
         children: [
@@ -692,6 +719,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
             ),
         ],
       ),
+    ),
     );
   }
 
@@ -952,9 +980,10 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     final String subtitleText;
 
     if (_verified) {
+      final int thresholdPct = (FaceRecognitionConfig.matchThreshold * 100).round();
       titleText = 'Face Verified Successfully';
       subtitleText =
-          '${_currentMatchScore.toStringAsFixed(1)}% Match Confirmed (≥ 60%)';
+          '${_currentMatchScore.toStringAsFixed(1)}% Match Confirmed (≥ $thresholdPct%)';
     } else if (_currentMatchScore > 0) {
       titleText = 'Analyzing Facial Biometrics';
       subtitleText = _matchFeedback;
@@ -1090,7 +1119,8 @@ class _FaceScannerPageState extends State<FaceScannerPage>
   }
 
   Color _getStatusColor() {
-    if (_verified || _currentMatchScore >= 60.0) {
+    final double thresholdPct = FaceRecognitionConfig.matchThreshold * 100.0;
+    if (_verified || _currentMatchScore >= thresholdPct) {
       return const Color(0xFF00E676);
     }
     if (_currentMatchScore > 0) {

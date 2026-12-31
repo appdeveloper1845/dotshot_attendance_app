@@ -1,11 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
+import '../app/routes/app_routes.dart';
 import '../common_widget/app_date_scroll_picker.dart';
 import '../core/core.dart';
-import '../core/services/notification_service.dart';
-import '../face_registration/face_registration_page.dart';
+import '../login_page/controllers/auth_controller.dart';
 import 'widgets/birthday_date_picker_field.dart';
 import 'widgets/joining_date_picker_field.dart';
 import 'widgets/sign_up_footer.dart';
@@ -34,7 +33,15 @@ class _SignUpPageState extends State<SignUpPage> {
 
   DateTime? _selectedBirthday;
   DateTime? _selectedJoiningDate;
-  bool _isLoading = false;
+  late final AuthController _authController;
+
+  @override
+  void initState() {
+    super.initState();
+    _authController = Get.isRegistered<AuthController>()
+        ? Get.find<AuthController>()
+        : Get.put<AuthController>(AuthController());
+  }
 
   @override
   void dispose() {
@@ -87,87 +94,24 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    final result = await _authController.signUp(
+      name: nameController.text,
+      mobileNumber: mobileController.text,
+      email: emailController.text,
+      password: passwordController.text,
+      birthday: _selectedBirthday,
+      joiningDate: _selectedJoiningDate,
+    );
 
-    final username = nameController.text.trim();
-    final mobileNumber = mobileController.text.trim();
-    final emailAddress = emailController.text.trim();
-    final password = passwordController.text.trim();
-
-    try {
-      final userCredential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
-        email: emailAddress,
-        password: password,
-      );
-      final uid = userCredential.user!.uid;
-
-      final String empId = 'EMP-${uid.length >= 6 ? uid.substring(uid.length - 6).toUpperCase() : uid.toUpperCase()}';
-
-      // Firestore me Document create kar rahe hain With Joining Date & Birthday
-      final Map<String, dynamic> userData = {
-        'Username': username,
-        'username': username,
-        'name': username,
-        'MobileNumber': mobileNumber,
-        'mobileNumber': mobileNumber,
-        'phone': mobileNumber,
-        'phoneNumber': mobileNumber,
-        'EmailAddress': emailAddress,
-        'email': emailAddress,
-        'uid': uid,
-        'empId': empId,
-        'employeeId': empId,
-        'role': 'employee',
-        'status': 'Active',
-        'department': 'General',
-        'designation': 'Staff',
-        'faceRegistered': false,
-        'joiningDate': _selectedJoiningDate != null
-            ? Timestamp.fromDate(_selectedJoiningDate!)
-            : FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
-
-      if (_selectedBirthday != null) {
-        userData['birthday'] = Timestamp.fromDate(_selectedBirthday!);
-      }
-
-      await FirebaseFirestore.instance.collection('users').doc(uid).set(userData);
-
-      // Sync token and trigger signup notification
-      NotificationService.instance.updateTokenForCurrentUser();
-      NotificationService.instance.showSignUpSuccessNotification(
-        targetUid: uid,
-        employeeId: empId,
-        employeeName: username,
-      );
-
-      if (!mounted) return;
+    if (!mounted) return;
+    if (result.success) {
       UIHelpers.showSuccessSnackBar(context, 'Account created successfully!');
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const FaceRegistrationPage(fromSignUp: true),
-        ),
+      Get.offAllNamed(
+        result.nextRoute ?? AppRoutes.faceRegistration,
+        arguments: result.nextArguments,
       );
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Firebase Auth Error: ${e.code}');
-      if (!mounted) return;
-      UIHelpers.showErrorSnackBar(context, e.message ?? 'Something went wrong');
-    } catch (e) {
-      debugPrint('Error: $e');
-      if (!mounted) return;
-      UIHelpers.showErrorSnackBar(context, 'Something went wrong');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    } else if (result.errorMessage != null) {
+      UIHelpers.showErrorSnackBar(context, result.errorMessage!);
     }
   }
 
@@ -250,11 +194,15 @@ class _SignUpPageState extends State<SignUpPage> {
                   const SizedBox(height: 32),
 
                   // Sign Up Button
-                  AppButton(
-                    isLoading: _isLoading,
-                    onPressed: _isLoading ? null : _handleSignUp,
-                    text: 'Sign Up',
-                    height: 47,
+                  Obx(
+                    () => AppButton(
+                      isLoading: _authController.isLoading.value,
+                      onPressed: _authController.isLoading.value
+                          ? null
+                          : _handleSignUp,
+                      text: 'Sign Up',
+                      height: 47,
+                    ),
                   ),
                   const SizedBox(height: 15),
 

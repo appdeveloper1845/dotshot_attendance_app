@@ -41,126 +41,134 @@ class _TabBarScreenState extends State<TabBarScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final headerBackgroundColor =
+        theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        backgroundColor:
-            theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+        backgroundColor: headerBackgroundColor,
         surfaceTintColor: Colors.transparent,
         automaticallyImplyLeading: false,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(73),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  'Attendance',
-                  style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Visible Divider
-              Divider(
-                color: colorScheme.outline,
-                height: 1.5,
-                thickness: 1.5,
-                indent: 0,
-                endIndent: 0,
-              ),
-
-              // Animated TabBar Container
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Container(
-                  height: 50,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.08),
+        toolbarHeight: 0,
+      ),
+      body: Column(
+        children: [
+          ColoredBox(
+            color: headerBackgroundColor,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Text(
+                    'Attendance',
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
                     ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tabWidth = constraints.maxWidth / 2;
-                      return AnimatedBuilder(
-                        animation: _tabController.animation!,
-                        builder: (context, child) {
-                          final animValue = _tabController.animation!.value;
-                          return Stack(
-                            children: [
-                              // Smooth sliding pill indicator
-                              Positioned(
-                                left: animValue * tabWidth,
-                                top: 0,
-                                bottom: 0,
-                                width: tabWidth,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(13),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: colorScheme.primary
-                                            .withValues(alpha: 0.28),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
+                ),
+                const SizedBox(height: 12),
+
+                // Visible Divider
+                Divider(
+                  color: colorScheme.outline,
+                  height: 1.5,
+                  thickness: 1.5,
+                  indent: 0,
+                  endIndent: 0,
+                ),
+
+                // Animated TabBar Container
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Container(
+                    height: 50,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: colorScheme.outline.withValues(alpha: 0.08),
+                      ),
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final tabWidth = constraints.maxWidth / 2;
+                        return AnimatedBuilder(
+                          animation: _tabController.animation!,
+                          builder: (context, child) {
+                            final animValue = _tabController.animation!.value;
+                            return Stack(
+                              children: [
+                                // Smooth sliding pill indicator
+                                Positioned(
+                                  left: animValue * tabWidth,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: tabWidth,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.primary,
+                                      borderRadius: BorderRadius.circular(13),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: colorScheme.primary
+                                              .withValues(alpha: 0.28),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
 
-                              // Interactive animated tab buttons
-                              Row(
-                                children: [
-                                  _AnimatedTabButton(
-                                    index: 0,
-                                    title: 'Attendance',
-                                    icon: Icons.calendar_month_rounded,
-                                    progress:
-                                        (1.0 - animValue).clamp(0.0, 1.0),
-                                    colorScheme: colorScheme,
-                                    onTap: () => _onTabTapped(0),
-                                  ),
-                                  _AnimatedTabButton(
-                                    index: 1,
-                                    title: 'History',
-                                    icon: Icons.history_rounded,
-                                    progress: animValue.clamp(0.0, 1.0),
-                                    colorScheme: colorScheme,
-                                    onTap: () => _onTabTapped(1),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      );
-                    },
+                                // Interactive animated tab buttons
+                                Row(
+                                  children: [
+                                    _AnimatedTabButton(
+                                      index: 0,
+                                      title: 'Attendance',
+                                      icon: Icons.calendar_month_rounded,
+                                      progress:
+                                          (1.0 - animValue).clamp(0.0, 1.0),
+                                      colorScheme: colorScheme,
+                                      onTap: () => _onTabTapped(0),
+                                    ),
+                                    _AnimatedTabButton(
+                                      index: 1,
+                                      title: 'History',
+                                      icon: Icons.history_rounded,
+                                      progress: animValue.clamp(0.0, 1.0),
+                                      colorScheme: colorScheme,
+                                      onTap: () => _onTabTapped(1),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        physics: const NeverScrollableScrollPhysics(),
-        children: const [CalendarAttendancePage(), HistoryPage()],
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: const [CalendarAttendancePage(), HistoryPage()],
+            ),
+          ),
+        ],
       ),
     );
   }

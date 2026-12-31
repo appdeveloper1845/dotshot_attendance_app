@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// =============================================================================
+// UNIFIED STAGING STORAGE SECURITY RULES (DRAFT — NOT DEPLOYED)
+// Synchronized between:
+//   - dot_shot_admin/rules_staging/storage.rules
+//   - dot_shot_digital_attendance/storage.rules.proposed
+//
+// Resolves profile image path compatibility:
+//   - Employee App & Admin ProfileDataRepository: `profile_images/{uid}.jpg`
+//   - Admin StorageService.uploadProfileImage: `profile_images/{uid}_{timestamp}.jpg`
+//
+// IMPORTANT:
+//   - `chat_attachments/*` and `exports/*` remain INTENTIONALLY DENIED until
+//     explicit retention, MIME/size, and access policies are approved.
+//   - Uses Firestore cross-service lookup fallback until admin custom claims
+//     (`role: 'admin'`) are migrated.
+// =============================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.get('role', '') == 'admin' ||
+        (
+          firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin'
+        )
+      );
+    }
+
+    function isValidProfileImage() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    // Profile avatars:
+    //   - Readable by authenticated users (existing avatar rendering).
+    //   - Owner may create/update/delete strictly `profile_images/{uid}.jpg`.
+    //   - Admin may create/update/delete `profile_images/{uid}.jpg` or
+    //     timestamped `profile_images/{uid}_{timestamp}.jpg`.
+    match /profile_images/{fileName} {
+      allow read: if isAuthenticated();
+
+      allow create, update: if isValidProfileImage() && (
+        (isAuthenticated() && fileName == (request.auth.uid + '.jpg')) ||
+        (isAdmin() && fileName.matches('^[A-Za-z0-9_-]+(_[0-9]+)?\\.jpg$'))
+      );
+
+      allow delete: if (isAuthenticated() && fileName == (request.auth.uid + '.jpg')) ||
+        (isAdmin() && fileName.matches('^[A-Za-z0-9_-]+(_[0-9]+)?\\.jpg$'));
+    }
+
+    // Chat attachments: explicitly denied until access/retention policy is approved.
+    match /chat_attachments/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Exports: explicitly denied until access/retention policy is approved.
+    match /exports/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
