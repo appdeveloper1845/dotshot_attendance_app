@@ -1,7 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -57,8 +56,7 @@ class FaceRegistrationCameraView extends StatelessWidget {
                               cameraController!.value.previewSize?.height ??
                               260,
                           height:
-                              cameraController!.value.previewSize?.width ??
-                              260,
+                              cameraController!.value.previewSize?.width ?? 260,
                           child: CameraPreview(cameraController!),
                         ),
                       ),

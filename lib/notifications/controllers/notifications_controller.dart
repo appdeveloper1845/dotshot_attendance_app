@@ -6,9 +6,6 @@ import 'package:get/get.dart';
 import '../../core/services/notification_service.dart';
 import '../models/notification_model.dart';
 
-/// Session-scoped GetX controller coordinating reactive notification state
-/// backed by [NotificationService] (which remains the sole owner of
-/// `authStateChanges()` and FCM listeners).
 class NotificationsController extends GetxController {
   final String? Function()? currentUserIdOverride;
   final Stream<List<NotificationModel>> Function()? notificationsStreamOverride;
@@ -47,7 +44,6 @@ class NotificationsController extends GetxController {
   }
 
   String? get syncedUid => _syncedUid;
-
   bool get hasActiveSubscriptions => _notifSub != null && _unreadSub != null;
 
   List<NotificationModel> get filteredNotifications {
@@ -72,7 +68,6 @@ class NotificationsController extends GetxController {
     selectedFilter.value = filter;
   }
 
-  /// Binds once per authenticated UID to [NotificationService] streams.
   void initNotificationsSync({bool forceResubscribe = false}) {
     final uid = _currentUid;
     if (uid == null || uid.isEmpty) {
@@ -185,7 +180,6 @@ class NotificationsController extends GetxController {
     }
   }
 
-  /// Explicitly cancels subscriptions and clears cached state on logout/switch.
   void clearSession() {
     _sessionGeneration++;
     _notifSub?.cancel();

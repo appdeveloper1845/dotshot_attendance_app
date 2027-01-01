@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 import '../../calendar_attendance/controllers/leave_controller.dart';
 
-/// Session-scoped GetX binding registering [LeaveController].
 class LeaveBinding extends Bindings {
   @override
   void dependencies() {
@@ -13,7 +12,6 @@ class LeaveBinding extends Bindings {
     }
   }
 
-  /// Cancels leave stream and clears state on logout.
   static void dispose() {
     if (Get.isRegistered<LeaveController>()) {
       Get.find<LeaveController>().clearSession();

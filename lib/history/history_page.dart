@@ -7,8 +7,6 @@ import '../core/utils/date_time_utils.dart';
 import '../core/utils/ui_helpers.dart';
 import '../face_punch/controllers/attendance_controller.dart';
 import 'widgets/attendance_history_tile.dart';
-
-// Re-exports for backwards compatibility
 export 'widgets/attendance_history_tile.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -27,12 +25,10 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   void initState() {
     super.initState();
-
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
     );
-
     _animationController.forward();
     _resolveEmpId();
   }
@@ -180,7 +176,7 @@ class _HistoryPageState extends State<HistoryPage>
                         : (rec.isWorking ? 'Working...' : '-- : --')),
                 'totalHours': rec.workingHours,
                 'breakTime': '${rec.totalBreakDuration.inMinutes}m',
-                'standardTime': AttendanceRules.standardShiftFormatted,
+                'standardTime': AttendanceRules.expectedNetWorkingFormatted,
                 'extraTime': extraTimeStr,
                 'hasOvertime': hasOvertime,
                 'status': normalizedStatus,

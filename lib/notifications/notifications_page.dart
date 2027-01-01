@@ -289,7 +289,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
           );
         }
 
-        // Calculate counts for each filter category
         final totalCount = allNotifications.length;
         final unreadCount = allNotifications.where((n) => !n.isRead).length;
         final attendanceCount = allNotifications.where((n) => n.isAttendance).length;
@@ -320,7 +319,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
         return Column(
           children: [
-            // Filter Chips / Tabs Bar
             Container(
               height: 52,
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -338,7 +336,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
             Divider(color: appColors.border.withValues(alpha: 0.5), height: 1),
 
-            // Notification List
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _onRefresh,

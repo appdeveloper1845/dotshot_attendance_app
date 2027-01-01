@@ -300,6 +300,7 @@ class _AttendanceTileState extends State<AttendanceTile> {
                       label: 'BREAK',
                       time: widget.log['breakTime'] ?? '0m',
                       icon: Icons.coffee_outlined,
+                      subtitle: '45m paid + 15m grace',
                     ),
                   ),
                   Container(
@@ -311,10 +312,12 @@ class _AttendanceTileState extends State<AttendanceTile> {
                     child: Padding(
                       padding: const EdgeInsets.only(left: 15),
                       child: TimeColumn(
-                        label: 'STANDARD',
+                        label: 'NET TARGET',
                         time: widget.log['standardTime'] ??
-                            AttendanceRules.standardShiftFormatted,
+                            AttendanceRules.expectedNetWorkingFormatted,
                         icon: Icons.schedule_rounded,
+                        subtitle:
+                            'Office ${AttendanceRules.standardShiftFormatted}',
                       ),
                     ),
                   ),
@@ -391,6 +394,7 @@ class TimeColumn extends StatelessWidget {
   final IconData icon;
   final bool isHighlight;
   final Color? highlightColor;
+  final String? subtitle;
 
   const TimeColumn({
     super.key,
@@ -399,6 +403,7 @@ class TimeColumn extends StatelessWidget {
     required this.icon,
     this.isHighlight = false,
     this.highlightColor,
+    this.subtitle,
   });
 
   @override
@@ -447,6 +452,19 @@ class TimeColumn extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: appColors.textMuted,
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ],
     );
   }

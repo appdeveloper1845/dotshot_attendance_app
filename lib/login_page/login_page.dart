@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../app/routes/app_routes.dart';
 import '../core/core.dart';
 import 'controllers/auth_controller.dart';
 import 'widgets/login_footer.dart';
 import 'widgets/login_header.dart';
-
 export 'widgets/login_footer.dart';
 export 'widgets/login_header.dart';
 
@@ -78,8 +76,6 @@ class _LoginPageState extends State<LoginPage> {
                 children: [
                   const LoginHeader(),
                   const SizedBox(height: 36),
-
-                  // Email Field
                   AppTextField(
                     controller: emailController,
                     label: "Email Address",
@@ -89,8 +85,6 @@ class _LoginPageState extends State<LoginPage> {
                     validator: AppValidators.validateEmail,
                   ),
                   const SizedBox(height: 10),
-
-                  // Password Field
                   AppTextField(
                     controller: passwordController,
                     label: "Password",
@@ -100,12 +94,8 @@ class _LoginPageState extends State<LoginPage> {
                     validator: AppValidators.validatePassword,
                   ),
                   const SizedBox(height: 7),
-
-                  // Forgot Password
                   const LoginForgotPasswordButton(),
                   const SizedBox(height: 27),
-
-                  // Login Button
                   Obx(
                     () => AppButton(
                       onPressed:
@@ -116,8 +106,6 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 15),
-
-                  // Sign Up Footer
                   const LoginSignUpFooter(),
                 ],
               ),

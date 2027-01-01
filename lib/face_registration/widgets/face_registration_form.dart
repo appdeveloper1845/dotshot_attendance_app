@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -16,17 +15,11 @@ class FaceRegistrationInfoBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.orange.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.orange.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: AppColors.orange.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.info_outline,
-            color: AppColors.orange,
-            size: 20,
-          ),
+          const Icon(Icons.info_outline, color: AppColors.orange, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -92,11 +85,7 @@ class FaceRegistrationLinkedAccountBanner extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(
-            Icons.lock_outline,
-            color: AppColors.orange,
-            size: 16,
-          ),
+          const Icon(Icons.lock_outline, color: AppColors.orange, size: 16),
         ],
       ),
     );
@@ -128,10 +117,7 @@ class FaceRegistrationEmployeeIdField extends StatelessWidget {
         suffixIcon: Tooltip(
           message: 'Regenerate Employee ID',
           child: IconButton(
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: AppColors.orange,
-            ),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.orange),
             onPressed: onRegenerate,
           ),
         ),

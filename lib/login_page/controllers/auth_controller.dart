@@ -9,7 +9,6 @@ import '../../core/config/face_recognition_config.dart';
 import '../../core/controllers/eod_controller.dart';
 import '../../core/services/notification_service.dart';
 
-/// Result returned by [AuthController] actions for clean UI feedback.
 class AuthActionResult {
   final bool success;
   final String? errorMessage;
@@ -24,10 +23,6 @@ class AuthActionResult {
   });
 }
 
-/// Manages employee authentication actions and full logout session cleanup.
-///
-/// Does not register a duplicate `authStateChanges()` listener (FCM token sync
-/// and live user notifications remain owned by [NotificationService]).
 class AuthController extends GetxController {
   final Future<String> Function(String email, String password)? signInOverride;
   final Future<String> Function(String email, String password)? signUpOverride;
@@ -49,13 +44,9 @@ class AuthController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxBool isLoggingOut = false.obs;
   final RxnString errorMessage = RxnString();
-
   User? get currentUser =>
       Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
-
   bool get isAuthenticated => currentUser != null;
-
-  /// Clears employee-scoped session state safely on logout or account switch.
   void clearEmployeeSession() {
     final customClear = clearSessionHook;
     if (customClear != null) {
@@ -66,7 +57,6 @@ class AuthController extends GetxController {
     ShellBinding.disposeSession();
   }
 
-  /// Signs in using Firebase Auth without trimming or altering [password].
   Future<AuthActionResult> login({
     required String email,
     required String password,
@@ -102,7 +92,6 @@ class AuthController extends GetxController {
         );
       }
 
-      // Reset any prior session's EOD cache before loading the new account.
       EodController.instance.clearSession();
 
       if (Firebase.apps.isNotEmpty && signInOverride == null) {
@@ -132,7 +121,6 @@ class AuthController extends GetxController {
                 (data?['faceEmbedding'] is List &&
                     (data?['faceEmbedding'] as List).isNotEmpty));
 
-        // Bind EOD stream to the newly authenticated employee UID.
         EodController.instance.syncWithUser(uid);
 
         if (!hasFace) {
@@ -165,8 +153,6 @@ class AuthController extends GetxController {
     }
   }
 
-  /// Registers a new employee account preserving the existing Firestore schema.
-  /// Never trims or transforms [password].
   Future<AuthActionResult> signUp({
     required String name,
     required String mobileNumber,
@@ -268,7 +254,6 @@ class AuthController extends GetxController {
     }
   }
 
-  /// Sends a Firebase Auth password reset link.
   Future<AuthActionResult> sendPasswordReset(String email) async {
     final cleanEmail = email.trim();
     try {
@@ -291,11 +276,6 @@ class AuthController extends GetxController {
     }
   }
 
-  /// Performs complete, safe employee logout and session cleanup.
-  ///
-  /// Preserves global services (`ThemeController`, `NetworkConnectivityService`,
-  /// `NotificationService` singleton) while cancelling employee-scoped streams,
-  /// clearing cached EOD state, and disposing session-scoped shell dependencies.
   Future<AuthActionResult> logout() async {
     if (isLoggingOut.value) {
       return const AuthActionResult(success: false);

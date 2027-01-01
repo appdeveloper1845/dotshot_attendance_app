@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import 'profile_section_header.dart';
 
 class PersonalDetailsCard extends StatelessWidget {
@@ -21,9 +20,8 @@ class PersonalDetailsCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final bool hasDepartment = department.isNotEmpty && department != 'N/A';
-    final bool hasBirthday = birthday != null &&
-        birthday!.isNotEmpty &&
-        birthday != 'N/A';
+    final bool hasBirthday =
+        birthday != null && birthday!.isNotEmpty && birthday != 'N/A';
 
     return Container(
       width: double.infinity,

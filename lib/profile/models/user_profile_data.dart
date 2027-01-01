@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
-/// Immutable model holding parsed profile data for efficient rendering and zero redundant parsing.
 @immutable
 class UserProfileData {
   final String name;
@@ -41,81 +40,88 @@ class UserProfileData {
       );
     }
 
-    final rawName = (data['Username'] ??
-            data['username'] ??
-            data['name'] ??
-            data['fullName'] ??
-            data['displayName'] ??
-            data['employeeName'] ??
-            data['Name'])
-        ?.toString()
-        .trim();
+    final rawName =
+        (data['Username'] ??
+                data['username'] ??
+                data['name'] ??
+                data['fullName'] ??
+                data['displayName'] ??
+                data['employeeName'] ??
+                data['Name'])
+            ?.toString()
+            .trim();
 
-    final rawDesignation = (data['Designation'] ??
-            data['designation'] ??
-            data['role'] ??
-            data['position'] ??
-            data['title'])
-        ?.toString()
-        .trim();
+    final rawDesignation =
+        (data['Designation'] ??
+                data['designation'] ??
+                data['role'] ??
+                data['position'] ??
+                data['title'])
+            ?.toString()
+            .trim();
 
-    final rawDepartment = (data['Department'] ??
-            data['department'] ??
-            data['dept'])
-        ?.toString()
-        .trim();
+    final rawDepartment =
+        (data['Department'] ?? data['department'] ?? data['dept'])
+            ?.toString()
+            .trim();
 
-    final rawEmail = (data['EmailAddress'] ??
-            data['emailAddress'] ??
-            data['email'] ??
-            data['Email'] ??
-            data['mail'])
-        ?.toString()
-        .trim();
+    final rawEmail =
+        (data['EmailAddress'] ??
+                data['emailAddress'] ??
+                data['email'] ??
+                data['Email'] ??
+                data['mail'])
+            ?.toString()
+            .trim();
 
-    final rawPhone = (data['MobileNumber'] ??
-            data['mobileNumber'] ??
-            data['mobile'] ??
-            data['phoneNumber'] ??
-            data['phone'] ??
-            data['Phone'])
-        ?.toString()
-        .trim();
+    final rawPhone =
+        (data['MobileNumber'] ??
+                data['mobileNumber'] ??
+                data['mobile'] ??
+                data['phoneNumber'] ??
+                data['phone'] ??
+                data['Phone'])
+            ?.toString()
+            .trim();
 
-    final rawEmpId = (data['empId'] ??
-            data['employeeId'] ??
-            data['EmpId'] ??
-            data['employee_id'] ??
-            data['id'])
-        ?.toString()
-        .trim();
+    final rawEmpId =
+        (data['empId'] ??
+                data['employeeId'] ??
+                data['EmpId'] ??
+                data['employee_id'] ??
+                data['id'])
+            ?.toString()
+            .trim();
 
-    final dynamic rawJoiningDate = data['joiningDate'] ??
+    final dynamic rawJoiningDate =
+        data['joiningDate'] ??
         data['JoiningDate'] ??
         data['joining_date'] ??
         data['joinDate'];
 
-    final dynamic rawBirthday = data['birthday'] ??
+    final dynamic rawBirthday =
+        data['birthday'] ??
         data['Birthday'] ??
         data['dateOfBirth'] ??
         data['dob'];
 
-    final rawPhoto = (data['photoUrl'] ??
-            data['photoURL'] ??
-            data['profileImage'] ??
-            data['profile_image'] ??
-            data['profilePicture'] ??
-            data['profile_picture'] ??
-            data['profilePic'] ??
-            data['profilePicUrl'] ??
-            data['avatarPath'] ??
-            data['avatarUrl'] ??
-            data['avatar'] ??
-            data['imageUrl'] ??
-            data['image'] ??
-            data['photo'])
-        ?.toString()
-        .trim();
+    final rawPhoto =
+        (data['photoUrl'] ??
+                data['photoURL'] ??
+                data['profileImage'] ??
+                data['profile_image'] ??
+                data['profilePicture'] ??
+                data['profile_picture'] ??
+                data['profilePic'] ??
+                data['profilePicUrl'] ??
+                data['avatarPath'] ??
+                data['avatarUrl'] ??
+                data['avatar'] ??
+                data['imageUrl'] ??
+                data['image'] ??
+                data['photo'])
+            ?.toString()
+            .trim();
 
     final effectivePhoto = (rawPhoto != null && rawPhoto.isNotEmpty)
         ? rawPhoto
@@ -125,8 +131,8 @@ class UserProfileData {
       name: (rawName != null && rawName.isNotEmpty)
           ? rawName
           : (fallbackUser?.displayName?.trim().isNotEmpty == true
-              ? fallbackUser!.displayName!.trim()
-              : 'User'),
+                ? fallbackUser!.displayName!.trim()
+                : 'User'),
       designation:
           (rawDesignation != null &&
               rawDesignation.isNotEmpty &&

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../attendance_widgets.dart';
 import '../../navigation_bar/navigation_bar_page.dart';
 
@@ -64,7 +63,7 @@ void showFaceRegistrationSuccessDialog(
               text: fromSignUp ? 'Continue to App' : 'Done & Return',
               icon: Icons.check,
               onTap: () {
-                Navigator.pop(context); // close dialog
+                Navigator.pop(context);
                 if (fromSignUp) {
                   Navigator.pushAndRemoveUntil(
                     context,

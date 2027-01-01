@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../sheets/eod_bottom_sheet.dart';
@@ -48,7 +47,6 @@ class EodCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // EDIT BUTTON
               GestureDetector(
                 onTap: onEditTap ??
                     () {

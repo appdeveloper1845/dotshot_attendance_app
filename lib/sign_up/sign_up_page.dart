@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../app/routes/app_routes.dart';
 import '../common_widget/app_date_scroll_picker.dart';
 import '../core/core.dart';
@@ -9,7 +8,6 @@ import 'widgets/birthday_date_picker_field.dart';
 import 'widgets/joining_date_picker_field.dart';
 import 'widgets/sign_up_footer.dart';
 import 'widgets/sign_up_header.dart';
-
 export 'widgets/birthday_date_picker_field.dart';
 export 'widgets/joining_date_picker_field.dart';
 export 'widgets/sign_up_footer.dart';
@@ -54,7 +52,6 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  // Wheel Scroller Birthday Picker Function
   Future<void> _selectBirthday(BuildContext context) async {
     final DateTime? picked = await showAppDateScrollPicker(
       context,
@@ -71,7 +68,6 @@ class _SignUpPageState extends State<SignUpPage> {
     }
   }
 
-  // Date Picker Dialogue Function for Joining Date
   Future<void> _selectJoiningDate(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -134,8 +130,6 @@ class _SignUpPageState extends State<SignUpPage> {
                 children: [
                   const SignUpHeader(),
                   const SizedBox(height: 36),
-
-                  // Full Name
                   AppTextField(
                     controller: nameController,
                     label: "Full Name",
@@ -145,8 +139,6 @@ class _SignUpPageState extends State<SignUpPage> {
                         AppValidators.validateRequired(val, 'your name'),
                   ),
                   const SizedBox(height: 14),
-
-                  // Mobile Number
                   AppTextField(
                     controller: mobileController,
                     label: "Mobile Number",
@@ -156,8 +148,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     validator: AppValidators.validatePhone,
                   ),
                   const SizedBox(height: 14),
-
-                  // Email Address
                   AppTextField(
                     controller: emailController,
                     label: "Email Address",
@@ -167,22 +157,16 @@ class _SignUpPageState extends State<SignUpPage> {
                     validator: AppValidators.validateEmail,
                   ),
                   const SizedBox(height: 14),
-
-                  // Birthday Field (Scroll to set)
                   BirthdayDatePickerField(
                     controller: birthdayController,
                     onTap: () => _selectBirthday(context),
                   ),
                   const SizedBox(height: 14),
-
-                  // Joining Date Field
                   JoiningDatePickerField(
                     controller: joiningDateController,
                     onTap: () => _selectJoiningDate(context),
                   ),
                   const SizedBox(height: 14),
-
-                  // Password
                   AppTextField(
                     controller: passwordController,
                     label: "Password",
@@ -192,8 +176,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     validator: AppValidators.validatePassword,
                   ),
                   const SizedBox(height: 32),
-
-                  // Sign Up Button
                   Obx(
                     () => AppButton(
                       isLoading: _authController.isLoading.value,
@@ -205,8 +187,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     ),
                   ),
                   const SizedBox(height: 15),
-
-                  // Sign In Footer
                   const SignUpFooter(),
                 ],
               ),

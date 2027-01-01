@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../../app/routes/app_routes.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';

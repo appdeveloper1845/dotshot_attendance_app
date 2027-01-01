@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import '../../core/services/attendance_service.dart';
 
-/// Result returned by [TasksController] actions.
 class TaskActionResult {
   final bool success;
   final String? errorMessage;
@@ -17,8 +16,6 @@ class TaskActionResult {
   });
 }
 
-/// Session-scoped GetX controller owning employee tasks state, filtering,
-/// ownership guards, Firestore stream lifecycle, and task mutations.
 class TasksController extends GetxController {
   final Future<String> Function()? resolveEmployeeIdOverride;
   final Future<String> Function()? resolveEmployeeNameOverride;
@@ -62,14 +59,8 @@ class TasksController extends GetxController {
   }
 
   String? get syncedUid => _syncedUid;
-
   bool get hasActiveSubscription => _tasksSubscription != null;
 
-  /// Checks whether [task] belongs to the specified employee.
-  ///
-  /// When an explicit UID field (`assignedToUid` or `userId`) is present and
-  /// belongs to a different user, legacy `assignedEmployeeId` fallback is
-  /// denied so ambiguous/conflicting records are never exposed.
   static bool isOwnedByEmployee(
     Map<String, dynamic> task, {
     required String? uid,
@@ -91,7 +82,6 @@ class TasksController extends GetxController {
     return false;
   }
 
-  /// Filtered task list honoring existing `Pending` / `In Progress` / `Completed` logic.
   List<Map<String, dynamic>> get filteredTasks {
     final target = selectedFilter.value.toLowerCase();
     if (target == 'all') return List.unmodifiable(tasksRx);
@@ -131,7 +121,6 @@ class TasksController extends GetxController {
     );
   }
 
-  /// Initializes employee identity and opens a single guarded tasks stream.
   Future<void> initTasksSync({bool forceResubscribe = false}) async {
     final int entryGen = _sessionGeneration;
     final uid = _currentUid;
@@ -148,7 +137,6 @@ class TasksController extends GetxController {
           : await AttendanceService.instance.resolveCurrentEmployeeId();
       if (entryGen != _sessionGeneration) return;
 
-      // Preserve live subscription when called redundantly for the same session.
       if (!forceResubscribe &&
           _syncedUid == uid &&
           _syncedEmployeeId == empId &&
@@ -239,7 +227,6 @@ class TasksController extends GetxController {
     }
   }
 
-  /// Creates a self-assigned task preserving exact Firestore schema and rules compatibility.
   Future<TaskActionResult> createSelfTask({
     required String title,
     required String project,
@@ -330,8 +317,6 @@ class TasksController extends GetxController {
     }
   }
 
-  /// Updates status on an owned task (strictly writing `status`, `isCompleted`,
-  /// `updatedAt` to match staging Firestore security rules).
   Future<TaskActionResult> updateTaskStatus({
     required Map<String, dynamic> task,
     required String newStatus,
@@ -425,7 +410,6 @@ class TasksController extends GetxController {
     });
   }
 
-  /// Explicitly cancels stream and clears tasks cache on logout/account switch.
   void clearSession() {
     _sessionGeneration++;
     _tasksSubscription?.cancel();

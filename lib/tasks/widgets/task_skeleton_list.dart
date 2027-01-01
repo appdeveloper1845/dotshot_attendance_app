@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import 'task_card.dart';
 
 class TaskSkeletonList extends StatelessWidget {

@@ -12,13 +12,8 @@ import 'notifications_binding.dart';
 import 'profile_binding.dart';
 import 'tasks_binding.dart';
 
-/// Registers session-scoped dependencies for the authenticated employee shell.
-///
-/// Global services (`ThemeController`, `NetworkConnectivityService`,
-/// `NotificationService`, `AttendanceService`) remain owned by `InitialBinding`.
 class ShellBinding extends Bindings {
   final String? Function()? restoredUserIdOverride;
-
   ShellBinding({this.restoredUserIdOverride});
 
   @override
@@ -46,8 +41,6 @@ class ShellBinding extends Bindings {
     ChatBinding().dependencies();
     ProfileBinding().dependencies();
 
-    // Ensure restored sessions immediately bind EOD sync without waiting on
-    // a secondary widget's Firestore lookup (duplicate calls are guarded).
     final restoredUid = restoredUserIdOverride != null
         ? restoredUserIdOverride!()
         : (Firebase.apps.isNotEmpty
@@ -58,7 +51,6 @@ class ShellBinding extends Bindings {
     }
   }
 
-  /// Disposes session-scoped shell controllers cleanly on logout.
   static void disposeSession() {
     HomeAttendanceBinding.dispose();
     EodBinding.dispose();

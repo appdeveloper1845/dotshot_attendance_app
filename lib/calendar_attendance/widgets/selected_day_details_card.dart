@@ -341,28 +341,29 @@ class SelectedDayDetailsCard extends StatelessWidget {
                       : '0m',
                   icon: Icons.coffee_outlined,
                   color: Colors.amber,
-                  subtitle: rec != null && rec.extraBreakMinutes > 0
-                      ? '+${rec.extraBreakMinutes}m extra'
-                      : 'Max 45m',
-                  subtitleColor:
-                      rec != null && rec.extraBreakMinutes > 0
-                          ? Colors.amber
-                          : appColors.textMuted,
+                  subtitle: rec != null && rec.actualBreakMinutes > 0
+                      ? (rec.actualBreakMinutes >
+                              AttendanceRules.breakGraceCapMinutes
+                          ? 'Deducted: ${rec.deductibleBreakMinutes}m (>60m)'
+                          : 'Deducted: ${rec.deductibleBreakMinutes}m')
+                      : '45m paid + 15m grace',
+                  subtitleColor: rec != null &&
+                          rec.actualBreakMinutes >
+                              AttendanceRules.breakGraceCapMinutes
+                      ? Colors.amber
+                      : appColors.textMuted,
                 ),
                 _buildTimeColumn(
                   context: context,
-                  label: 'Standard',
-                  time: AttendanceRules.standardShiftFormatted,
+                  label: 'Net Target',
+                  time: AttendanceRules.expectedNetWorkingFormatted,
                   icon: Icons.schedule_rounded,
                   color: appColors.blue,
                   subtitle: status == 'forgot_checkout'
                       ? 'Review needed'
                       : (rec?.isWorking == true
                           ? 'Rem: ${AttendanceRules.formatDurationHoursMinutes(AttendanceRules.calculateRemainingStandardTime(rec!.effectiveWorkingDuration))}'
-                          : (rec != null &&
-                                  rec.effectiveWorkingDuration.inHours >= 8
-                              ? 'Target Met'
-                              : '8h Shift')),
+                          : 'Office ${AttendanceRules.standardShiftFormatted}'),
                   subtitleColor: status == 'forgot_checkout'
                       ? const Color(0xFFF97316)
                       : appColors.textMuted,

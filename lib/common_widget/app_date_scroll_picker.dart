@@ -1,12 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 
-/// Displays a bottom sheet wheel scroller date picker styled for DotShot Digital.
-/// Returns the selected [DateTime] or null if cancelled.
 Future<DateTime?> showAppDateScrollPicker(
   BuildContext context, {
   DateTime? initialDate,
@@ -18,11 +15,8 @@ Future<DateTime?> showAppDateScrollPicker(
 }) async {
   final appColors = context.appColors;
   final isDark = context.isDark;
-
   final DateTime minDate = minimumDate ?? DateTime(1940, 1, 1);
   final DateTime maxDate = maximumDate ?? DateTime.now();
-
-  // Sensible default for birthday: 24 years before maxDate (e.g. year 2002)
   final DateTime defaultInitial = DateTime(
     maxDate.year - 24,
     1,
@@ -128,7 +122,6 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Grab Bar
             Center(
               child: Container(
                 width: 42,
@@ -140,8 +133,6 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
               ),
             ),
             const SizedBox(height: 18),
-
-            // Header: Title & Close Button
             Row(
               children: [
                 Container(
@@ -193,8 +184,6 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
               ],
             ),
             const SizedBox(height: 16),
-
-            // Live Date Preview Card
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -247,8 +236,6 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
               ),
             ),
             const SizedBox(height: 14),
-
-            // Wheel Scroller (CupertinoDatePicker in custom theme)
             Container(
               height: 216,
               decoration: BoxDecoration(
@@ -286,8 +273,6 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
               ),
             ),
             const SizedBox(height: 20),
-
-            // Confirm Button
             SizedBox(
               width: double.infinity,
               height: 50,

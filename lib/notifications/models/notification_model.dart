@@ -26,7 +26,6 @@ class NotificationModel {
     this.data,
   });
 
-  /// Factory to instantiate [NotificationModel] from a Firestore document snapshot
   factory NotificationModel.fromFirestore(DocumentSnapshot doc) {
     final rawData = doc.data() as Map<String, dynamic>? ?? {};
     final type = (rawData['type'] ?? 'general').toString();

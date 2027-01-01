@@ -118,8 +118,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
-
-                // Current Password Field
                 AppTextField(
                   controller: _currentPasswordController,
                   label: 'Current Password',
@@ -129,8 +127,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   validator: (val) => AppValidators.validateRequired(val, 'current password'),
                 ),
                 const SizedBox(height: 18),
-
-                // New Password Field
                 AppTextField(
                   controller: _newPasswordController,
                   label: 'New Password',
@@ -140,8 +136,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   validator: (val) => AppValidators.validatePassword(val, minLength: 8),
                 ),
                 const SizedBox(height: 18),
-
-                // Confirm Password Field
                 AppTextField(
                   controller: _confirmPasswordController,
                   label: 'Confirm New Password',
@@ -154,8 +148,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   ),
                 ),
                 const SizedBox(height: 32),
-
-                // Update Button
                 AppButton(
                   onPressed: _isUpdating ? null : _updatePassword,
                   text: 'Update Password',

@@ -245,7 +245,6 @@ class AttendanceStatCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Title + Icon
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -262,9 +261,7 @@ class AttendanceStatCard extends StatelessWidget {
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 6),
-
                 Container(
                   width: 28,
                   height: 28,
@@ -276,10 +273,7 @@ class AttendanceStatCard extends StatelessWidget {
                 ),
               ],
             ),
-
             const SizedBox(height: 7),
-
-            // Value
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -295,10 +289,7 @@ class AttendanceStatCard extends StatelessWidget {
                 ),
               ),
             ),
-
             const SizedBox(height: 7),
-
-            // Subtitle
             Row(
               children: [
                 Container(
@@ -316,9 +307,7 @@ class AttendanceStatCard extends StatelessWidget {
                     ],
                   ),
                 ),
-
                 const SizedBox(width: 6),
-
                 Expanded(
                   child: Text(
                     subtitle,
@@ -340,8 +329,6 @@ class AttendanceStatCard extends StatelessWidget {
     );
   }
 }
-
-// 00000
 
 class EodCard extends StatelessWidget {
   final VoidCallback onTap;

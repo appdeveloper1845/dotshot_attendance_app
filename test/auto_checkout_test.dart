@@ -266,6 +266,40 @@ void main() {
         findsOneWidget,
       );
     });
+
+    test('exact 10:00 PM IST forgotten-resume scenario parses to 195m net, 495m deducted, 0 OT', () {
+      final rec = AttendanceRecord(
+        id: 'EMP101_2026-12-30',
+        uid: 'uid-EMP101',
+        employeeId: 'EMP101',
+        date: '2026-12-30',
+        checkInTime: DateTime.utc(2026, 12, 30, 5, 0), // 10:30 AM IST
+        checkOutTime: DateTime.utc(2026, 12, 30, 16, 30), // 10:00 PM IST
+        workingHours: '03h 15m',
+        status: AttendanceRules.statusForgotCheckout,
+        isAutoCheckout: true,
+        checkoutType: AttendanceRules.checkoutTypeAuto,
+        checkoutSource: AttendanceRules.checkoutSourceAuto,
+        payrollRequiresReview: true,
+        extraTimeMinutes: 0,
+        extraTime: '+00h 00m',
+        breaks: [
+          BreakRecord(
+            startTime: DateTime.utc(2026, 12, 30, 8, 0), // 1:30 PM IST
+            endTime: DateTime.utc(2026, 12, 30, 16, 30), // closed at 10:00 PM IST (510m)
+          ),
+        ],
+      );
+
+      expect(rec.checkOutTime!.difference(rec.checkInTime!).inMinutes, 690);
+      expect(rec.actualBreakMinutes, 510);
+      expect(rec.deductibleBreakMinutes, 495); // 510 - 15 grace
+      expect(rec.effectiveWorkingDuration.inMinutes, 195); // 690 - 495
+      expect(rec.isForgotCheckout, isTrue);
+      expect(rec.isAutoCheckout, isTrue);
+      expect(rec.payrollRequiresReview, isTrue);
+      expect(rec.overtimeDuration, Duration.zero);
+    });
   });
 
   group('Firestore Proposed Rules Static Check', () {

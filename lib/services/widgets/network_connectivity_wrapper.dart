@@ -1,11 +1,6 @@
 import 'package:flutter/material.dart';
-
 import '../network_connectivity_service.dart';
 
-/// Global application wrapper for network connectivity monitoring.
-///
-/// Placed inside [MaterialApp.builder] to ensure all pages (Home, Calendar, Tasks,
-/// Leave, Profile, Face Punch, Vault, etc.) are protected globally without duplicate code.
 class NetworkConnectivityWrapper extends StatefulWidget {
   final Widget child;
 
@@ -30,13 +25,9 @@ class _NetworkConnectivityWrapperState
       valueListenable: _service.isOnlineNotifier,
       builder: (context, isOnline, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-
         return Stack(
           children: [
-            // Underlying application screens
             widget.child,
-
-            // Global No Internet Barrier & Dialog (Displayed automatically when offline)
             if (!isOnline)
               Positioned.fill(
                 child: PopScope(
@@ -46,7 +37,6 @@ class _NetworkConnectivityWrapperState
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Dimmed background barrier
                         TweenAnimationBuilder<double>(
                           tween: Tween<double>(begin: 0.0, end: 1.0),
                           duration: const Duration(milliseconds: 250),
@@ -62,8 +52,6 @@ class _NetworkConnectivityWrapperState
                             );
                           },
                         ),
-
-                        // Center offline dialog card
                         const SafeArea(
                           child: Center(
                             child: SingleChildScrollView(

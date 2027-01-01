@@ -14,8 +14,6 @@ import 'services/widgets/network_connectivity_wrapper.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-
-  // Register background message handler before runApp()
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await NotificationService.instance.initialize();
   await NetworkConnectivityService.instance.initialize();

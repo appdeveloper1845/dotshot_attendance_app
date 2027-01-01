@@ -16,7 +16,6 @@ class NavigationBarPage extends StatefulWidget {
 
   const NavigationBarPage({super.key, this.initialIndex = 0});
 
-  /// Switch the active tab via [NavigationController] or navigate to home shell.
   static void changeTab(BuildContext context, int index) {
     if (Get.isRegistered<NavigationController>()) {
       Get.find<NavigationController>().setIndex(index);

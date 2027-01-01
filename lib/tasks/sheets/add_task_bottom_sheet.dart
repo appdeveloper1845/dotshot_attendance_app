@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -76,7 +75,6 @@ class _AddTaskSheetState extends State<_AddTaskSheet> {
         return;
       }
 
-      // Safe notification trigger only after successful Firestore write
       await NotificationService.instance.showTaskAddedNotification(
         taskTitle: title,
       );

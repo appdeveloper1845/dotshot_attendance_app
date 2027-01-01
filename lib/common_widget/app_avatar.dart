@@ -20,7 +20,6 @@ class AppAvatar extends StatelessWidget {
     this.iconSize,
   });
 
-  /// Only permits HTTPS remote avatar URLs (rejects cleartext `http://`).
   static bool isAllowedNetworkUrl(String url) {
     final trimmed = url.trim();
     return trimmed.startsWith('https://');
@@ -53,7 +52,6 @@ class AppAvatar extends StatelessWidget {
 
     final trimmed = imageUrl?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
-      // Check if it's Base64 image
       if (trimmed.startsWith('data:image') ||
           (!trimmed.startsWith('http') && trimmed.length > 200)) {
         try {
@@ -72,8 +70,6 @@ class AppAvatar extends StatelessWidget {
           return fallbackIcon();
         }
       }
-
-      // Check if it's a secure HTTPS Network URL
       if (isAllowedNetworkUrl(trimmed)) {
         return CachedNetworkImage(
           imageUrl: trimmed,
@@ -95,7 +91,6 @@ class AppAvatar extends StatelessWidget {
         );
       }
     }
-
     return fallbackIcon();
   }
 }

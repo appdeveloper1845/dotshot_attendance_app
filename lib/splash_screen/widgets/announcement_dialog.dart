@@ -60,7 +60,6 @@ class AnnouncementDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Icon Badge
             Container(
               width: 56,
               height: 56,
@@ -75,8 +74,6 @@ class AnnouncementDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-
-            // Title
             Text(
               title.isNotEmpty ? title : 'Announcement',
               textAlign: TextAlign.center,
@@ -88,8 +85,6 @@ class AnnouncementDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-
-            // Body
             Text(
               message,
               textAlign: TextAlign.center,
@@ -101,8 +96,6 @@ class AnnouncementDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Dismiss Button
             SizedBox(
               width: double.infinity,
               height: 48,

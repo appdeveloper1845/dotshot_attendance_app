@@ -79,7 +79,7 @@ class _AppStatusPageState extends State<AppStatusPage> {
     }
 
     return PopScope(
-      canPop: false, // Prevent back navigation while in blocking state
+      canPop: false,
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
@@ -89,7 +89,6 @@ class _AppStatusPageState extends State<AppStatusPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // App Logo Badge
                   Container(
                     width: 72,
                     height: 72,
@@ -119,8 +118,6 @@ class _AppStatusPageState extends State<AppStatusPage> {
                     ),
                   ),
                   const SizedBox(height: 36),
-
-                  // Status Icon Badge
                   Container(
                     width: 80,
                     height: 80,
@@ -139,8 +136,6 @@ class _AppStatusPageState extends State<AppStatusPage> {
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Title
                   Text(
                     widget.title,
                     textAlign: TextAlign.center,
@@ -152,8 +147,6 @@ class _AppStatusPageState extends State<AppStatusPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-
-                  // Message Body
                   Container(
                     constraints: const BoxConstraints(maxWidth: 320),
                     child: Text(
@@ -168,8 +161,6 @@ class _AppStatusPageState extends State<AppStatusPage> {
                     ),
                   ),
                   const SizedBox(height: 36),
-
-                  // Action Buttons
                   if (widget.type == AppStatusType.updateRequired) ...[
                     SizedBox(
                       width: double.infinity,

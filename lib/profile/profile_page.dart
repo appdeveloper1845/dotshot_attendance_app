@@ -3,7 +3,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import '../chat_box/chat_box_page.dart';
 import '../core/controllers/theme_controller.dart';
 import '../edit_profile/edit_profile_page.dart';
@@ -17,8 +16,6 @@ import 'widgets/personal_details_card.dart';
 import 'widgets/profile_header_card.dart';
 import 'widgets/profile_section_header.dart';
 import 'widgets/setting_tile.dart';
-
-// Re-exports for backwards compatibility
 export 'dialogs/logout_dialog.dart';
 export 'models/user_profile_data.dart';
 export 'widgets/logout_button.dart';
@@ -107,7 +104,7 @@ class _ProfilePageState extends State<ProfilePage> {
           final profile = isLoading
               ? UserProfileData.placeholder()
               : (loadedProfile ??
-                  UserProfileData.fromFirestore(null, _currentUser));
+                    UserProfileData.fromFirestore(null, _currentUser));
 
           return Skeletonizer(
             enabled: isLoading,
@@ -229,9 +226,7 @@ class _ProfilePageState extends State<ProfilePage> {
             onTap: () => _navigateInstant(context, const PrivacyPolicyPage()),
           ),
           const SizedBox(height: 14),
-          LogoutButton(
-            onTap: () => showLogoutDialog(context),
-          ),
+          LogoutButton(onTap: () => showLogoutDialog(context)),
         ],
       ),
     );

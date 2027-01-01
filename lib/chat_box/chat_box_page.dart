@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import 'controllers/chat_controller.dart';
@@ -8,7 +7,6 @@ import 'models/chat_message.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_quick_replies.dart';
-
 export 'models/chat_message.dart';
 export 'widgets/chat_bubble.dart';
 export 'widgets/chat_input_bar.dart';
@@ -134,7 +132,6 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
               ),
             ),
             const SizedBox(width: 8),
-            // Title & Subtitle
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +184,6 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
       ),
       body: Column(
         children: [
-          // Messages List with real-time Firestore stream
           Expanded(
             child: Obx(() {
               final isLoading = _chat.isLoading.value;
@@ -226,7 +222,6 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
             }),
           ),
 
-          // Quick Prompt Replies
           ChatQuickReplies(
             onSelectPrompt: (prompt) {
               _handleSendMessage(prompt);
@@ -234,7 +229,6 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
           ),
           const SizedBox(height: 8),
 
-          // Bottom Input Bar
           Obx(
             () => ChatInputBar(
               controller: _textController,

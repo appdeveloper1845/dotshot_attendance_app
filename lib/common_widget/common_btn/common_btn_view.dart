@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/widgets/app_button.dart';
 
-
 class CommonBtnView {
   static Widget commonBtnView({
     required VoidCallback? onPressed,

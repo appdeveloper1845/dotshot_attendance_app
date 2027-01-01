@@ -18,11 +18,15 @@ class BreakRecord {
 
   bool get isOngoing => endTime == null;
 
-  Duration get duration {
-    final end = endTime ?? DateTime.now();
+  /// Duration of this break clamped safely to [cutoff] so an unfinished break
+  /// never carries into the next day or produces a negative duration.
+  Duration durationUpTo(DateTime cutoff) {
+    final end = endTime ?? cutoff;
     final diff = end.difference(startTime);
     return diff.isNegative ? Duration.zero : diff;
   }
+
+  Duration get duration => durationUpTo(DateTime.now());
 
   String get formattedDuration {
     final d = duration;
@@ -145,16 +149,75 @@ class AttendanceRecord {
   bool get isLeave =>
       status.toLowerCase() == 'leave' && leaveStatus?.toLowerCase() != 'rejected';
 
-  /// Total sum of all break durations taken today
+  /// Selects and deduplicates valid break sessions from `breaks` (preferred
+  /// when non-empty) or legacy `breakSessions`, ignoring null/invalid entries.
+  static List<BreakRecord> selectUniqueBreaks(
+    dynamic breaksField,
+    dynamic breakSessionsField,
+  ) {
+    final dynamic rawBreaks =
+        (breaksField is List && breaksField.isNotEmpty)
+            ? breaksField
+            : (breakSessionsField is List ? breakSessionsField : const []);
+
+    final List<BreakRecord> parsed = [];
+    final Set<String> seenKeys = {};
+
+    DateTime? parseTs(dynamic val) {
+      if (val is Timestamp) return val.toDate();
+      if (val is DateTime) return val;
+      if (val is String) {
+        final trimmed = val.trim();
+        if (trimmed.isEmpty ||
+            trimmed == '--' ||
+            trimmed == '-- : --' ||
+            trimmed.toLowerCase() == 'null') {
+          return null;
+        }
+        return DateTime.tryParse(trimmed);
+      }
+      return null;
+    }
+
+    for (final item in rawBreaks) {
+      if (item is! Map) continue;
+      final map = item is Map<String, dynamic>
+          ? item
+          : Map<String, dynamic>.from(item);
+      final start = parseTs(map['startTime']);
+      if (start == null) continue;
+      final end = parseTs(map['endTime']);
+      if (end != null && end.isBefore(start)) continue;
+
+      final key =
+          '${start.toUtc().millisecondsSinceEpoch}_${end?.toUtc().millisecondsSinceEpoch ?? 'open'}';
+      if (!seenKeys.add(key)) continue;
+
+      parsed.add(BreakRecord(startTime: start, endTime: end));
+    }
+
+    return parsed;
+  }
+
+  /// Total sum of all valid break durations for this attendance day.
+  /// Ongoing breaks never carry past [checkOutTime] or past a previous day's
+  /// 10:00 PM IST cutoff.
   Duration get totalBreakDuration {
+    final now = DateTime.now();
+    final DateTime cutoff = checkOutTime ??
+        (AttendanceRules.getAutoCheckoutUtcInstant(date) != null &&
+                now.isAfter(AttendanceRules.getAutoCheckoutUtcInstant(date)!)
+            ? AttendanceRules.getAutoCheckoutUtcInstant(date)!
+            : now);
     int totalMs = 0;
     for (final b in breaks) {
-      totalMs += b.duration.inMilliseconds;
+      totalMs += b.durationUpTo(cutoff).inMilliseconds;
     }
     return Duration(milliseconds: totalMs);
   }
 
-  /// Net working duration after subtracting all break durations.
+  /// Net working duration after applying the `45m paid break + 15m grace`
+  /// deduction policy.
   /// For legacy auto-checkout records lacking a checkout timestamp, falls back
   /// to the fixed 10:00 PM IST cutoff for [date] instead of `DateTime.now()`.
   Duration get effectiveWorkingDuration {
@@ -173,18 +236,23 @@ class AttendanceRecord {
   BreakRecord? get currentActiveBreak =>
       breaks.where((b) => b.isOngoing).firstOrNull;
 
-  /// Total break minutes taken
+  /// Actual recorded break minutes for this day.
   int get actualBreakMinutes => totalBreakDuration.inMinutes;
 
-  /// Extra break minutes beyond allowed 45 minutes
-  int get extraBreakMinutes =>
-      (actualBreakMinutes - AttendanceRules.allowedBreakMinutes).clamp(
-        0,
-        99999,
-      );
+  /// Daily break deduction actually subtracted from working hours under the
+  /// `45m paid break + 15m grace` policy.
+  int get deductibleBreakMinutes =>
+      AttendanceRules.calculateDeductibleBreakMinutes(actualBreakMinutes);
 
-  /// Extra break duration beyond 45 minutes
-  Duration get extraBreakDuration => Duration(minutes: extraBreakMinutes);
+  /// Daily break deduction duration under the `45m paid break + 15m grace` policy.
+  Duration get deductibleBreakDuration =>
+      AttendanceRules.calculateDeductibleBreak(totalBreakDuration);
+
+  /// Extra break penalty minutes — always 0 under the fixed 45-minute policy.
+  int get extraBreakMinutes => 0;
+
+  /// Extra break penalty duration — always zero under the fixed 45-minute policy.
+  Duration get extraBreakDuration => Duration.zero;
 
   /// Overtime duration worked after 07:00 PM.
   /// Always [Duration.zero] for automatic (Forgot Checkout) records.
@@ -232,19 +300,10 @@ class AttendanceRecord {
       return null;
     }
 
-    final rawBreaks = data['breaks'] ?? data['breakSessions'];
-    final List<BreakRecord> parsedBreaks = [];
-    if (rawBreaks is List) {
-      for (final item in rawBreaks) {
-        if (item is Map<String, dynamic>) {
-          parsedBreaks.add(BreakRecord.fromMap(item));
-        } else if (item is Map) {
-          parsedBreaks.add(
-            BreakRecord.fromMap(Map<String, dynamic>.from(item)),
-          );
-        }
-      }
-    }
+    final List<BreakRecord> parsedBreaks = AttendanceRecord.selectUniqueBreaks(
+      data['breaks'],
+      data['breakSessions'],
+    );
 
     final bool isOnBreak =
         data['isOnBreak'] == true || parsedBreaks.any((b) => b.isOngoing);
@@ -1447,6 +1506,8 @@ class AttendanceService {
       'isOnBreak': false,
       'breakMinutes': totalBreakMinutes,
       'totalBreakMinutes': totalBreakMinutes,
+      'deductibleBreakMinutes':
+          AttendanceRules.calculateDeductibleBreakMinutes(totalBreakMinutes),
       'extraTimeMinutes': overtime.inMinutes,
       'overtimeMinutes': overtime.inMinutes,
       'extraTime': overtimeStr,

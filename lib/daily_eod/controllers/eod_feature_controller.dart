@@ -7,7 +7,6 @@ import '../../core/controllers/eod_controller.dart';
 import '../../core/services/attendance_service.dart';
 import '../services/eod_service.dart';
 
-/// Result returned by [EodFeatureController] actions.
 class EodActionResult {
   final bool success;
   final String? docId;
@@ -22,8 +21,6 @@ class EodActionResult {
   });
 }
 
-/// Session-scoped GetX controller coordinating Daily EOD screen state and
-/// submission/edit/delete actions while reusing [EodController] for sync.
 class EodFeatureController extends GetxController {
   final Future<String> Function()? resolveEmployeeIdOverride;
   final Future<String> Function()? resolveEmployeeNameOverride;
@@ -44,10 +41,8 @@ class EodFeatureController extends GetxController {
   final RxBool isLoadingEmployee = true.obs;
   final RxBool isSubmitting = false.obs;
   final RxnString errorMessage = RxnString();
-
   int _sessionGeneration = 0;
 
-  /// Reused singleton controller owning live EOD stream synchronization.
   EodController get syncController => EodController.instance;
 
   String? get _currentUid {
@@ -58,14 +53,12 @@ class EodFeatureController extends GetxController {
         : null;
   }
 
-  /// Resolves employee hours preserving both `hours` and legacy `hoursWorked`.
   static String resolveHours(Map<String, dynamic>? initialData) {
     final raw = initialData?['hours'] ?? initialData?['hoursWorked'];
     final clean = raw?.toString().trim() ?? '';
     return clean.isNotEmpty ? clean : '8.5 hrs';
   }
 
-  /// Initializes employee identity and ensures [EodController] sync is active.
   Future<void> initForCurrentUser() async {
     final int activeGen = ++_sessionGeneration;
     isLoadingEmployee.value = true;
@@ -89,7 +82,6 @@ class EodFeatureController extends GetxController {
     }
   }
 
-  /// Builds the Firestore ownership query filter matching legacy EOD schemas.
   Filter? buildEodFilter(String? currentUserId) {
     if (currentUserId == null || currentUserId.isEmpty) return null;
     final empId = employeeId.value;
@@ -108,8 +100,6 @@ class EodFeatureController extends GetxController {
     );
   }
 
-  /// Submits a new or edited EOD report with validation, ownership check, and
-  /// duplicate-submission prevention.
   Future<EodActionResult> submitReport({
     required String project,
     required List<String> tasks,
@@ -152,7 +142,6 @@ class EodFeatureController extends GetxController {
       );
     }
 
-    // Preserve ownership check on edits.
     if (isEdit && initialData != null && uid != null && uid.isNotEmpty) {
       final ownerUid = (initialData['userId'] ?? initialData['uid'])?.toString();
       if (ownerUid != null && ownerUid.isNotEmpty && ownerUid != uid) {
@@ -260,7 +249,6 @@ class EodFeatureController extends GetxController {
     }
   }
 
-  /// Deletes an owned EOD report from Firestore and local cache.
   Future<EodActionResult> deleteReport({
     required String docId,
     Map<String, dynamic>? reportData,
@@ -320,8 +308,6 @@ class EodFeatureController extends GetxController {
     }
   }
 
-  /// Clears feature-scoped state on logout/account switch (never disposes
-  /// global [EodController], which is cleared explicitly by `AuthController`).
   void clearSession() {
     _sessionGeneration++;
     employeeId.value = '';

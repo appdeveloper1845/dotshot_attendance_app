@@ -2,7 +2,6 @@ import 'package:get/get.dart';
 import '../../face_punch/controllers/attendance_controller.dart';
 import '../../face_punch/controllers/home_controller.dart';
 
-/// Session-scoped GetX binding registering Home and Attendance controllers.
 class HomeAttendanceBinding extends Bindings {
   @override
   void dependencies() {
@@ -21,7 +20,6 @@ class HomeAttendanceBinding extends Bindings {
     }
   }
 
-  /// Cancels attendance streams/timers and removes session controllers on logout.
   static void dispose() {
     if (Get.isRegistered<AttendanceController>()) {
       Get.find<AttendanceController>().clearSession();

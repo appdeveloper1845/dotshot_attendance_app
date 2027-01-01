@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import 'eod_card.dart';
 
 class EodSkeletonList extends StatelessWidget {

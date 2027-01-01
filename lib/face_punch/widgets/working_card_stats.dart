@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/attendance_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/attendance_rules.dart';
 
 class WorkingCardStats extends StatefulWidget {
   final String employeeId;
@@ -137,6 +138,10 @@ class _WorkingCardStatsState extends State<WorkingCardStats> {
               }
 
               if (rec != null && rec.isCheckedIn) {
+                if (rec.isForgotCheckout) {
+                  // Exclude unverified auto-checkout duration from verified month hours.
+                  continue;
+                }
                 final statusLower = rec.status.toLowerCase();
                 final isHalf = statusLower.contains('half');
                 if (isHalf) {
@@ -187,9 +192,10 @@ class _WorkingCardStatsState extends State<WorkingCardStats> {
             final String avgHoursStr =
                 '${avgMinutes ~/ 60}h ${avgMinutes % 60}m';
 
-            final int targetHours = totalWorkingDays * 8;
-            final double progressRatio = targetHours > 0
-                ? (totalMonthMinutes / (targetHours * 60)).clamp(0.0, 1.0)
+            final int targetMinutes =
+                totalWorkingDays * AttendanceRules.standardWorkingMinutes;
+            final double progressRatio = targetMinutes > 0
+                ? (totalMonthMinutes / targetMinutes).clamp(0.0, 1.0)
                 : 0.0;
 
             return Container(
@@ -245,7 +251,7 @@ class _WorkingCardStatsState extends State<WorkingCardStats> {
                           label: 'MONTH HOURS',
                           value: monthHoursStr,
                           subtitle:
-                              '${(progressRatio * 100).toStringAsFixed(0)}% of target',
+                              '${(progressRatio * 100).toStringAsFixed(0)}% of ${AttendanceRules.expectedNetWorkingFormatted}/d',
                           accentColor: AppColors.orange,
                           icon: Icons.access_time_rounded,
                         ),

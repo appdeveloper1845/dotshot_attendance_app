@@ -4,11 +4,7 @@ class LogoutButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool isLoading;
 
-  const LogoutButton({
-    super.key,
-    required this.onTap,
-    this.isLoading = false,
-  });
+  const LogoutButton({super.key, required this.onTap, this.isLoading = false});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +31,11 @@ class LogoutButton extends StatelessWidget {
                 ),
               )
             else
-              const Icon(Icons.logout_rounded, color: Colors.redAccent, size: 20),
+              const Icon(
+                Icons.logout_rounded,
+                color: Colors.redAccent,
+                size: 20,
+              ),
             const SizedBox(width: 9),
             Text(
               isLoading ? 'Logging out...' : 'Logout',

@@ -18,7 +18,6 @@ export 'widgets/eod_card.dart';
 export 'widgets/eod_empty_state.dart';
 export 'widgets/eod_skeleton_list.dart';
 
-/// Firebase Real-time List View Page
 class UpdatePage extends StatefulWidget {
   const UpdatePage({super.key});
 
@@ -243,11 +242,9 @@ class _UpdatePageState extends State<UpdatePage> {
                             ),
                           );
                         }
-
                         final docs = List<QueryDocumentSnapshot>.from(
                           snapshot.data?.docs ?? [],
                         );
-
                         if (docs.isEmpty) {
                           return LayoutBuilder(
                             builder: (context, constraints) => SingleChildScrollView(
@@ -263,8 +260,6 @@ class _UpdatePageState extends State<UpdatePage> {
                             ),
                           );
                         }
-
-                        // Sort user reports: newest date first, then newest timestamp
                         docs.sort((a, b) {
                           final dataA = a.data() as Map<String, dynamic>;
                           final dataB = b.data() as Map<String, dynamic>;
@@ -287,7 +282,6 @@ class _UpdatePageState extends State<UpdatePage> {
                               0;
                           return timeB.compareTo(timeA);
                         });
-
                         return ListView.builder(
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),

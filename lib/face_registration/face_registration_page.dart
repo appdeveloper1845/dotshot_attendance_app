@@ -17,7 +17,6 @@ import '../navigation_bar/navigation_bar_page.dart';
 import 'dialogs/face_registration_dialogs.dart';
 import 'widgets/face_registration_camera_view.dart';
 import 'widgets/face_registration_form.dart';
-
 export 'dialogs/face_registration_dialogs.dart';
 export 'widgets/face_registration_camera_view.dart';
 export 'widgets/face_registration_form.dart';

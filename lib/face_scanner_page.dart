@@ -12,7 +12,6 @@ import 'core/services/liveness_service.dart';
 import 'core/services/mobile_face_embedding_service.dart';
 import 'face_punch/face_punch_page.dart';
 
-/// Structured biometric scan result returned by FaceScannerPage
 class FaceScanResult {
   final bool verified;
   final double matchPercentage;
@@ -30,9 +29,6 @@ class FaceScanResult {
 class FaceScannerPage extends StatefulWidget {
   final bool isCheckIn;
   final String? employeeId;
-
-  /// Retained for API compatibility, but biometrics are strictly
-  /// loaded from the currently authenticated Firebase Auth UID.
   final List<double>? registeredEmbedding;
 
   const FaceScannerPage({
@@ -52,37 +48,29 @@ class _FaceScannerPageState extends State<FaceScannerPage>
   CameraDescription? _selectedCamera;
   late final FaceDetector _faceDetector;
   late final AnimationController _scannerAnimationController;
-
   final AttendanceService _attendanceService = AttendanceService.instance;
-
   bool _cameraReady = false;
   bool _isProcessingFrame = false;
   bool _verified = false;
   bool _isDisposed = false;
   bool _loadingRegisteredFace = true;
   bool _returningResult = false;
-
   double _progress = 0.15;
   double _currentMatchScore = 0.0;
   String _matchFeedback = 'Loading registered face...';
   Timer? _progressTimer;
-
   final BlinkLivenessTracker _livenessTracker = BlinkLivenessTracker();
   int _consecutiveMatchFrames = 0;
   static const int _requiredConsecutiveFrames = 3;
-
-  /// Registered face embedding loaded strictly for the currently authenticated Firebase account.
   List<double>? _currentUserRegisteredEmbedding;
 
   @override
   void initState() {
     super.initState();
-
     _scannerAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat();
-
     _faceDetector = FaceDetector(
       options: FaceDetectorOptions(
         performanceMode: FaceDetectorMode.accurate,
@@ -92,20 +80,13 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         minFaceSize: 0.15,
       ),
     );
-
     _initialize();
   }
-
-  // ===========================================================================
-  // INITIALIZATION
-  // ===========================================================================
 
   Future<void> _initialize() async {
     await FaceRecognitionService.instance.initializeModel();
     await _loadCurrentUserFace();
-
     if (_isDisposed || !mounted) return;
-
     if (_currentUserRegisteredEmbedding == null ||
         _currentUserRegisteredEmbedding!.isEmpty) {
       setState(() {
@@ -120,19 +101,15 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       _loadingRegisteredFace = false;
       _matchFeedback = 'Align your face inside the scanner...';
     });
-
     await _initializeCamera();
   }
 
-  /// Strictly load registered embedding from users/{FirebaseAuth.currentUser.uid}
   Future<void> _loadCurrentUserFace() async {
     if (_isDisposed) return;
 
     try {
       final embedding = await _attendanceService.getRegisteredFaceEmbedding();
-
       if (_isDisposed || !mounted) return;
-
       if (embedding == null ||
           !FaceRecognitionService.isValidEmbedding(embedding)) {
         final version = await _attendanceService.getRegisteredFaceModelVersion();
@@ -155,9 +132,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       );
     } catch (e) {
       debugPrint('Error loading current user registered face: $e');
-
       if (!mounted || _isDisposed) return;
-
       setState(() {
         _currentUserRegisteredEmbedding = null;
         _loadingRegisteredFace = false;
@@ -166,13 +141,8 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     }
   }
 
-  // ===========================================================================
-  // CAMERA INITIALIZATION
-  // ===========================================================================
-
   Future<void> _initializeCamera() async {
     if (_isDisposed) return;
-
     try {
       if (cameras.isEmpty) {
         cameras = await availableCameras();
@@ -201,30 +171,23 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       orElse: () => cameras.first,
     );
     _selectedCamera = frontCamera;
-
     final controller = CameraController(
       frontCamera,
       ResolutionPreset.medium,
       enableAudio: false,
       imageFormatGroup: ImageFormatGroup.nv21,
     );
-
     _cameraController = controller;
-
     try {
       await controller.initialize();
-
       if (!mounted || _isDisposed) {
         await controller.dispose();
         return;
       }
-
       setState(() {
         _cameraReady = true;
       });
-
       _startProgressAnimation();
-
       await controller.startImageStream(_processCameraImage);
     } catch (e) {
       debugPrint('Camera initialize error: $e');
@@ -234,10 +197,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     }
   }
 
-  // ===========================================================================
-  // PROGRESS ANIMATION
-  // ===========================================================================
-
   void _startProgressAnimation() {
     _progressTimer?.cancel();
     _progressTimer = Timer.periodic(const Duration(milliseconds: 150), (timer) {
@@ -245,7 +204,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         timer.cancel();
         return;
       }
-
       setState(() {
         if (_progress < 0.92) {
           _progress += 0.025;
@@ -256,12 +214,7 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     });
   }
 
-  // ===========================================================================
-  // FRAME PROCESSING
-  // ===========================================================================
-
   Future<void> _processCameraImage(CameraImage image) async {
-    // Prevent simultaneous frame-processing calls
     if (_isProcessingFrame ||
         _verified ||
         _isDisposed ||
@@ -269,26 +222,20 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         _currentUserRegisteredEmbedding == null) {
       return;
     }
-
     _isProcessingFrame = true;
-
     try {
       final bytes = _concatenatePlanes(image);
-
       final camera = _selectedCamera ??
           cameras.firstWhere(
             (cam) => cam.lensDirection == CameraLensDirection.front,
             orElse: () => cameras.first,
           );
-
       final rotation =
           InputImageRotationValue.fromRawValue(camera.sensorOrientation) ??
           InputImageRotation.rotation0deg;
-
       final format =
           InputImageFormatValue.fromRawValue(image.format.raw) ??
           InputImageFormat.nv21;
-
       final inputImage = InputImage.fromBytes(
         bytes: bytes,
         metadata: InputImageMetadata(
@@ -298,16 +245,10 @@ class _FaceScannerPageState extends State<FaceScannerPage>
           bytesPerRow: image.planes.first.bytesPerRow,
         ),
       );
-
       final faces = await _faceDetector.processImage(inputImage);
-
       if (_isDisposed || !mounted || _verified) {
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 1: NO FACE DETECTED
-      // -----------------------------------------------------------------------
       if (faces.isEmpty) {
         _livenessTracker.reset();
         _updateScannerState(
@@ -317,10 +258,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 2: MULTIPLE FACES DETECTED
-      // -----------------------------------------------------------------------
       if (faces.length > 1) {
         _livenessTracker.reset();
         _updateScannerState(
@@ -330,14 +267,9 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 3: EXACTLY ONE FACE DETECTED - CHECK MINIMUM SIZE
-      // -----------------------------------------------------------------------
       final face = faces.first;
       final bool faceGoodSize =
           face.boundingBox.width >= 80 && face.boundingBox.height >= 80;
-
       if (!faceGoodSize) {
         _updateScannerState(
           consecutiveFrames: 0,
@@ -345,10 +277,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 3: CHECK POSE AND HEAD ANGLE
-      // -----------------------------------------------------------------------
       if (!LivenessService.instance.isFrontalPose(
         face,
         maxAngle: FaceRecognitionConfig.maxHeadEulerAngle,
@@ -359,7 +287,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
       final registeredEmbedding = _currentUserRegisteredEmbedding;
       if (registeredEmbedding == null || registeredEmbedding.isEmpty) {
         _updateScannerState(
@@ -369,10 +296,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 3B: ACTIVE BLINK LIVENESS CHECK (open -> closed -> open)
-      // -----------------------------------------------------------------------
       if (!_livenessTracker.isPassed) {
         final passed = _livenessTracker.update(
           leftEyeOpenProbability: face.leftEyeOpenProbability,
@@ -387,10 +310,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
           return;
         }
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 4: GENERATE MOBILEFACENET EMBEDDING
-      // -----------------------------------------------------------------------
       if (!FaceRecognitionService.instance.isModelReady) {
         _updateScannerState(
           score: 0.0,
@@ -400,14 +319,12 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
       final scannedEmbedding = FaceRecognitionService.instance.generateEmbeddingFromCamera(
         cameraImage: image,
         face: face,
         sensorOrientation: camera.sensorOrientation,
         isFrontCamera: camera.lensDirection == CameraLensDirection.front,
       );
-
       if (!FaceRecognitionService.isValidEmbedding(scannedEmbedding)) {
         _updateScannerState(
           score: 0.0,
@@ -416,7 +333,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
       if (scannedEmbedding.length != registeredEmbedding.length) {
         _updateScannerState(
           score: 0.0,
@@ -425,17 +341,11 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         );
         return;
       }
-
-      // -----------------------------------------------------------------------
-      // RULE 5: CENTRALIZED FACE COMPARISON (Threshold >= 60%)
-      // -----------------------------------------------------------------------
       final match = FaceRecognitionService.compareEmbeddings(
         scannedEmbedding,
         registeredEmbedding,
       );
-
       if (_isDisposed || !mounted) return;
-
       setState(() {
         _currentMatchScore = match.matchPercentage;
         _matchFeedback = match.isMatch
@@ -443,16 +353,12 @@ class _FaceScannerPageState extends State<FaceScannerPage>
             : 'Face does not match the registered face.';
       });
 
-      // -----------------------------------------------------------------------
-      // RULE 6: MULTI-FRAME VERIFICATION (3 Consecutive Frames)
-      // -----------------------------------------------------------------------
       if (match.isMatch) {
         _consecutiveMatchFrames++;
         if (_consecutiveMatchFrames >= _requiredConsecutiveFrames) {
           await _verifyFace(match.matchPercentage, scannedEmbedding);
         }
       } else {
-        // Any mismatch immediately resets the consecutive match counter
         _consecutiveMatchFrames = 0;
       }
     } catch (e) {
@@ -464,17 +370,12 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     }
   }
 
-  // ===========================================================================
-  // UPDATE SCANNER STATE HELPER
-  // ===========================================================================
-
   void _updateScannerState({
     double? score,
     int? consecutiveFrames,
     required String feedback,
   }) {
     if (!mounted || _isDisposed || _verified) return;
-
     setState(() {
       if (score != null) {
         _currentMatchScore = score;
@@ -486,21 +387,14 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     });
   }
 
-  // ===========================================================================
-  // VERIFICATION COMPLETION
-  // ===========================================================================
-
   Future<void> _verifyFace(double matchScore, List<double> embedding) async {
     if (_verified || _isDisposed || _returningResult) {
       return;
     }
-
     _verified = true;
     _returningResult = true;
-
     _progressTimer?.cancel();
     _progressTimer = null;
-
     try {
       final controller = _cameraController;
       if (controller != null &&
@@ -511,19 +405,14 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     } catch (e) {
       debugPrint('Error stopping camera stream: $e');
     }
-
     if (!mounted || _isDisposed) return;
-
     setState(() {
       _progress = 1.0;
       _currentMatchScore = matchScore;
       _matchFeedback = 'Face verified successfully.';
     });
-
     await Future.delayed(const Duration(milliseconds: 700));
-
     if (!mounted || _isDisposed) return;
-
     final result = FaceScanResult(
       verified: true,
       matchPercentage: matchScore,
@@ -531,13 +420,8 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       message:
           'Face verified successfully (${matchScore.toStringAsFixed(1)}% match).',
     );
-
     Navigator.pop(context, result);
   }
-
-  // ===========================================================================
-  // IMAGE BYTES EXTRACTION
-  // ===========================================================================
 
   Uint8List _concatenatePlanes(CameraImage image) {
     final WriteBuffer allBytes = WriteBuffer();
@@ -559,22 +443,14 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     );
   }
 
-  // ===========================================================================
-  // CLEAN DISPOSAL
-  // ===========================================================================
-
   @override
   void dispose() {
     _isDisposed = true;
-
     _progressTimer?.cancel();
     _progressTimer = null;
-
     _scannerAnimationController.dispose();
-
     final controller = _cameraController;
     _cameraController = null;
-
     if (controller != null) {
       try {
         if (controller.value.isStreamingImages) {
@@ -583,26 +459,19 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       } catch (e) {
         debugPrint('Error stopping stream in dispose: $e');
       }
-
       try {
         controller.dispose();
       } catch (e) {
         debugPrint('Error disposing controller in dispose: $e');
       }
     }
-
     try {
       _faceDetector.close();
     } catch (e) {
       debugPrint('Error closing face detector: $e');
     }
-
     super.dispose();
   }
-
-  // ===========================================================================
-  // BUILD UI - REDESIGNED BIOMETRIC SCANNER (MATCHING REFERENCE DESIGN)
-  // ===========================================================================
 
   @override
   Widget build(BuildContext context) {
@@ -614,7 +483,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
       backgroundColor: const Color(0xFF05080C),
       body: Stack(
         children: [
-          // 1. TOP-RIGHT AMBIENT NEON ORANGE FLARE
           Positioned(
             top: -40,
             right: -40,
@@ -633,7 +501,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
             ),
           ),
 
-          // 2. BOTTOM-LEFT AMBIENT NEON ORANGE FLARE
           Positioned(
             bottom: -50,
             left: -50,
@@ -652,16 +519,11 @@ class _FaceScannerPageState extends State<FaceScannerPage>
             ),
           ),
 
-          // 3. MAIN FOREGROUND INTERFACE
           SafeArea(
             child: Column(
               children: [
-                // 1. TOP HEADER
                 _buildHeader(context),
-
                 const Spacer(flex: 1),
-
-                // 2. SCANNING FRAME WITH CIRCULAR APERTURE
                 if (!_loadingRegisteredFace)
                   _verified
                       ? VerifiedFaceCard(
@@ -675,34 +537,20 @@ class _FaceScannerPageState extends State<FaceScannerPage>
                           statusColor: statusColor,
                           animation: _scannerAnimationController,
                         ),
-
                 const SizedBox(height: 14),
-
-                // 3. BIOMETRIC STATUS PILL
                 _buildBiometricPill(statusColor),
-
                 const SizedBox(height: 16),
-
-                // 4. THREE SCANNING FEATURE INDICATORS (Secure, Accurate, Fast)
                 _buildFeatureIndicators(),
-
                 const Spacer(flex: 2),
-
-                // 5. STATUS / INSTRUCTION CARD
                 _buildStatusCard(statusColor),
-
                 const SizedBox(height: 12),
               ],
             ),
           ),
-
-          // LOADING REGISTERED FACE INDICATOR
           if (_loadingRegisteredFace)
             const Center(
               child: CircularProgressIndicator(color: Color(0xFFFF6A00)),
             ),
-
-          // SKELETON LOADER BEFORE CAMERA IS READY
           if (!_cameraReady && !_loadingRegisteredFace)
             Skeletonizer(
               enabled: true,
@@ -723,15 +571,11 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // HEADER
-  // ---------------------------------------------------------------------------
   Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: Row(
         children: [
-          // Back button at top-left
           GestureDetector(
             onTap: () {
               if (_returningResult) return;
@@ -763,8 +607,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
             ),
           ),
           const SizedBox(width: 14),
-
-          // Title & Subtitle
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -808,8 +650,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
               ],
             ),
           ),
-
-          // Top-right Live Indicator
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
@@ -855,9 +695,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // BIOMETRIC FEED PILL
-  // ---------------------------------------------------------------------------
   Widget _buildBiometricPill(Color statusColor) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
@@ -899,9 +736,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // THREE SCANNING FEATURES
-  // ---------------------------------------------------------------------------
   Widget _buildFeatureIndicators() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -972,9 +806,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // STATUS / INSTRUCTION CARD
-  // ---------------------------------------------------------------------------
   Widget _buildStatusCard(Color statusColor) {
     final String titleText;
     final String subtitleText;
@@ -1025,7 +856,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
         children: [
           Row(
             children: [
-              // Face / verification icon container
               Container(
                 width: 48,
                 height: 48,
@@ -1048,8 +878,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
                 ),
               ),
               const SizedBox(width: 14),
-
-              // Title and dynamic subtitle message
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1082,8 +910,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
               ),
             ],
           ),
-
-          // Slim glowing biometric progress bar
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -1130,10 +956,6 @@ class _FaceScannerPageState extends State<FaceScannerPage>
   }
 }
 
-// =============================================================================
-// FUTURISTIC BIOMETRIC SCANNER FRAME & CIRCULAR APERTURE
-// =============================================================================
-
 class FaceScannerFrame extends StatelessWidget {
   final CameraController? cameraController;
   final bool cameraReady;
@@ -1161,7 +983,6 @@ class FaceScannerFrame extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // 1. CIRCULAR LIVE CAMERA PREVIEW FEED
           if (cameraReady && cameraController != null)
             ClipOval(
               child: SizedBox(
@@ -1189,7 +1010,6 @@ class FaceScannerFrame extends StatelessWidget {
               ),
             ),
 
-          // 2. CONCENTRIC BIOMETRIC RETICLE, ARCS, SCANLINE & CORNER BRACKETS
           AnimatedBuilder(
             animation: animation,
             builder: (context, _) {
@@ -1232,33 +1052,24 @@ class BiometricScannerPainter extends CustomPainter {
     final innerRadius = circleDiameter / 2;
     final midRadius = innerRadius + 14.0;
     final outerRadius = midRadius + 14.0;
-
-    // -------------------------------------------------------------------------
-    // 1. FOUR GLOWING CORNER BRACKETS
-    // -------------------------------------------------------------------------
     const double bracketLength = 34.0;
     const double cornerRadius = 16.0;
     const double strokeWidth = 3.5;
-
     final glowPaint = Paint()
       ..color = color.withValues(alpha: 0.40)
       ..strokeWidth = strokeWidth + 3.0
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
-
     final bracketPaint = Paint()
       ..color = color
       ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
-
     void drawCorner(Path path) {
       canvas.drawPath(path, glowPaint);
       canvas.drawPath(path, bracketPaint);
     }
-
-    // Top-Left
     final tlPath = Path()
       ..moveTo(0, bracketLength)
       ..lineTo(0, cornerRadius)
@@ -1268,8 +1079,6 @@ class BiometricScannerPainter extends CustomPainter {
       )
       ..lineTo(bracketLength, 0);
     drawCorner(tlPath);
-
-    // Top-Right
     final trPath = Path()
       ..moveTo(size.width - bracketLength, 0)
       ..lineTo(size.width - cornerRadius, 0)
@@ -1279,8 +1088,6 @@ class BiometricScannerPainter extends CustomPainter {
       )
       ..lineTo(size.width, bracketLength);
     drawCorner(trPath);
-
-    // Bottom-Left
     final blPath = Path()
       ..moveTo(0, size.height - bracketLength)
       ..lineTo(0, size.height - cornerRadius)
@@ -1290,8 +1097,6 @@ class BiometricScannerPainter extends CustomPainter {
       )
       ..lineTo(bracketLength, size.height);
     drawCorner(blPath);
-
-    // Bottom-Right
     final brPath = Path()
       ..moveTo(size.width - bracketLength, size.height)
       ..lineTo(size.width - cornerRadius, size.height)
@@ -1302,17 +1107,12 @@ class BiometricScannerPainter extends CustomPainter {
       ..lineTo(size.width, size.height - bracketLength);
     drawCorner(brPath);
 
-    // -------------------------------------------------------------------------
-    // 2. CONCENTRIC BIOMETRIC RETICLE
-    // -------------------------------------------------------------------------
-    // Outer Thin Ring
     final outerRingPaint = Paint()
       ..color = color.withValues(alpha: 0.22)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(center, outerRadius, outerRingPaint);
 
-    // Radial Tick Marks (36 ticks = every 10 degrees)
     for (int i = 0; i < 36; i++) {
       final angle = (i * 10) * (math.pi / 180);
       final isCardinal = i % 9 == 0;
@@ -1320,7 +1120,6 @@ class BiometricScannerPainter extends CustomPainter {
       final tickLength = isCardinal ? 8.5 : (isMajor ? 5.0 : 3.0);
       final tickAlpha = isCardinal ? 0.70 : (isMajor ? 0.40 : 0.20);
       final tickWidth = isCardinal ? 1.5 : (isMajor ? 1.0 : 0.8);
-
       final p1 = Offset(
         center.dx + (outerRadius - tickLength) * math.cos(angle),
         center.dy + (outerRadius - tickLength) * math.sin(angle),
@@ -1329,7 +1128,6 @@ class BiometricScannerPainter extends CustomPainter {
         center.dx + outerRadius * math.cos(angle),
         center.dy + outerRadius * math.sin(angle),
       );
-
       final tickPaint = Paint()
         ..color = color.withValues(alpha: tickAlpha)
         ..strokeWidth = tickWidth
@@ -1337,54 +1135,40 @@ class BiometricScannerPainter extends CustomPainter {
       canvas.drawLine(p1, p2, tickPaint);
     }
 
-    // Mid Track
     final midTrackPaint = Paint()
       ..color = color.withValues(alpha: 0.15)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(center, midRadius, midTrackPaint);
-
-    // Rotating Glowing Neon Arcs
     final rotationAngle = animationValue * 2 * math.pi;
     final arcRect = Rect.fromCircle(center: center, radius: midRadius);
     const arcSweep = math.pi * 0.38;
-
     final arcGlowPaint = Paint()
       ..color = color.withValues(alpha: 0.50)
       ..strokeWidth = 5.0
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
-
     final arcPaint = Paint()
       ..color = color
       ..strokeWidth = 3.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
-
-    // Arc 1
     canvas.drawArc(arcRect, rotationAngle, arcSweep, false, arcGlowPaint);
     canvas.drawArc(arcRect, rotationAngle, arcSweep, false, arcPaint);
-
-    // Arc 2 (opposite side)
     canvas.drawArc(arcRect, rotationAngle + math.pi, arcSweep, false, arcGlowPaint);
     canvas.drawArc(arcRect, rotationAngle + math.pi, arcSweep, false, arcPaint);
-
-    // Inner Glowing Ring framing the camera aperture
     final innerRingGlow = Paint()
       ..color = color.withValues(alpha: 0.35)
       ..strokeWidth = 4.0
       ..style = PaintingStyle.stroke
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0);
     canvas.drawCircle(center, innerRadius, innerRingGlow);
-
     final innerRingPaint = Paint()
       ..color = color
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(center, innerRadius, innerRingPaint);
-
-    // Center Crosshair '+'
     final crossPaint = Paint()
       ..color = color.withValues(alpha: 0.75)
       ..strokeWidth = 2.0
@@ -1401,16 +1185,12 @@ class BiometricScannerPainter extends CustomPainter {
       crossPaint,
     );
 
-    // -------------------------------------------------------------------------
-    // 3. LASER SCANLINE SWEEP
-    // -------------------------------------------------------------------------
     if (!isVerified) {
       final scanProgress = 0.5 - 0.5 * math.cos(animationValue * 2 * math.pi);
       final scanY = (center.dy - innerRadius) + (innerRadius * 2) * scanProgress;
       final scanWidth = innerRadius * 1.8;
       final startX = center.dx - scanWidth / 2;
       final endX = center.dx + scanWidth / 2;
-
       final laserPaint = Paint()
         ..shader = LinearGradient(
           colors: [
@@ -1420,9 +1200,7 @@ class BiometricScannerPainter extends CustomPainter {
           ],
         ).createShader(Rect.fromLTRB(startX, scanY - 1, endX, scanY + 1))
         ..strokeWidth = 2.0;
-
       canvas.drawLine(Offset(startX, scanY), Offset(endX, scanY), laserPaint);
-
       final laserGlowPaint = Paint()
         ..shader = LinearGradient(
           colors: [
@@ -1433,7 +1211,6 @@ class BiometricScannerPainter extends CustomPainter {
         ).createShader(Rect.fromLTRB(startX, scanY - 4, endX, scanY + 4))
         ..strokeWidth = 6.0
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
-
       canvas.drawLine(Offset(startX, scanY), Offset(endX, scanY), laserGlowPaint);
     }
   }
@@ -1446,10 +1223,6 @@ class BiometricScannerPainter extends CustomPainter {
         oldDelegate.isVerified != isVerified;
   }
 }
-
-// =============================================================================
-// VERIFIED FACE CARD
-// =============================================================================
 
 class VerifiedFaceCard extends StatelessWidget {
   final double matchScore;
@@ -1477,7 +1250,6 @@ class VerifiedFaceCard extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Circular camera preview
           if (cameraReady && cameraController != null)
             ClipOval(
               child: SizedBox(
@@ -1496,7 +1268,6 @@ class VerifiedFaceCard extends StatelessWidget {
               ),
             ),
 
-          // Green success overlay tint
           Container(
             width: circleDiameter,
             height: circleDiameter,
@@ -1506,7 +1277,6 @@ class VerifiedFaceCard extends StatelessWidget {
             ),
           ),
 
-          // Reticle in green
           CustomPaint(
             size: Size(frameWidth, frameHeight),
             painter: BiometricScannerPainter(
@@ -1517,7 +1287,6 @@ class VerifiedFaceCard extends StatelessWidget {
             ),
           ),
 
-          // Glowing checkmark pill
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             decoration: BoxDecoration(

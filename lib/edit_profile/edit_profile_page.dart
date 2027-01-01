@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import '../common_widget/app_date_scroll_picker.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/app_theme.dart';
@@ -20,7 +19,6 @@ import '../services/notification_service.dart';
 import 'sheets/image_source_bottom_sheet.dart';
 import 'widgets/profile_avatar_selector.dart';
 import 'widgets/profile_form_fields.dart';
-
 export 'sheets/image_source_bottom_sheet.dart';
 export 'widgets/profile_avatar_selector.dart';
 export 'widgets/profile_form_fields.dart';
@@ -123,7 +121,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
-  // ---------------- FIRESTORE SE DATA LOAD KARNA ----------------
   Future<void> _loadProfile() async {
     try {
       final currentUser = user;
@@ -137,12 +134,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
         return;
       }
 
-      // Default Auth values
       _nameController.text = currentUser.displayName ?? '';
       _emailController.text = currentUser.email ?? '';
       _phoneController.text = currentUser.phoneNumber ?? '';
 
-      // Firestore document fetch karein
       DocumentSnapshot<Map<String, dynamic>>? snapshot =
           await FirebaseFirestore.instance
               .collection('users')
@@ -153,7 +148,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       if (snapshot.exists && snapshot.data() != null) {
         data = snapshot.data()!;
       } else {
-        // Fallback: Query by uid or email
         final queryByUid = await FirebaseFirestore.instance
             .collection('users')
             .where('uid', isEqualTo: currentUser.uid)
@@ -185,7 +179,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
 
       if (data.isNotEmpty) {
-        // Username
         final String firestoreName = (data['Username'] ??
                 data['username'] ??
                 data['name'] ??
@@ -200,7 +193,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _nameController.text = firestoreName;
         }
 
-        // Email
         final String firestoreEmail = (data['EmailAddress'] ??
                 data['emailAddress'] ??
                 data['email'] ??
@@ -213,7 +205,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _emailController.text = firestoreEmail;
         }
 
-        // Mobile
         final String firestoreMobile = (data['MobileNumber'] ??
                 data['mobileNumber'] ??
                 data['mobile'] ??
@@ -227,7 +218,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _phoneController.text = firestoreMobile;
         }
 
-        // Department
         final String firestoreDepartment = (data['Department'] ??
                 data['department'] ??
                 data['dept'])
@@ -241,7 +231,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _selectedDepartment = firestoreDepartment;
         }
 
-        // Designation (do not fall back to authorization 'role' field)
         final String firestoreDesignation = (data['Designation'] ??
                 data['designation'] ??
                 data['position'] ??
@@ -256,7 +245,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           _selectedDesignation = firestoreDesignation;
         }
 
-        // Joining Date Load Logic
         final dynamic rawJoiningDate = data['joiningDate'] ??
             data['JoiningDate'] ??
             data['joining_date'] ??
@@ -280,7 +268,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           }
         }
 
-        // Birthday Load Logic
         final dynamic rawBirthday = data['birthday'] ??
             data['Birthday'] ??
             data['dateOfBirth'] ??
@@ -304,7 +291,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           }
         }
 
-        // Profile Photo URL
         final String? firestorePhotoUrl = (data['photoUrl'] ??
                 data['photoURL'] ??
                 data['profileImage'] ??
@@ -339,8 +325,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     }
   }
-
-  // ---------------- FIRESTORE ME DATA SAVE KARNA ----------------
+ 
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -367,10 +352,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
       final String name = _nameController.text.trim();
       final String email = _emailController.text.trim();
       final String mobile = _phoneController.text.trim();
-
       String? photoUrlToSave = _currentPhotoUrl;
 
-      // Agar user ne nayi photo select ki hai to upload / save karein
       if (_selectedImage != null) {
         final bytes = await _selectedImage!.readAsBytes();
         if (!isActiveSession()) return;
@@ -387,8 +370,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           return;
         }
 
-        // Storage path profile_images/{uid}.jpg strictly stores JPEG bytes
-        // matching ImageCropper's ImageCompressFormat.jpg output.
         final detectedMime = ProfileController.detectImageMimeType(bytes);
         if (detectedMime != 'image/jpeg') {
           if (mounted) {
@@ -403,7 +384,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         bool uploadedToStorage = false;
         String? candidatePhotoUrl;
 
-        // 1. Upload via default Firebase Storage instance
         try {
           final defaultRef = FirebaseStorage.instance
               .ref()
@@ -423,7 +403,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           debugPrint('Firebase Storage upload failed: $e1');
         }
 
-        // 2. Fallback: small Base64 image only if well under Firestore 1 MiB doc limit
         if (!uploadedToStorage) {
           if (!isActiveSession()) return;
           final inlineUri = ProfileController.buildInlineAvatarDataUri(
@@ -443,7 +422,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
           }
         }
 
-        // Only replace the existing avatar URL when upload/fallback succeeded.
         if (candidatePhotoUrl != null && candidatePhotoUrl.isNotEmpty) {
           photoUrlToSave = candidatePhotoUrl;
           _currentPhotoUrl = photoUrlToSave;
@@ -487,7 +465,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
       }
 
-      // Enforce client-side ownership check and strip protected identity fields
       if (!ProfileController.canEditProfile(
         targetUid: targetUid,
         currentUid: FirebaseAuth.instance.currentUser?.uid,
@@ -496,7 +473,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
       final safeUpdateData = ProfileController.stripProtectedFields(updateData);
 
-      // Firebase Firestore me data save karein
       await FirebaseFirestore.instance
           .collection('users')
           .doc(targetUid)
@@ -504,7 +480,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       if (!isActiveSession()) return;
 
-      // Auth display name aur photo URL update karein
       await currentUser.updateDisplayName(name);
       if (!isActiveSession()) return;
       if (photoUrlToSave != null && photoUrlToSave.startsWith('http')) {
@@ -513,7 +488,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
       if (!mounted || !isActiveSession()) return;
 
-      // Trigger profile update notification
       NotificationService.instance.showProfileUpdatedNotification();
 
       UIHelpers.showSuccessSnackBar(context, 'Profile updated successfully!');

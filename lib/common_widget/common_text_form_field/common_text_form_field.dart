@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_text_field.dart';
 
-/// Legacy bridge for CommonTextFormField delegating to AppTextField.
 class CommonTextFormField {
   static const Color primaryOrange = AppColors.primary;
   static const Color inputFillColor = AppColors.inputFill;

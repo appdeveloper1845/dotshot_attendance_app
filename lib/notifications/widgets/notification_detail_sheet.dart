@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../models/notification_model.dart';
 
 void showNotificationDetailSheet(BuildContext context, NotificationModel item) {
-  // Mark as read immediately when viewed
   if (!item.isRead) {
     NotificationService.instance.markAsRead(item.id);
   }
@@ -153,7 +151,6 @@ void showNotificationDetailSheet(BuildContext context, NotificationModel item) {
                       child: ElevatedButton(
                         onPressed: () {
                           Navigator.pop(sheetContext);
-                          // Pop the NotificationsPage as well and switch tab
                           Navigator.of(context).maybePop();
                           NotificationService.instance.navigateToTab(targetTab);
                         },

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../common_widget/app_avatar.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/app_button.dart';

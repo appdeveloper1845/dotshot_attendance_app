@@ -22,10 +22,6 @@ import '../bindings/splash_binding.dart';
 import '../middleware/auth_middleware.dart';
 import 'app_routes.dart';
 
-/// Centralized GetX route table for the Dot Shot Employee application.
-///
-/// Existing `Navigator` pushes continue working unchanged during Stage 1;
-/// feature modules migrate to named navigation in Stages 2–6.
 class AppPages {
   AppPages._();
 

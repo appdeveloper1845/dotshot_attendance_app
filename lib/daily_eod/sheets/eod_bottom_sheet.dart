@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../services/notification_service.dart';
@@ -38,7 +37,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
   late final TextEditingController _tomorrowController;
   final List<TextEditingController> _taskControllers = [];
   bool _isLoading = false;
-
   bool get _isEdit => widget.docId != null;
 
   @override
@@ -133,7 +131,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
       final targetDate =
           result.reportData?['date']?.toString() ?? widget.initialData?['date']?.toString();
 
-      // Safe notification trigger only after successful write
       if (_isEdit) {
         NotificationService.instance.showEodUpdatedNotification(
           project: project,
@@ -300,7 +297,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       ],
                     ),
                   ),
-                  // CLOSE
                   GestureDetector(
                     onTap: () => Navigator.pop(context),
                     child: Container(
@@ -410,7 +406,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       maxLines: 3,
                     ),
                     const SizedBox(height: 22),
-                    // TOMORROW PLAN FIELD
                     _buildSectionTitle(
                       icon: Icons.event_note_rounded,
                       title: 'Plan for Tomorrow',
@@ -424,7 +419,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       maxLines: 3,
                     ),
                     const SizedBox(height: 25),
-                    // SUBMIT BUTTON
                     GestureDetector(
                       onTap: _isLoading ? null : _submitEodReport,
                       child: Container(
@@ -482,7 +476,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
                       ),
                     ),
                     const SizedBox(height: 11),
-                    // FOOTER
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -521,7 +514,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
     String? subtitle,
   }) {
     final colors = context.appColors;
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -617,7 +609,6 @@ class _EodBottomSheetState extends State<EodBottomSheet> {
     required VoidCallback onDelete,
   }) {
     final colors = context.appColors;
-
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(7),

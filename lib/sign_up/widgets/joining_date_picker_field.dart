@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../core/utils/validators.dart';
 import '../../core/widgets/app_text_field.dart';
 

@@ -5,7 +5,6 @@ import '../../app/routes/app_routes.dart';
 import '../../core/models/app_control_config.dart';
 import '../../core/services/remote_control_service.dart';
 
-/// Determines the startup destination without performing widget rendering.
 enum SplashDestination {
   disabled,
   maintenance,
@@ -41,7 +40,6 @@ class SplashResolution {
   }
 }
 
-/// Manages splash startup checks and safe single-shot route resolution.
 class SplashController extends GetxController {
   final Future<AppControlConfig?> Function()? fetchConfigOverride;
   final Future<String> Function()? getVersionOverride;
@@ -74,7 +72,6 @@ class SplashController extends GetxController {
     return FirebaseAuth.instance.currentUser != null;
   }
 
-  /// Resolves where the app should route after splash completes.
   Future<SplashResolution> resolveStartup() async {
     AppControlConfig? config;
     try {
@@ -124,14 +121,12 @@ class SplashController extends GetxController {
     );
   }
 
-  /// Guard to ensure startup redirects fire at most once (prevents loops).
   bool claimNavigation() {
     if (hasNavigated.value) return false;
     hasNavigated.value = true;
     return true;
   }
 
-  /// Re-evaluates remote control gates on retry from [AppStatusPage].
   Future<String?> resolveRetryRoute() async {
     final freshConfig = await _fetchConfig();
     if (freshConfig == null) return null;

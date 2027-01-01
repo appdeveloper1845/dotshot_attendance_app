@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-
 import '../core/core.dart';
 import 'widgets/policy_header_card.dart';
 import 'widgets/policy_section.dart';
-
 export 'widgets/policy_header_card.dart';
 export 'widgets/policy_section.dart';
 
@@ -30,11 +28,8 @@ class PrivacyPolicyPage extends StatelessWidget {
             child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Card
               const PolicyHeaderCard(),
               const SizedBox(height: 24),
-
-              // Policy Content Sections
               const PolicySection(
                 title: '1. Information We Collect',
                 content:
@@ -66,8 +61,6 @@ class PrivacyPolicyPage extends StatelessWidget {
                     'You reserve the right to review your registered profile details and request updates or deletion of biometric templates through your organization\'s administrative HR portal.',
               ),
               const SizedBox(height: 10),
-
-              // Bottom Contact Banner
               AppCard(
                 borderRadius: 16,
                 backgroundColor: AppColors.primary.withValues(alpha: 0.08),

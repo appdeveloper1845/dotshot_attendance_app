@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-
 import '../core/core.dart';
 import 'widgets/contact_option_card.dart';
 import 'widgets/faq_tile.dart';
-
 export 'widgets/contact_option_card.dart';
 export 'widgets/faq_tile.dart';
 

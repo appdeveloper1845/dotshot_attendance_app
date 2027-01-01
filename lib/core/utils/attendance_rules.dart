@@ -11,14 +11,18 @@ class AttendanceRules {
   static const int officeEndMinute = 0; // 07:00 PM
   static const int autoCheckoutHour = 22; // 10:00 PM IST (22:00)
   static const int autoCheckoutMinute = 0;
-  static const int standardWorkingMinutes = 480; // 480 Minutes (8 Hours)
-  static const int allowedBreakMinutes = 45; // 45 Minutes per day
+  static const int standardWorkingMinutes = 465; // 7h 45m expected net working hours
+  static const int officeDurationMinutes = 510; // 8h 30m gross (10:30 AM - 07:00 PM)
+  static const int allowedBreakMinutes = 45; // 45m paid break allowance
+  static const int breakGraceMinutes = 15; // 15m additional grace period
+  static const int breakGraceCapMinutes = 60; // 45m paid + 15m grace
 
   // Shift string representation
   static const String officeStartTimeFormatted = '10:30 AM';
   static const String officeEndTimeFormatted = '07:00 PM';
   static const String lateCutoffTimeFormatted = '10:45 AM';
   static const String autoCheckoutTimeFormatted = '10:00 PM';
+  static const String expectedNetWorkingFormatted = '07h 45m';
 
   // Status Constants
   static const String statusFullDay = 'FULL DAY';
@@ -188,9 +192,30 @@ class AttendanceRules {
     return statusFullDay;
   }
 
-  /// Calculates actual productive working duration:
-  /// (End/CheckOut Time - CheckIn Time) - Total Break Time.
-  /// Any extra break beyond 45 minutes is already deducted from working time.
+  /// Daily break deduction under the `45m paid break + 15m grace` policy:
+  /// - `<= 0`: `0`
+  /// - `1..45`: actual break minutes
+  /// - `46..60`: `45` (15-minute grace period)
+  /// - `> 60`: `actualBreakMinutes - 15`
+  static int calculateDeductibleBreakMinutes(int actualBreakMinutes) {
+    if (actualBreakMinutes <= 0) return 0;
+    if (actualBreakMinutes <= breakGraceCapMinutes) {
+      return actualBreakMinutes.clamp(0, allowedBreakMinutes);
+    }
+    return actualBreakMinutes - breakGraceMinutes;
+  }
+
+  /// Duration wrapper delegating to [calculateDeductibleBreakMinutes] using
+  /// floored whole minutes for exact cross-layer parity with Admin & backend.
+  static Duration calculateDeductibleBreak(Duration totalBreakDuration) {
+    if (totalBreakDuration <= Duration.zero) return Duration.zero;
+    return Duration(
+      minutes: calculateDeductibleBreakMinutes(totalBreakDuration.inMinutes),
+    );
+  }
+
+  /// Calculates net working duration using standardized minute flooring:
+  /// `max(0, floor(elapsed) - calculateDeductibleBreakMinutes(floor(breaks)))`.
   static Duration calculateWorkingDuration({
     required DateTime checkInTime,
     DateTime? checkOutTime,
@@ -200,31 +225,32 @@ class AttendanceRules {
   }) {
     final end = checkOutTime ?? now ?? DateTime.now();
     final gross = end.difference(checkInTime);
-    var allBreaks = totalBreakDuration;
+    if (gross.isNegative) return Duration.zero;
+    var allBreaks = totalBreakDuration.isNegative
+        ? Duration.zero
+        : totalBreakDuration;
     if (activeBreakStart != null) {
       final ongoingBreak = end.difference(activeBreakStart);
       if (!ongoingBreak.isNegative) {
         allBreaks += ongoingBreak;
       }
     }
-    final net = gross - allBreaks;
-    return net.isNegative ? Duration.zero : net;
+    final grossMinutes = gross.inMinutes;
+    final deductibleMinutes =
+        calculateDeductibleBreakMinutes(allBreaks.inMinutes);
+    final netMinutes = grossMinutes - deductibleMinutes;
+    return netMinutes <= 0 ? Duration.zero : Duration(minutes: netMinutes);
   }
 
-  /// Calculates extra break taken beyond allowed 45 minutes limit.
+  /// Extra-time break penalty is disabled under the fixed 45-minute daily
+  /// paid break allowance policy. Always returns [Duration.zero].
   static Duration calculateExtraBreak(Duration totalBreakDuration) {
-    const allowed = Duration(minutes: allowedBreakMinutes);
-    if (totalBreakDuration > allowed) {
-      return totalBreakDuration - allowed;
-    }
     return Duration.zero;
   }
 
-  /// Calculates extra break minutes beyond allowed 45 minutes.
+  /// Extra-time break penalty is disabled under the fixed 45-minute daily
+  /// paid break allowance policy. Always returns `0`.
   static int calculateExtraBreakMinutes(int totalBreakMinutes) {
-    if (totalBreakMinutes > allowedBreakMinutes) {
-      return totalBreakMinutes - allowedBreakMinutes;
-    }
     return 0;
   }
 

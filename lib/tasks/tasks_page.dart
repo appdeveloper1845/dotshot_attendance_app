@@ -10,8 +10,6 @@ import 'widgets/task_card.dart';
 import 'widgets/task_empty_state.dart';
 import 'widgets/task_filter_chip.dart';
 import 'widgets/task_skeleton_list.dart';
-
-// Re-exports for backwards compatibility
 export 'sheets/add_task_bottom_sheet.dart';
 export 'sheets/task_details_bottom_sheet.dart';
 export 'widgets/task_card.dart';

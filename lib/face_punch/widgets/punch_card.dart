@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-
 import '../../attendance_widgets.dart';
 import '../../core/services/attendance_service.dart';
 import '../../core/utils/attendance_rules.dart';
@@ -331,7 +330,7 @@ class PunchCard extends StatelessWidget {
                 ),
               ],
             ),
-            // Extra Time / Overtime Badge (strictly suppressed for auto-checkout)
+            const SizedBox(height: 6),
             Builder(
               builder: (context) {
                 if (_isForgotCheckout) return const SizedBox.shrink();

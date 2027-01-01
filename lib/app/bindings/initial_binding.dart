@@ -5,10 +5,6 @@ import '../../core/services/attendance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../services/network_connectivity_service.dart';
 
-/// Registers application-wide singleton dependencies once at startup.
-///
-/// Reuses existing `.instance` singletons so Firebase listeners, FCM token
-/// handlers, and connectivity monitors are never duplicated.
 class InitialBinding extends Bindings {
   @override
   void dependencies() {

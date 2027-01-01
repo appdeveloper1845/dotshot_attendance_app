@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../routes/app_routes.dart';
 
-/// Guards authenticated employee routes against unauthenticated navigation.
-///
-/// Fails closed by redirecting unauthenticated callers to [AppRoutes.login].
-/// Never attach this middleware to [AppRoutes.splash], [AppRoutes.login],
-/// [AppRoutes.signUp], [AppRoutes.helpAndSupport], or [AppRoutes.privacyPolicy].
 class AuthMiddleware extends GetMiddleware {
   final bool Function()? isAuthenticatedOverride;
 

@@ -216,7 +216,6 @@ class _SplashScreenPageState extends State<SplashScreenPage>
         : const Color(0xFF3B82F6).withValues(alpha: 0.05);
     final Color orange = AppColors.primary;
 
-    // Responsive dimensions maintaining the original 1:1 aspect ratio of images.png
     final double logoSize = (size.width * 0.46).clamp(160.0, 220.0);
     return Scaffold(
       backgroundColor: backgroundColor,

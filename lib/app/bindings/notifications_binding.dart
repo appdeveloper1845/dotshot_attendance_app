@@ -1,7 +1,6 @@
 import 'package:get/get.dart';
 import '../../notifications/controllers/notifications_controller.dart';
 
-/// Session-scoped GetX binding registering [NotificationsController].
 class NotificationsBinding extends Bindings {
   @override
   void dependencies() {
@@ -13,7 +12,6 @@ class NotificationsBinding extends Bindings {
     }
   }
 
-  /// Cancels notification stream listeners and clears cache on logout.
   static void dispose() {
     if (Get.isRegistered<NotificationsController>()) {
       Get.find<NotificationsController>().clearSession();

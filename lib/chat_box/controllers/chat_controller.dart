@@ -7,7 +7,6 @@ import 'package:get/get.dart';
 import '../../core/services/attendance_service.dart';
 import '../models/chat_message.dart';
 
-/// Result returned by [ChatController.sendMessage].
 class ChatActionResult {
   final bool success;
   final String? errorMessage;
@@ -15,8 +14,6 @@ class ChatActionResult {
   const ChatActionResult({required this.success, this.errorMessage});
 }
 
-/// Session-scoped GetX controller owning employee-to-admin chat stream state,
-/// participant ownership checks, and message sending with session isolation.
 class ChatController extends GetxController {
   final String? Function()? currentUserIdOverride;
   final String? Function()? currentUserNameOverride;
@@ -62,7 +59,6 @@ class ChatController extends GetxController {
 
   bool get hasActiveSubscription => _messagesSub != null;
 
-  /// Employees may access only their own `chats/{uid}` conversation.
   static bool canAccessChat({
     required String chatOwnerUid,
     required String? currentUid,
@@ -72,7 +68,6 @@ class ChatController extends GetxController {
     return owner.isNotEmpty && caller.isNotEmpty && owner == caller;
   }
 
-  /// Initializes employee metadata and opens a single guarded messages stream.
   Future<void> initChatSync({bool forceResubscribe = false}) async {
     final uid = _currentUid;
     if (uid == null || uid.isEmpty) {
@@ -144,8 +139,6 @@ class ChatController extends GetxController {
     }
   }
 
-  /// Sends a message under `chats/{currentUid}/messages` with duplicate and
-  /// session-generation safety.
   Future<ChatActionResult> sendMessage(
     String rawText, {
     String? targetChatOwnerUid,
@@ -244,7 +237,6 @@ class ChatController extends GetxController {
     }
   }
 
-  /// Explicitly cancels message stream and clears cached chat data on logout.
   void clearSession() {
     _sessionGeneration++;
     _messagesSub?.cancel();
