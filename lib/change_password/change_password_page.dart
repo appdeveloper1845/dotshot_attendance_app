@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/core.dart';
 
-  class ChangePasswordPage extends StatefulWidget {
+class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key});
 
   @override
@@ -10,11 +10,12 @@ import '../core/core.dart';
 }
 
 class _ChangePasswordPageState extends State<ChangePasswordPage> {
-
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _currentPasswordController = TextEditingController();
+  final TextEditingController _currentPasswordController =
+      TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
   bool _isUpdating = false;
 
   @override
@@ -52,8 +53,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       final message = switch (e.code) {
-        'wrong-password' || 'invalid-credential' =>
-          'Current password is incorrect.',
+        'wrong-password' ||
+        'invalid-credential' => 'Current password is incorrect.',
         'weak-password' => 'New password is too weak.',
         'requires-recent-login' =>
           'Please log out and sign in again before changing your password.',
@@ -124,7 +125,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   hintText: 'Enter current password',
                   prefixIcon: Icons.lock_outline,
                   isPassword: true,
-                  validator: (val) => AppValidators.validateRequired(val, 'current password'),
+                  validator: (val) =>
+                      AppValidators.validateRequired(val, 'current password'),
                 ),
                 const SizedBox(height: 18),
                 AppTextField(
@@ -133,7 +135,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   hintText: 'Enter new password',
                   prefixIcon: Icons.lock_reset,
                   isPassword: true,
-                  validator: (val) => AppValidators.validatePassword(val, minLength: 8),
+                  validator: (val) =>
+                      AppValidators.validatePassword(val, minLength: 8),
                 ),
                 const SizedBox(height: 18),
                 AppTextField(

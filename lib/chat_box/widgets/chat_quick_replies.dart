@@ -14,10 +14,7 @@ class ChatQuickReplies extends StatelessWidget {
     'Need HR Support 💬',
   ];
 
-  const ChatQuickReplies({
-    super.key,
-    required this.onSelectPrompt,
-  });
+  const ChatQuickReplies({super.key, required this.onSelectPrompt});
 
   @override
   Widget build(BuildContext context) {

@@ -85,7 +85,8 @@ class ChatMessage {
     }
 
     final String textVal = (map['text'] ?? map['message'] ?? '').toString();
-    final String senderNameVal = map['senderName']?.toString() ??
+    final String senderNameVal =
+        map['senderName']?.toString() ??
         (sender.toLowerCase() == 'admin' ? 'DotShot Admin' : 'Team Member');
 
     return ChatMessage(

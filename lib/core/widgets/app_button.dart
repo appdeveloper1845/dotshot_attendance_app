@@ -73,12 +73,12 @@ class AppButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             boxShadow: (onPressed != null && !isLoading)
                 ? [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.35),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ]
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.35),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
                 : null,
           ),
           child: ElevatedButton(

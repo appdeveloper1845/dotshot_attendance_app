@@ -150,8 +150,9 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
   }) {
     final appColors = context.appColors;
     final isDark = context.isDark;
-    final Color unselectedColor =
-        isDark ? AppColors.unselectedColor : appColors.textMuted;
+    final Color unselectedColor = isDark
+        ? AppColors.unselectedColor
+        : appColors.textMuted;
 
     return Expanded(
       child: Obx(() {
@@ -204,10 +205,7 @@ class _NavigationBarPageState extends State<NavigationBarPage> {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                    ),
+                    child: Text(label, maxLines: 1),
                   ),
                 ),
               ],

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../controllers/theme_controller.dart';
 
-/// Reusable icon button to toggle between Light and Dark mode.
 class ThemeSwitcherButton extends StatelessWidget {
   const ThemeSwitcherButton({super.key});
 

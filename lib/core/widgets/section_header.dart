@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Reusable section title header widget with optional action button.
 class SectionHeader extends StatelessWidget {
   final String title;
   final Widget? action;

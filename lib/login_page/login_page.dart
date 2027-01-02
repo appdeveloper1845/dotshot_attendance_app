@@ -98,8 +98,9 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 27),
                   Obx(
                     () => AppButton(
-                      onPressed:
-                          _authController.isLoading.value ? null : _handleLogin,
+                      onPressed: _authController.isLoading.value
+                          ? null
+                          : _handleLogin,
                       text: 'Login',
                       height: 47,
                       isLoading: _authController.isLoading.value,

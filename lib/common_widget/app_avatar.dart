@@ -55,8 +55,9 @@ class AppAvatar extends StatelessWidget {
       if (trimmed.startsWith('data:image') ||
           (!trimmed.startsWith('http') && trimmed.length > 200)) {
         try {
-          final base64String =
-              trimmed.contains(',') ? trimmed.split(',').last.trim() : trimmed;
+          final base64String = trimmed.contains(',')
+              ? trimmed.split(',').last.trim()
+              : trimmed;
           final bytes = base64Decode(base64String);
           return Image.memory(
             bytes,
@@ -94,4 +95,3 @@ class AppAvatar extends StatelessWidget {
     return fallbackIcon();
   }
 }
-

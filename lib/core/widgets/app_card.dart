@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Reusable card container with theme-aware background, border, radius, and optional gradient.
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -34,9 +33,7 @@ class AppCard extends StatelessWidget {
       padding: padding,
       margin: margin,
       decoration: BoxDecoration(
-        color: gradient == null
-            ? (backgroundColor ?? appColors.card)
-            : null,
+        color: gradient == null ? (backgroundColor ?? appColors.card) : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.fromBorderSide(
@@ -48,10 +45,7 @@ class AppCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        child: content,
-      );
+      return GestureDetector(onTap: onTap, child: content);
     }
 
     return content;

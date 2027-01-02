@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../theme/app_theme.dart';
 
-
 class AppTextField extends StatefulWidget {
   final TextEditingController controller;
   final String hintText;
@@ -82,53 +81,32 @@ class _AppTextFieldState extends State<AppTextField> {
       focusNode: widget.focusNode,
       onChanged: widget.onChanged,
       cursorColor: AppColors.primary,
-      style: TextStyle(
-        color: appColors.textPrimary,
-        fontSize: 15,
-      ),
+      style: TextStyle(color: appColors.textPrimary, fontSize: 15),
       decoration: InputDecoration(
         hintText: widget.hintText,
-        hintStyle: TextStyle(
-          color: appColors.textMuted,
-          fontSize: 14,
-        ),
+        hintStyle: TextStyle(color: appColors.textMuted, fontSize: 14),
         prefixIcon: widget.prefixIcon != null
             ? Padding(
-          padding: const EdgeInsets.only(
-            left: 10,
-            right: 3,
-          ),
-          child: Icon(
-            widget.prefixIcon,
-            color: appColors.textMuted,
-            size: 19,
-          ),
-        )
+                padding: const EdgeInsets.only(left: 10, right: 3),
+                child: Icon(
+                  widget.prefixIcon,
+                  color: appColors.textMuted,
+                  size: 19,
+                ),
+              )
             : null,
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 0,
-          minHeight: 0,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 14,
-        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
         suffixIcon: effectiveSuffixIcon,
         filled: true,
         fillColor: appColors.inputFill,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: appColors.border,
-            width: 1,
-          ),
+          borderSide: BorderSide(color: appColors.border, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: AppColors.primary,
-            width: 1.5,
-          ),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       ),
     );

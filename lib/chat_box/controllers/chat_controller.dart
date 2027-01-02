@@ -20,12 +20,13 @@ class ChatController extends GetxController {
   final Future<String> Function()? resolveEmployeeIdOverride;
   final Future<String> Function()? resolveEmployeeNameOverride;
   final Stream<List<ChatMessage>> Function(String chatOwnerUid)?
-      messagesStreamOverride;
+  messagesStreamOverride;
   final Future<void> Function(
     String chatOwnerUid,
     ChatMessage message,
     Map<String, dynamic> chatSummary,
-  )? sendMessageOverride;
+  )?
+  sendMessageOverride;
 
   ChatController({
     this.currentUserIdOverride,
@@ -81,7 +82,8 @@ class ChatController extends GetxController {
     }
 
     final int activeGen = ++_sessionGeneration;
-    bool isCurrent() => activeGen == _sessionGeneration && _subscribedUid == uid;
+    bool isCurrent() =>
+        activeGen == _sessionGeneration && _subscribedUid == uid;
 
     _messagesSub?.cancel();
     _messagesSub = null;
@@ -93,19 +95,22 @@ class ChatController extends GetxController {
     final stream = messagesStreamOverride != null
         ? messagesStreamOverride!(uid)
         : (Firebase.apps.isNotEmpty
-            ? FirebaseFirestore.instance
-                .collection('chats')
-                .doc(uid)
-                .collection('messages')
-                .snapshots()
-                .map((snap) {
-                final list = snap.docs
-                    .map((doc) => ChatMessage.fromMap(doc.data(), doc.id, uid))
-                    .toList();
-                list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-                return list;
-              })
-            : const Stream<List<ChatMessage>>.empty());
+              ? FirebaseFirestore.instance
+                    .collection('chats')
+                    .doc(uid)
+                    .collection('messages')
+                    .snapshots()
+                    .map((snap) {
+                      final list = snap.docs
+                          .map(
+                            (doc) =>
+                                ChatMessage.fromMap(doc.data(), doc.id, uid),
+                          )
+                          .toList();
+                      list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+                      return list;
+                    })
+              : const Stream<List<ChatMessage>>.empty());
 
     _messagesSub = stream.listen(
       (items) {
@@ -160,9 +165,9 @@ class ChatController extends GetxController {
     final fallbackName = currentUserNameOverride != null
         ? currentUserNameOverride!()
         : (Firebase.apps.isNotEmpty
-            ? (FirebaseAuth.instance.currentUser?.displayName ??
-                FirebaseAuth.instance.currentUser?.email)
-            : null);
+              ? (FirebaseAuth.instance.currentUser?.displayName ??
+                    FirebaseAuth.instance.currentUser?.email)
+              : null);
     final senderName = employeeName.value.isNotEmpty
         ? employeeName.value
         : (fallbackName ?? 'Employee');
@@ -175,11 +180,11 @@ class ChatController extends GetxController {
       final now = DateTime.now();
       final msgId = (sendMessageOverride == null && Firebase.apps.isNotEmpty)
           ? FirebaseFirestore.instance
-              .collection('chats')
-              .doc(uid!)
-              .collection('messages')
-              .doc()
-              .id
+                .collection('chats')
+                .doc(uid!)
+                .collection('messages')
+                .doc()
+                .id
           : 'msg_${now.microsecondsSinceEpoch}';
 
       final userMessage = ChatMessage(
@@ -205,9 +210,13 @@ class ChatController extends GetxController {
       if (sendMessageOverride != null) {
         await sendMessageOverride!(uid, userMessage, summary);
       } else if (Firebase.apps.isNotEmpty) {
-        final chatDocRef =
-            FirebaseFirestore.instance.collection('chats').doc(uid);
-        await chatDocRef.collection('messages').doc(msgId).set(userMessage.toMap());
+        final chatDocRef = FirebaseFirestore.instance
+            .collection('chats')
+            .doc(uid);
+        await chatDocRef
+            .collection('messages')
+            .doc(msgId)
+            .set(userMessage.toMap());
         await chatDocRef.set(summary, SetOptions(merge: true));
       }
 

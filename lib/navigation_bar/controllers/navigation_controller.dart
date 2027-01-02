@@ -3,7 +3,7 @@ import '../../core/services/notification_service.dart';
 
 class NavigationController extends GetxController {
   NavigationController({int initialIndex = 0})
-      : currentIndex = initialIndex.clamp(0, 4).obs;
+    : currentIndex = initialIndex.clamp(0, 4).obs;
 
   final RxInt currentIndex;
 

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Standardized AppBar with consistent styling, back button, and bottom border divider.
-/// Fully adapts to current Light/Dark theme.
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final Widget? titleWidget;
@@ -28,13 +26,13 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final effectiveBg = backgroundColor ??
+    final effectiveBg =
+        backgroundColor ??
         theme.appBarTheme.backgroundColor ??
         theme.scaffoldBackgroundColor;
     final effectiveFg =
         theme.appBarTheme.foregroundColor ?? colorScheme.onSurface;
-    final effectiveDivider =
-        theme.dividerTheme.color ?? colorScheme.outline;
+    final effectiveDivider = theme.dividerTheme.color ?? colorScheme.outline;
 
     Widget? effectiveLeading = leading;
 
@@ -57,7 +55,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
       leading: effectiveLeading,
-      title: titleWidget ??
+      title:
+          titleWidget ??
           Text(
             title,
             style: TextStyle(

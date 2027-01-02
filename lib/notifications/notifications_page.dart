@@ -64,7 +64,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
           content: const Text('All notifications marked as read'),
           backgroundColor: AppColors.primary,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -128,7 +130,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
+        backgroundColor:
+            theme.appBarTheme.backgroundColor ?? theme.scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
@@ -235,11 +238,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
         final allNotifications = _notifications.notifications;
         final selectedFilter = _notifications.selectedFilter.value;
         final filteredList = _notifications.filteredNotifications;
-
         if (isLoading) {
           return const NotificationSkeletonList();
         }
-
         if (allNotifications.isEmpty && error != null) {
           return RefreshIndicator(
             onRefresh: _onRefresh,
@@ -288,14 +289,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
           );
         }
-
         final totalCount = allNotifications.length;
         final unreadCount = allNotifications.where((n) => !n.isRead).length;
-        final attendanceCount = allNotifications.where((n) => n.isAttendance).length;
+        final attendanceCount = allNotifications
+            .where((n) => n.isAttendance)
+            .length;
         final tasksCount = allNotifications.where((n) => n.isTasks).length;
         final leavesCount = allNotifications.where((n) => n.isLeaves).length;
         final eodCount = allNotifications.where((n) => n.isEod).length;
-
         int? countForFilter(String filter) {
           switch (filter) {
             case 'All':
@@ -314,9 +315,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               return null;
           }
         }
-
         final emptyInfo = _resolveEmptyStateInfo(selectedFilter);
-
         return Column(
           children: [
             Container(
@@ -335,7 +334,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ),
             ),
             Divider(color: appColors.border.withValues(alpha: 0.5), height: 1),
-
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _onRefresh,
@@ -343,21 +341,22 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 backgroundColor: theme.cardColor,
                 child: filteredList.isEmpty
                     ? LayoutBuilder(
-                        builder: (context, constraints) => SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: BouncingScrollPhysics(),
-                          ),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: constraints.maxHeight,
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: NotificationEmptyState(
+                                  title: emptyInfo.$1,
+                                  subtitle: emptyInfo.$2,
+                                  icon: emptyInfo.$3,
+                                ),
+                              ),
                             ),
-                            child: NotificationEmptyState(
-                              title: emptyInfo.$1,
-                              subtitle: emptyInfo.$2,
-                              icon: emptyInfo.$3,
-                            ),
-                          ),
-                        ),
                       )
                     : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(
@@ -407,14 +406,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
           decoration: BoxDecoration(
             color: isSelected
                 ? AppColors.primary
-                : (isDark
-                    ? appColors.card2
-                    : appColors.card),
+                : (isDark ? appColors.card2 : appColors.card),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: isSelected
-                  ? AppColors.primary
-                  : appColors.border,
+              color: isSelected ? AppColors.primary : appColors.border,
               width: 1,
             ),
             boxShadow: isSelected
@@ -442,14 +437,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
               if (count != null && count > 0) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? Colors.white.withValues(alpha: 0.25)
                         : (label == 'Unread'
-                            ? AppColors.primary.withValues(alpha: 0.15)
-                            : appColors.textSecondary.withValues(alpha: 0.12)),
+                              ? AppColors.primary.withValues(alpha: 0.15)
+                              : appColors.textSecondary.withValues(
+                                  alpha: 0.12,
+                                )),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -458,8 +457,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       color: isSelected
                           ? Colors.white
                           : (label == 'Unread'
-                              ? AppColors.primary
-                              : appColors.textSecondary),
+                                ? AppColors.primary
+                                : appColors.textSecondary),
                       fontSize: 9.5,
                       fontWeight: FontWeight.bold,
                     ),

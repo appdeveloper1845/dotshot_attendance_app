@@ -256,9 +256,7 @@ class _ChatBoxPageState extends State<ChatBoxPage> {
     return ListView(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      children: [
-        ChatBubble(message: welcomeMessage),
-      ],
+      children: [ChatBubble(message: welcomeMessage)],
     );
   }
 }

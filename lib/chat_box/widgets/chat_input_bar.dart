@@ -7,6 +7,7 @@ class ChatInputBar extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final bool isSending;
+
   const ChatInputBar({
     super.key,
     required this.controller,
@@ -18,12 +19,10 @@ class ChatInputBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final appColors = context.appColors;
     return Container(
-      padding:  EdgeInsets.fromLTRB(14, 8, 14, 12),
+      padding: EdgeInsets.fromLTRB(14, 8, 14, 12),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(
-          top: BorderSide(color: appColors.border, width: 1),
-        ),
+        border: Border(top: BorderSide(color: appColors.border, width: 1)),
       ),
       child: SafeArea(
         top: false,
@@ -63,9 +62,7 @@ class ChatInputBar extends StatelessWidget {
                           ),
                           border: InputBorder.none,
                           isDense: true,
-                          contentPadding:  EdgeInsets.symmetric(
-                            vertical: 11,
-                          ),
+                          contentPadding: EdgeInsets.symmetric(vertical: 11),
                         ),
                         onSubmitted: (_) => onSend(),
                       ),
@@ -97,25 +94,23 @@ class ChatInputBar extends StatelessWidget {
                     BoxShadow(
                       color: AppColors.orange.withValues(alpha: 0.35),
                       blurRadius: 10,
-                      offset:  Offset(0, 3),
+                      offset: Offset(0, 3),
                     ),
                   ],
                 ),
                 child: Center(
                   child: isSending
-                      ?  SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
                           ),
                         )
-                      : Icon(
-                          Icons.send_rounded,
-                          color: Colors.white,
-                          size: 19,
-                        ),
+                      : Icon(Icons.send_rounded, color: Colors.white, size: 19),
                 ),
               ),
             ),

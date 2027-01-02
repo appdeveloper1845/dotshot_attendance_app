@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 
-/// Reusable status chip/badge for attendance, priority, or work state display.
 class StatusBadge extends StatelessWidget {
   final String label;
   final Color color;
@@ -18,7 +17,6 @@ class StatusBadge extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
   });
 
-  /// Factory constructor for attendance states: Present, Late, Leave, Half Day
   factory StatusBadge.attendance(String status) {
     Color color;
     switch (status.toLowerCase()) {
@@ -37,7 +35,6 @@ class StatusBadge extends StatelessWidget {
     return StatusBadge(label: status, color: color);
   }
 
-  /// Factory constructor for task priorities: High, Medium, Low
   factory StatusBadge.priority(String priority) {
     Color color;
     switch (priority.toLowerCase()) {
@@ -63,10 +60,7 @@ class StatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: color.withValues(alpha: 0.35),
-          width: 1,
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

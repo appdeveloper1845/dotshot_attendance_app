@@ -29,7 +29,7 @@ class AuthController extends GetxController {
   final Future<void> Function(String email)? resetPasswordOverride;
   final Future<void> Function()? signOutOverride;
   final Future<void> Function(String uid, String? displayName)?
-      beforeLogoutHook;
+  beforeLogoutHook;
   final void Function()? clearSessionHook;
 
   AuthController({
@@ -44,9 +44,12 @@ class AuthController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxBool isLoggingOut = false.obs;
   final RxnString errorMessage = RxnString();
+
   User? get currentUser =>
       Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+
   bool get isAuthenticated => currentUser != null;
+
   void clearEmployeeSession() {
     final customClear = clearSessionHook;
     if (customClear != null) {
@@ -76,11 +79,8 @@ class AuthController extends GetxController {
       if (signInOverride != null) {
         uid = await signInOverride!(cleanEmail, password);
       } else {
-        final credential =
-            await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: cleanEmail,
-          password: password,
-        );
+        final credential = await FirebaseAuth.instance
+            .signInWithEmailAndPassword(email: cleanEmail, password: password);
         uid = credential.user?.uid;
         displayName = credential.user?.displayName;
       }
@@ -97,15 +97,17 @@ class AuthController extends GetxController {
       if (Firebase.apps.isNotEmpty && signInOverride == null) {
         NotificationService.instance.updateTokenForCurrentUser();
 
-        final userDoc =
-            await FirebaseFirestore.instance.collection('users').doc(uid).get();
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
         final data = userDoc.data();
         final String? employeeId =
             (data?['employeeId'] ?? data?['empId']) as String?;
         final String? employeeName =
             (data?['name'] ?? data?['username'] ?? data?['Username'])
-                    as String? ??
-                displayName;
+                as String? ??
+            displayName;
 
         NotificationService.instance.showLoginSuccessNotification(
           targetUid: uid,
@@ -113,9 +115,11 @@ class AuthController extends GetxController {
           employeeName: employeeName,
         );
 
-        final bool isCurrentVersion = data?['faceModelVersion'] ==
+        final bool isCurrentVersion =
+            data?['faceModelVersion'] ==
             FaceRecognitionConfig.currentModelVersion;
-        final bool hasFace = userDoc.exists &&
+        final bool hasFace =
+            userDoc.exists &&
             isCurrentVersion &&
             (data?['faceRegistered'] == true ||
                 (data?['faceEmbedding'] is List &&
@@ -134,10 +138,7 @@ class AuthController extends GetxController {
         EodController.instance.syncWithUser(uid);
       }
 
-      return const AuthActionResult(
-        success: true,
-        nextRoute: AppRoutes.home,
-      );
+      return const AuthActionResult(success: true, nextRoute: AppRoutes.home);
     } on FirebaseAuthException catch (e) {
       debugPrint('Login Error: ${e.code}');
       final msg = e.message ?? 'Login failed';
@@ -177,11 +178,11 @@ class AuthController extends GetxController {
       if (signUpOverride != null) {
         uid = await signUpOverride!(cleanEmail, password);
       } else {
-        final userCredential =
-            await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: cleanEmail,
-          password: password,
-        );
+        final userCredential = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(
+              email: cleanEmail,
+              password: password,
+            );
         uid = userCredential.user!.uid;
       }
 
@@ -302,10 +303,7 @@ class AuthController extends GetxController {
 
       clearEmployeeSession();
 
-      return const AuthActionResult(
-        success: true,
-        nextRoute: AppRoutes.login,
-      );
+      return const AuthActionResult(success: true, nextRoute: AppRoutes.login);
     } catch (e) {
       debugPrint('Logout Error: $e');
       return const AuthActionResult(

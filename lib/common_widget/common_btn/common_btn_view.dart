@@ -8,7 +8,6 @@ class CommonBtnView {
     double? width,
     double? height,
     bool isLoading = false,
-
   }) {
     return AppButton(
       onPressed: onPressed,

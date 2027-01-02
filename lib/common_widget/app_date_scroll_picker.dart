@@ -17,11 +17,7 @@ Future<DateTime?> showAppDateScrollPicker(
   final isDark = context.isDark;
   final DateTime minDate = minimumDate ?? DateTime(1940, 1, 1);
   final DateTime maxDate = maximumDate ?? DateTime.now();
-  final DateTime defaultInitial = DateTime(
-    maxDate.year - 24,
-    1,
-    1,
-  );
+  final DateTime defaultInitial = DateTime(maxDate.year - 24, 1, 1);
 
   DateTime selectedDate = initialDate ?? defaultInitial;
   if (selectedDate.isAfter(maxDate)) selectedDate = maxDate;
@@ -41,7 +37,8 @@ Future<DateTime?> showAppDateScrollPicker(
         maxDate: maxDate,
         title: title,
         titleIcon: titleIcon,
-        confirmButtonText: confirmButtonText ??
+        confirmButtonText:
+            confirmButtonText ??
             (title.toLowerCase().contains('birthday')
                 ? 'Confirm Birthday'
                 : 'Confirm Date'),
@@ -78,12 +75,28 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
   late DateTime _currentDate;
 
   static const List<String> _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   static const List<String> _weekdays = [
-    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
   ];
 
   @override
@@ -247,7 +260,9 @@ class _DateScrollPickerSheetState extends State<_DateScrollPickerSheet> {
               ),
               child: CupertinoTheme(
                 data: CupertinoThemeData(
-                  brightness: widget.isDark ? Brightness.dark : Brightness.light,
+                  brightness: widget.isDark
+                      ? Brightness.dark
+                      : Brightness.light,
                   textTheme: CupertinoTextThemeData(
                     dateTimePickerTextStyle: TextStyle(
                       color: appColors.textPrimary,

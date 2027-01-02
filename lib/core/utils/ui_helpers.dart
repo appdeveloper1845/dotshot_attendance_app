@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../theme/app_theme.dart';
 
-/// Centralized UI notification and dialog helpers.
 class UIHelpers {
   UIHelpers._();
 
-  /// Displays a floating success SnackBar to provide user feedback.
   static void showSuccessSnackBar(BuildContext context, String message) {
     debugPrint('[SUCCESS] $message');
     if (!context.mounted) return;
@@ -29,7 +27,6 @@ class UIHelpers {
     );
   }
 
-  /// Displays a floating error SnackBar to provide user feedback.
   static void showErrorSnackBar(BuildContext context, String message) {
     debugPrint('[ERROR] $message');
     if (!context.mounted) return;
@@ -52,8 +49,10 @@ class UIHelpers {
     );
   }
 
-  /// Displays a user-friendly floating SnackBar when a pull-to-refresh action fails.
-  static void showRefreshErrorSnackBar(BuildContext context, [String? message]) {
+  static void showRefreshErrorSnackBar(
+    BuildContext context, [
+    String? message,
+  ]) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -74,7 +73,6 @@ class UIHelpers {
     );
   }
 
-  /// Shows a confirmation dialog with dynamic theme styling.
   static Future<bool?> showConfirmationDialog({
     required BuildContext context,
     required String title,
@@ -104,10 +102,7 @@ class UIHelpers {
           ),
           content: Text(
             message,
-            style: TextStyle(
-              color: appColors.textSecondary,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: appColors.textSecondary, fontSize: 14),
           ),
           actions: [
             TextButton(

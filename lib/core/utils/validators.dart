@@ -1,4 +1,3 @@
-/// Centralized form validation utilities.
 class AppValidators {
   AppValidators._();
 
@@ -8,7 +7,6 @@ class AppValidators {
 
   static final RegExp _phoneRegExp = RegExp(r'^[0-9]{10}$');
 
-  /// Validates an email address.
   static String? validateEmail(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Please enter your email';
@@ -19,7 +17,6 @@ class AppValidators {
     return null;
   }
 
-  /// Validates a 10-digit mobile number.
   static String? validatePhone(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Please enter mobile number';
@@ -30,7 +27,6 @@ class AppValidators {
     return null;
   }
 
-  /// Validates a password with optional minimum length requirement.
   static String? validatePassword(String? value, {int minLength = 6}) {
     if (value == null || value.isEmpty) {
       return 'Please enter your password';
@@ -41,8 +37,10 @@ class AppValidators {
     return null;
   }
 
-  /// Validates that confirmation password matches new password.
-  static String? validateConfirmPassword(String? value, String? originalPassword) {
+  static String? validateConfirmPassword(
+    String? value,
+    String? originalPassword,
+  ) {
     if (value == null || value.isEmpty) {
       return 'Please confirm your password';
     }
@@ -52,7 +50,6 @@ class AppValidators {
     return null;
   }
 
-  /// Validates non-empty field with customizable field name.
   static String? validateRequired(String? value, String fieldName) {
     if (value == null || value.trim().isEmpty) {
       return 'Please enter $fieldName';

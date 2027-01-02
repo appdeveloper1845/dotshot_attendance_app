@@ -23,11 +23,7 @@ class AnimatedAttendanceTile extends StatelessWidget {
 
     final animation = CurvedAnimation(
       parent: animationController,
-      curve: Interval(
-        start,
-        end,
-        curve: Curves.easeOutCubic,
-      ),
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
     );
 
     return AnimatedBuilder(
@@ -36,10 +32,7 @@ class AnimatedAttendanceTile extends StatelessWidget {
         return Opacity(
           opacity: animation.value,
           child: Transform.translate(
-            offset: Offset(
-              0,
-              25 * (1 - animation.value),
-            ),
+            offset: Offset(0, 25 * (1 - animation.value)),
             child: Transform.scale(
               scale: 0.96 + (0.04 * animation.value),
               child: child,
@@ -55,10 +48,7 @@ class AnimatedAttendanceTile extends StatelessWidget {
 class AttendanceTile extends StatefulWidget {
   final Map<String, dynamic> log;
 
-  const AttendanceTile({
-    super.key,
-    required this.log,
-  });
+  const AttendanceTile({super.key, required this.log});
 
   @override
   State<AttendanceTile> createState() => _AttendanceTileState();
@@ -67,10 +57,7 @@ class AttendanceTile extends StatefulWidget {
 class _AttendanceTileState extends State<AttendanceTile> {
   bool _pressed = false;
 
-  Color _getStatusColor(
-    String status,
-    AppThemeColors appColors,
-  ) {
+  Color _getStatusColor(String status, AppThemeColors appColors) {
     final lower = status.toLowerCase().trim();
     if (AttendanceRules.isForgotCheckoutStatus(lower)) {
       return const Color(0xFFF97316);
@@ -110,12 +97,12 @@ class _AttendanceTileState extends State<AttendanceTile> {
   Widget build(BuildContext context) {
     final appColors = context.appColors;
     final status = widget.log['status'] as String;
-    final bool isAutoCheckout = widget.log['isAutoCheckout'] == true ||
+    final bool isAutoCheckout =
+        widget.log['isAutoCheckout'] == true ||
         AttendanceRules.isForgotCheckoutStatus(status) ||
         widget.log['checkoutSource']?.toString().toUpperCase() ==
             AttendanceRules.checkoutSourceAuto;
-    final String displayStatus =
-        isAutoCheckout ? 'FORGOT CHECKOUT' : status;
+    final String displayStatus = isAutoCheckout ? 'FORGOT CHECKOUT' : status;
     final statusColor = _getStatusColor(status, appColors);
 
     return GestureDetector(
@@ -171,7 +158,9 @@ class _AttendanceTileState extends State<AttendanceTile> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          DateTimeUtils.formatHistoryDateString(widget.log['date']?.toString() ?? ''),
+                          DateTimeUtils.formatHistoryDateString(
+                            widget.log['date']?.toString() ?? '',
+                          ),
                           style: TextStyle(
                             color: appColors.textPrimary,
                             fontSize: 14,
@@ -180,9 +169,15 @@ class _AttendanceTileState extends State<AttendanceTile> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          (widget.log['day'] != null && widget.log['day'].toString().trim().isNotEmpty)
+                          (widget.log['day'] != null &&
+                                  widget.log['day']
+                                      .toString()
+                                      .trim()
+                                      .isNotEmpty)
                               ? widget.log['day'].toString()
-                              : DateTimeUtils.getDayOfWeekFromString(widget.log['date']?.toString() ?? ''),
+                              : DateTimeUtils.getDayOfWeekFromString(
+                                  widget.log['date']?.toString() ?? '',
+                                ),
                           style: TextStyle(
                             color: appColors.textSecondary,
                             fontSize: 11,
@@ -313,7 +308,8 @@ class _AttendanceTileState extends State<AttendanceTile> {
                       padding: const EdgeInsets.only(left: 15),
                       child: TimeColumn(
                         label: 'NET TARGET',
-                        time: widget.log['standardTime'] ??
+                        time:
+                            widget.log['standardTime'] ??
                             AttendanceRules.expectedNetWorkingFormatted,
                         icon: Icons.schedule_rounded,
                         subtitle:
@@ -336,7 +332,8 @@ class _AttendanceTileState extends State<AttendanceTile> {
                             : (widget.log['extraTime'] ?? '+00h 00m'),
                         icon: Icons.more_time_rounded,
                         isHighlight:
-                            !isAutoCheckout && widget.log['hasOvertime'] == true,
+                            !isAutoCheckout &&
+                            widget.log['hasOvertime'] == true,
                         highlightColor: AppColors.orange,
                       ),
                     ),
@@ -445,9 +442,7 @@ class TimeColumn extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: isHighlight
-                ? activeHighlightColor
-                : appColors.textPrimary,
+            color: isHighlight ? activeHighlightColor : appColors.textPrimary,
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
           ),

@@ -95,11 +95,13 @@ class LoginForgotPasswordButton extends StatelessWidget {
                       : () async {
                           if (!formKey.currentState!.validate()) return;
                           setState(() => isSending = true);
-                          final authController = Get.isRegistered<AuthController>()
+                          final authController =
+                              Get.isRegistered<AuthController>()
                               ? Get.find<AuthController>()
                               : Get.put<AuthController>(AuthController());
-                          final result = await authController
-                              .sendPasswordReset(emailController.text);
+                          final result = await authController.sendPasswordReset(
+                            emailController.text,
+                          );
                           if (result.success) {
                             if (ctx.mounted) {
                               Navigator.pop(ctx);

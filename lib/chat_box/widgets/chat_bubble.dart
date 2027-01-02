@@ -6,13 +6,12 @@ import '../models/chat_message.dart';
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
 
-  const ChatBubble({
-    super.key,
-    required this.message,
-  });
+  const ChatBubble({super.key, required this.message});
 
   String _formatTime(DateTime time) {
-    final int hour = time.hour > 12 ? time.hour - 12 : (time.hour == 0 ? 12 : time.hour);
+    final int hour = time.hour > 12
+        ? time.hour - 12
+        : (time.hour == 0 ? 12 : time.hour);
     final String minute = time.minute.toString().padLeft(2, '0');
     final String period = time.hour >= 12 ? 'PM' : 'AM';
     return '$hour:$minute $period';
@@ -59,8 +58,9 @@ class ChatBubble extends StatelessWidget {
           ],
         ),
         child: Column(
-          crossAxisAlignment:
-              isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isMe
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             if (!isMe) ...[
               Text(
@@ -88,7 +88,9 @@ class ChatBubble extends StatelessWidget {
                 Text(
                   _formatTime(message.timestamp),
                   style: TextStyle(
-                    color: isMe ? Colors.white.withValues(alpha: 0.75) : appColors.textMuted,
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.75)
+                        : appColors.textMuted,
                     fontSize: 9.5,
                   ),
                 ),
@@ -98,8 +100,8 @@ class ChatBubble extends StatelessWidget {
                     message.status == MessageStatus.read
                         ? Icons.done_all_rounded
                         : (message.status == MessageStatus.sending
-                            ? Icons.access_time_rounded
-                            : Icons.check_rounded),
+                              ? Icons.access_time_rounded
+                              : Icons.check_rounded),
                     size: 13,
                     color: message.status == MessageStatus.read
                         ? const Color(0xFF7DD3FC)
